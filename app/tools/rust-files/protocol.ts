@@ -66,7 +66,7 @@ export type AssetRequest =
   | { type: 'spawnRules' }
   | { type: 'growth' }
   | { type: 'spread' }
-  | { type: 'effect'; path: string }
+  | { type: 'effect'; path: string; isPart?: boolean }
   | { type: 'door'; path: string }
   | { type: 'animations'; path: string }
   | { type: 'clip'; key: string }

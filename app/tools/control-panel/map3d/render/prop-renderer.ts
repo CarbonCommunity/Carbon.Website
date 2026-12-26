@@ -623,6 +623,17 @@ export class PropRenderer {
     return Math.min(bySize, end * this.stretch)
   }
 
+  /** From where to where such an item is drawn. */
+  shownFrom(item: RenderItem, radius: number): [from: number, to: number] {
+    const to = this.drawDistance(item, radius)
+    return to > 0 ? [lodBand(item)!.min * this.stretch, to] : [0, 0]
+  }
+
+  /** Whether that variant of it shows where it is placed. */
+  isInBiome(item: RenderItem, placement: Placement) {
+    return this.itemVisibleIn(item, placement.biome, tmpMatrix.fromArray(placement.matrix as number[]))
+  }
+
   /** Nothing is drawn farther away than this. */
   get maxDistance() {
     return this.settings.maxDistance

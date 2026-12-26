@@ -1,6 +1,8 @@
 import type { AssetFile, AssetObject, AssetSource } from '../asset-source'
 import { type AssetKey, assetKey } from './asset-database'
 import { builtinMeshKey } from './builtin-meshes'
+import { crc32 } from './clip'
+import { type Emitter, type Motion, MOTION_SCRIPTS, type Mover, motionsOf, type Playing, type Toggle, toggleOf } from './motion'
 import type { PPtr } from './serialized-file'
 import { posedKey } from './posed-mesh'
 
@@ -43,6 +45,10 @@ export interface RenderItem {
   boneNodes?: number[]
   /** Only for meshes that follow a skeleton: a column-major 4x4 per bone, where the prefab has it, relative to the template root. */
   bones?: number[][]
+  /** What moves it, by its place in `movers`. */
+  mover?: number
+  /** Only when its bones move: the mesh as it was made, and for each bone where it is and what moves it (-1 for nothing). */
+  skin?: { mesh: AssetKey; bones: number[][]; movers: number[] }
 }
 
 /** An object of the prefab, for what moves it. */
@@ -109,6 +115,8 @@ export interface LightData {
   falloff?: number
   /** Its strength by the hour, for those that are switched by the time of day. */
   hours?: [hour: number, strength: number][]
+  /** What moves it, by its place in `movers`. */
+  mover?: number
 }
 
 export interface VolumeData {
@@ -134,6 +142,10 @@ export interface TemplateData {
   lights: LightData[]
   /** Only when what follows a skeleton was asked for. Parents come before their children. */
   nodes?: RigNode[]
+  /** What moves by itself, like the sails of a windmill. */
+  movers?: Mover[]
+  /** Particle systems that play as the prefab is stored. */
+  emitters?: Emitter[]
 }
 
 const CLASS_GAMEOBJECT = 1
@@ -155,6 +167,9 @@ const LAYER_TRIGGER = 18
 const NO_ROTATION = { x: 0, y: 0, z: 0, w: 1 }
 const CLASS_LODGROUP = 205
 const CLASS_LIGHT = 108
+const CLASS_ANIMATOR = 95
+const CLASS_PARTICLESYSTEM = 198
+const CLASS_PARTICLERENDERER = 199
 const CLASS_SKINNEDMESHRENDERER = 137
 const CLASS_RECTTRANSFORM = 224
 
@@ -249,6 +264,8 @@ function translation(m: Mat4): [number, number, number] {
 
 interface NodeInfo {
   rig: number
+  /** What moves it, or -1. */
+  mover: number
   goPathID: bigint
   matrix: Mat4
   biome: number
@@ -292,6 +309,8 @@ export interface ExtractOptions {
   withSkinned?: boolean
   /** Keeps meshes none of whose materials are in the game's files. */
   withBare?: boolean
+  /** What an animator does by itself. Without this, animated things stand still. */
+  playing?: (animator: any) => Promise<Playing | null>
 }
 
 /**
@@ -315,6 +334,18 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
   /** Transform → where it is, for the bones of skinned meshes. */
   const transforms = new Map<bigint, Mat4>()
   const rig: RigNode[] = []
+  const movers: Mover[] = []
+  /** Transform → how it moves, known before its turn comes. */
+  const motions = new Map<bigint, Motion>()
+  /** Transform → what moves it, itself or something above. */
+  const movedBy = new Map<bigint, number>()
+  const emitters: { emitter: Emitter; chain: bigint[] }[] = []
+  const toggles: Toggle[] = []
+  /** GameObjects that are there or gone because their entity is on, whatever is stored. */
+  const stated = new Map<bigint, boolean>()
+  /** GameObjects that are there, and component → the transform it is on. */
+  const awake = new Set<bigint>()
+  const places = new Map<bigint, bigint>()
   /** Transform → its place in the rig. */
   const rigPlaces = new Map<bigint, number>()
   /** LOD component → the node it sits on, and the renderers it switches (RendererLOD and kin). */
@@ -330,7 +361,7 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     return info ? { info, data: await file.read(info) } : null
   }
 
-  const visit = async (transformInfo: AssetObject, parent: Mat4, biome: number, biomeCenter: [number, number, number], isRoot: boolean, dormant: boolean, above = -1) => {
+  const visit = async (transformInfo: AssetObject, parent: Mat4, biome: number, biomeCenter: [number, number, number], isRoot: boolean, dormant: boolean, above = -1, mover = -1, animators: { path: string; playing: Playing }[] = []) => {
     if (transformInfo.classID === CLASS_RECTTRANSFORM) {
       return // UI
     }
@@ -343,7 +374,7 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     }
     // BiomeVisuals turns its variants on and off itself, so most are stored disabled.
     const variant = biomeVariants.get(go.info.pathID)
-    if (!go.data.m_IsActive && !ignoreActive) {
+    if (!(stated.get(go.info.pathID) ?? go.data.m_IsActive) && !ignoreActive) {
       if (!variant) {
         return
       }
@@ -375,7 +406,7 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
       biomeCenter = variant.center
     }
 
-    const node: NodeInfo = { rig: place, goPathID: go.info.pathID, matrix, biome, biomeCenter, meshFilter: null, renderer: null, meshLOD: null, cullDistance: Infinity, isDecal: false, isImpostor: false }
+    const node: NodeInfo = { mover, rig: place, goPathID: go.info.pathID, matrix, biome, biomeCenter, meshFilter: null, renderer: null, meshLOD: null, cullDistance: Infinity, isDecal: false, isImpostor: false }
     const position = translation(matrix)
     /** The box of a collider that isn't solid, and what makes it matter. */
     let trigger: number[] | null = null
@@ -386,6 +417,9 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     let isLadder = false
     let lamp: any = null
     let flicker: any = null
+    const emitting: Partial<Emitter> = { renderer: null, isShown: false }
+    const isWatched = !dormant && !options.withSkinned
+    if (isWatched) awake.add(go.info.pathID)
 
     for (const entry of go.data.m_Component ?? []) {
       const pptr: PPtr = entry.component
@@ -448,13 +482,53 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
         case CLASS_LIGHT:
           lamp = await file.read(info)
           break
+        case CLASS_ANIMATOR: {
+          const playing = isWatched && options.playing ? await options.playing(await file.read(info)) : null
+          if (playing) animators = [...animators, { path: '', playing }]
+          break
+        }
+        case CLASS_PARTICLESYSTEM:
+          if (isWatched) {
+            places.set(info.pathID, transformInfo.pathID)
+            Object.assign(emitting, { system: info.pathID, name: go.data.m_Name, matrix: Array.from(matrix), own: isRoot ? { x: 1, y: 1, z: 1 } : transform.m_LocalScale })
+          }
+          break
+        case CLASS_PARTICLERENDERER:
+          emitting.renderer = info.pathID
+          break
         case CLASS_LODGROUP:
           lodGroups.push({ group: await file.read(info), matrix })
           break
         case CLASS_MONOBEHAVIOUR: {
           componentNodes.set(info.pathID, node)
           const script = await db.scriptName(file, info)
+          if (isWatched && MOTION_SCRIPTS.has(script)) {
+            for (const [id, motion] of motionsOf(script, await file.read(info), transformInfo.pathID, matrix)) motions.set(id, motion)
+          }
           switch (script) {
+            case 'ParticleSystemCull':
+            case 'ParticleSystemLOD':
+              if (isWatched) {
+                const mb = await file.read(info)
+                const far = script === 'ParticleSystemCull' ? mb.Distance : mb.States?.find((x: any) => x.emission <= 0)?.distance
+                if (far > 0) emitting.far = far
+                emitting.isShown = !!Number(mb.playOnShow)
+              }
+              break
+            case 'ParticleSystemContainer':
+              places.set(info.pathID, transformInfo.pathID)
+              break
+            case 'EntityFlag_Toggle': {
+              const toggle = isWatched ? toggleOf(await file.read(info)) : null
+              if (!toggle) break
+              toggles.push(toggle)
+              // It counts as on when some of what it wakes is there already. The rest is only stored asleep.
+              const isOn = toggle.isMain && (await Promise.all(toggle.wakes.map((id) => readLocal({ m_FileID: 0, m_PathID: id })))).some((x) => x?.data.m_IsActive)
+              if (!isOn) break
+              for (const id of toggle.wakes) stated.set(id, true)
+              for (const id of toggle.hides) if (!stated.has(id)) stated.set(id, false)
+              break
+            }
             case 'RendererLOD':
             case 'TreeLOD':
             case 'MeshTreeLOD': {
@@ -562,8 +636,20 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     }
     nodes.push(node)
     chain.push(transformInfo.pathID)
+    if (emitting.system !== undefined) emitters.push({ emitter: emitting as Emitter, chain: [...chain] })
+    const playingHere = animators.length ? animators.map((x) => x.playing.get(x.path ? crc32(x.path) : 0)).find((x) => !!x) : undefined
+    // Where the prefab itself is, only the map says.
+    const motion = isWatched ? motions.get(transformInfo.pathID) ?? (isRoot ? undefined : playingHere) : undefined
+    if (motion) {
+      const { m_LocalPosition: p, m_LocalRotation: q, m_LocalScale: s } = transform
+      const isOrigin = isRoot && !options.keepRootTransform
+      movers.push({ parent: mover, above: Array.from(parent), position: isOrigin ? [0, 0, 0] : [p.x, p.y, p.z], rotation: isOrigin ? [0, 0, 0, 1] : [q.x, q.y, q.z, q.w], scale: isOrigin ? [1, 1, 1] : [s.x, s.y, s.z], motion })
+      node.mover = mover = movers.length - 1
+    }
+    movedBy.set(transformInfo.pathID, mover)
     const light = lamp && !dormant ? lightOf(lamp, flicker, matrix, isSet(lamp.m_Cookie) ? await cookieName(db, file, lamp.m_Cookie) : '') : null
     if (light) {
+      if (mover >= 0) light.mover = mover
       lights.push(light)
       lightPlaces.push({ light, chain: [...chain] })
     }
@@ -588,7 +674,12 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     for (const child of transform.m_Children ?? []) {
       const info = child.m_FileID === 0 ? file.getObject(child.m_PathID) : undefined
       if (info && (info.classID === CLASS_TRANSFORM || info.classID === CLASS_RECTTRANSFORM)) {
-        await visit(info, matrix, biome, biomeCenter, false, dormant, place)
+        let below = animators
+        if (animators.length && info.classID === CLASS_TRANSFORM) {
+          const name = (await readLocal((await file.read(info)).m_GameObject))?.data.m_Name ?? ''
+          below = animators.map((x) => ({ ...x, path: x.path ? `${x.path}/${name}` : name }))
+        }
+        await visit(info, matrix, biome, biomeCenter, false, dormant, place, mover, below)
       }
     }
     chain.pop()
@@ -726,6 +817,12 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     const inverse = renderer.isSkinned && !options.withSkinned && renderer.data.m_Bones?.length ? mat4Inverse(node.matrix) : null
     const pose = inverse && (renderer.data.m_Bones as PPtr[]).map((x) => Array.from(mat4Multiply(inverse, transforms.get(x.m_PathID) ?? node.matrix)))
     const drawnMesh = (key: AssetKey) => (pose ? posedKey(key, pose) : key)
+    const boneMovers = pose ? (renderer.data.m_Bones as PPtr[]).map((x) => movedBy.get(x.m_PathID) ?? node.mover) : []
+    /** What moves the item with this mesh. */
+    const moved = (key: AssetKey): Pick<RenderItem, 'mover' | 'skin'> => {
+      if (!boneMovers.some((x) => x >= 0)) return node.mover >= 0 ? { mover: node.mover } : {}
+      return { mover: boneMovers.find((x) => x >= 0), skin: { mesh: key, bones: (renderer.data.m_Bones as PPtr[]).map((x) => Array.from(transforms.get(x.m_PathID) ?? node.matrix)), movers: boneMovers } }
+    }
     const itemsBefore = items.length
 
     if (node.meshLOD && node.meshLOD.length > 0) {
@@ -739,7 +836,7 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
         const max = Math.min(i + 1 < states.length ? states[i + 1].distance : Infinity, node.cullDistance)
         const own = await materialsOf(states[i].materials)
         const isGlow = lights.length > 0 && i > 0 && (await isGlowCard(db, resolved))
-        items.push({ ...base, ...(isGlow ? { isGlow } : {}), ...(own.length ? { materials: own } : {}), mesh: drawnMesh(assetKey(resolved.file, resolved.info.pathID)), lodMin: states[i].distance, lodMax: max, lodLevel: i, lodChain: chain, lodCenter: position })
+        items.push({ ...base, ...moved(assetKey(resolved.file, resolved.info.pathID)), ...(isGlow ? { isGlow } : {}), ...(own.length ? { materials: own } : {}), mesh: drawnMesh(assetKey(resolved.file, resolved.info.pathID)), lodMin: states[i].distance, lodMax: max, lodLevel: i, lodChain: chain, lodCenter: position })
       }
       if (hlod) {
         for (let i = itemsBefore; i < items.length; i++) {
@@ -760,6 +857,7 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     }
     const item: RenderItem = {
       ...base,
+      ...(resolved ? moved(assetKey(resolved.file, resolved.info.pathID)) : node.mover >= 0 ? { mover: node.mover } : {}),
       mesh,
       lodMin: range?.min ?? 0,
       lodMax: Math.min(range?.max ?? Infinity, node.cullDistance),
@@ -796,7 +894,12 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     }
   }
 
-  return { name, items: items.filter((x) => !x.isShadowOnly), shadows: items.filter((x) => x.isShadowOnly), refs, colliders, volumes, lights: lights.filter((light) => !light.hours || light.hours.some(([, strength]) => strength > 0)), ...(options.withSkinned ? { nodes: rig } : {}) }
+  // An oven that is stored cold has no fire yet.
+  const off = new Set(toggles.filter((x) => x.wakes.length && !x.wakes.some((id) => awake.has(id))).flatMap((x) => x.plays.map((id) => places.get(id))))
+  const playing = emitters.filter((x) => !x.chain.some((id) => off.has(id))).map((x) => x.emitter)
+  const isMoved = [...items, ...lights].some((x) => x.mover !== undefined)
+
+  return { name, ...(isMoved ? { movers } : {}), ...(playing.length ? { emitters: playing } : {}), items: items.filter((x) => !x.isShadowOnly), shadows: items.filter((x) => x.isShadowOnly), refs, colliders, volumes, lights: lights.filter((light) => !light.hours || light.hours.some(([, strength]) => strength > 0)), ...(options.withSkinned ? { nodes: rig } : {}) }
 }
 
 /** C# properties are saved under the name of the field behind them. */

@@ -86,6 +86,19 @@ function follow(url: string) {
   } else if (url.startsWith('https://')) void shell.openExternal(url)
 }
 
+/** A picture a tool made, in full size. No other program can see those, so it opens here, as in a browser. Escape closes it. */
+function showPicture(url: string) {
+  const picture = new BrowserWindow({ width: 1280, height: 760, minWidth: 400, minHeight: 300, show: false, autoHideMenuBar: true, backgroundColor: '#0e0e0e', title: 'Picture', webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } })
+  const { webContents } = picture
+  // Its own title would be a long address.
+  picture.on('page-title-updated', (event) => event.preventDefault())
+  picture.maximize()
+  webContents.setWindowOpenHandler(() => ({ action: 'deny' }))
+  webContents.on('will-navigate', (event) => event.preventDefault())
+  webContents.on('before-input-event', (_event, { type, key }) => type === 'keyDown' && key === 'Escape' && picture.close())
+  void picture.loadURL(url).catch(() => picture.close())
+}
+
 function create(id: ToolId, address: string) {
   const tool = TOOLS[id]
   const place = lastPlace(id)
@@ -112,7 +125,8 @@ function create(id: ToolId, address: string) {
   })
 
   webContents.setWindowOpenHandler(({ url }) => {
-    follow(url)
+    if (url.startsWith(`blob:${ORIGIN}/`)) showPicture(url)
+    else follow(url)
     return { action: 'deny' }
   })
   webContents.on('will-navigate', (event) => {

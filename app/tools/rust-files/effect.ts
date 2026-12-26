@@ -2,6 +2,7 @@ import type { AssetFile, AssetObject, AssetSource } from './asset-source'
 import { type AssetKey, assetKey } from './unity/asset-database'
 import { type Mat4, mat4FromTRS, mat4Identity, mat4Multiply } from './unity/scene-extract'
 import { quaternionOf } from './unity/clip'
+import type { Emitter } from './unity/motion'
 import type { PPtr } from './unity/serialized-file'
 
 /** A number that can be different for every particle and over time: anything between its two ends, each one number or SAMPLES of them. */
@@ -105,6 +106,8 @@ export interface EffectSystem {
   isSub: boolean
   /** Null when its particles aren't drawn. */
   look: EffectLook | null
+  /** The game shows it up to here (m). */
+  far?: number
 }
 
 export interface EffectLook {
@@ -148,13 +151,8 @@ const DEGREE = Math.PI / 180
 
 /** Everything below a prefab's root that emits particles or makes a sound by itself. Null when nothing does. */
 export async function readEffect(db: AssetSource, file: AssetFile, root: AssetObject): Promise<EffectData | null> {
-  const found: { id: bigint; name: string; matrix: Mat4; own: { x: number; y: number; z: number }; data: any; renderer: any }[] = []
+  const found: FoundSystem[] = []
   const sounds: EffectSound[] = []
-
-  const keyOf = async (pptr: PPtr | null | undefined) => {
-    const resolved = await db.resolve(file, pptr)
-    return resolved ? assetKey(resolved.file, resolved.info.pathID) : null
-  }
 
   const visit = async (info: AssetObject, parent: Mat4, isRoot: boolean): Promise<void> => {
     if (info.classID !== CLASS_TRANSFORM) {
@@ -199,10 +197,60 @@ export async function readEffect(db: AssetSource, file: AssetFile, root: AssetOb
     }
   }
   await visit(root, mat4Identity(), true)
+  const systems = await readSystems(db, file, found)
+  return systems.length || sounds.length ? { systems, sounds } : null
+}
 
+/** The particle systems of a prefab that is something else besides, like the fire in a barrel. Only those that play by themselves. */
+export async function readEmitters(db: AssetSource, file: AssetFile, emitters: Emitter[]): Promise<EffectData | null> {
+  const found: (FoundSystem & { isPlaying: boolean })[] = []
+  for (const { system, renderer, name, matrix, own, far, isShown } of emitters) {
+    const [info, drawn] = [file.getObject(system), renderer === null ? undefined : file.getObject(renderer)]
+    if (!info) continue
+    const data = await file.read(info)
+    found.push({ id: system, name, matrix: matrix as unknown as Mat4, own, data, renderer: drawn ? await file.read(drawn) : null, far, isPlaying: isShown || !!Number(data.playOnAwake) })
+  }
+  const systems = await readSystems(db, file, found)
+  // What others start comes with them.
+  const kept = systems.map((x, i) => found[i].isPlaying && !x.isSub)
+  for (let i = 0, isNew = true; isNew; i++) {
+    isNew = false
+    systems.forEach((x, n) => kept[n] && x.subs.forEach((s) => (kept[s.system] ? null : (isNew = kept[s.system] = true))))
+    if (i > systems.length) break
+  }
+  const places = kept.map((x, i) => (x ? kept.slice(0, i).filter(Boolean).length : -1))
+  const out = systems.filter((_, i) => kept[i]).map((x) => ({ ...x, subs: x.subs.map((s) => ({ ...s, system: places[s.system] })) }))
+  return out.length ? { systems: out, sounds: [] } : null
+}
+
+/** Splits an effect into what has nothing to do with each other, so each can play by how close it is. */
+export function splitEffect({ systems }: EffectData): EffectData[] {
+  const group = systems.map((_, i) => i)
+  const of = (i: number): number => (group[i] === i ? i : of(group[i]))
+  systems.forEach((x, i) => x.subs.forEach((s) => (group[of(s.system)] = of(i))))
+  const parts = new Map<number, number[]>()
+  systems.forEach((_, i) => parts.set(of(i), [...(parts.get(of(i)) ?? []), i]))
+  return [...parts.values()].map((list) => ({ systems: list.map((i) => ({ ...systems[i], subs: systems[i].subs.map((s) => ({ ...s, system: list.indexOf(s.system) })) })), sounds: [] }))
+}
+
+interface FoundSystem {
+  id: bigint
+  name: string
+  matrix: Mat4
+  own: { x: number; y: number; z: number }
+  data: any
+  renderer: any
+  far?: number
+}
+
+async function readSystems(db: AssetSource, file: AssetFile, found: FoundSystem[]): Promise<EffectSystem[]> {
+  const keyOf = async (pptr: PPtr | null | undefined) => {
+    const resolved = await db.resolve(file, pptr)
+    return resolved ? assetKey(resolved.file, resolved.info.pathID) : null
+  }
   const numbers = new Map(found.map((x, i) => [x.id, i]))
   const systems = await Promise.all(
-    found.map(async ({ data, matrix, own, name, renderer }): Promise<EffectSystem> => {
+    found.map(async ({ data, matrix, own, name, renderer, far }): Promise<EffectSystem> => {
       const { InitialModule: main, ShapeModule: shape, EmissionModule: emission } = data
       const scale = data.scalingMode === 0 ? Math.cbrt(Math.abs(determinant(matrix))) : data.scalingMode === 1 ? Math.cbrt(Math.abs(own.x * own.y * own.z)) : 1
       const on = <T>(module: any, read: (x: any) => T): T | null => (module && Number(module.enabled) ? read(module) : null)
@@ -311,6 +359,7 @@ export async function readEffect(db: AssetSource, file: AssetFile, root: AssetOb
           ) ?? [],
         inherited: on(data.InheritVelocityModule, (x) => range(x.m_Curve)) ?? NONE,
         isSub: false,
+        ...(far ? { far } : {}),
         look: material
           ? {
               mode: number(renderer.m_RenderMode),
@@ -332,7 +381,7 @@ export async function readEffect(db: AssetSource, file: AssetFile, root: AssetOb
       systems[x.system].isSub = true
     }
   }
-  return systems.length || sounds.length ? { systems, sounds } : null
+  return systems
 }
 
 async function readSound(db: AssetSource, file: AssetFile, player: any): Promise<EffectSound | null> {

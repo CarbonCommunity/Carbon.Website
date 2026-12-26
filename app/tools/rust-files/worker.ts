@@ -205,7 +205,7 @@ async function handle(message: AssetMessage): Promise<{ result: unknown; transfe
     case 'materialKey':
       return { result: await library.materialKey(message.path), transfer }
     case 'effect':
-      return { result: await library.effect(message.path), transfer }
+      return { result: await library.effect(message.path, message.isPart), transfer }
     case 'door':
       return { result: await library.door(message.path), transfer }
     case 'animations':

@@ -96,6 +96,14 @@ export class ObjectLayer {
     scene.root.add(this.markers)
   }
 
+  /** Whether fires burn and smoke rises. */
+  setEffectsShown(isShown: boolean) {
+    this.showsEffects = isShown
+    this.effects?.setOn(isShown)
+  }
+
+  private showsEffects = true
+
   /** For what can't be seen in the game. */
   useZones(client: AssetClient) {
     this.zones?.dispose()
@@ -105,6 +113,8 @@ export class ObjectLayer {
     this.scene.root.add(this.zones.group)
     this.effects?.dispose()
     this.effects = new EffectLayer(client, this.scene, () => (this.hasNews = true))
+    this.effects.setOn(this.showsEffects)
+    this.scene.isExtraSettled = () => this.effects?.isSettled ?? true
     this.scene.root.add(this.effects.group)
   }
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { FOG_VALUES, installAtmosphere } from './atmosphere'
+import { FOG_VALUES, HAZE_UNIFORMS, HORIZON_GLSL, installAtmosphere } from './atmosphere'
 import { type CloudLight, VolumetricClouds } from './clouds'
 import { ambientLeft, isSunless, setLowSun, VolumeType } from './environment-volumes'
 import { BiomeGrading } from './grading'
@@ -130,7 +130,10 @@ uniform float brightness;
 uniform sampler2D tCloudView;
 uniform vec2 cloudViewSize;
 uniform float hasCloudView;
+uniform vec4 fogSunParams;
+uniform vec3 fogSunColor;
 varying vec3 vDir;
+${HORIZON_GLSL}
 
 float hash12(vec2 p) {
   vec3 p3 = fract(vec3(p.xyx) * 0.1031);
@@ -208,12 +211,12 @@ void main() {
     }
   }
 
+  // The last bit above the sea fades into what the sea fades into, clouds too.
+  sky = mix(sky, horizonHaze(fogTint, d), exp(-max(h, 0.0) * 24.0));
+
   // The sun's disc, hidden behind clouds.
   float disc = smoothstep(0.99994, 0.99997, mu);
   sky += sunColor * disc * 30.0 * day * (1.0 - cloudAlpha);
-
-  // Below the horizon: the haze colour (the terrain and ocean cover most of it anyway).
-  sky = mix(sky, fogTint * 0.92, smoothstep(0.0, -0.06, h));
 
   sky *= brightness;
   // Dither against banding in the smooth gradient.
@@ -340,6 +343,7 @@ void main() {
           tCloudView: { value: null },
           cloudViewSize: { value: new THREE.Vector2(1, 1) },
           hasCloudView: { value: 0 },
+          ...HAZE_UNIFORMS,
         },
         vertexShader: SKY_VERTEX,
         fragmentShader: SKY_FRAGMENT,

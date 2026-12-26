@@ -196,6 +196,7 @@ export class EditorView {
     })
     this.scene.terrainOverlay = this.overlay
     this.scene.onFrame = this.update
+    this.scene.hasMotion = true
     this.scene.onContextLost = () => events.onLost()
     this.outlines = new Outlines(this.scene)
     this.hoverMark = this.outlines.add('#ffffff', 1.5)
@@ -314,6 +315,7 @@ export class EditorView {
     watch(() => editor.view.growth || this.isShowcase, (isShown) => this.growth?.show(isShown))
     watch(() => editor.view.spawns, () => this.showSpawns())
     watch(() => editor.view.water || this.isShowcase, (isShown) => (this.scene.showsWater = isShown), { immediate: true })
+    watch(() => editor.view.motion || this.isShowcase, () => this.showMotion())
     watch(() => this.isShowcase, () => this.tidy())
     watch([editor.tool, () => editor.logic.tab, () => editor.logic.key, () => editor.view.zones], () => (this.zones.isDirty = true))
     watch(() => editor.logic.isDrawing, () => this.zones.cancel())
@@ -385,6 +387,7 @@ export class EditorView {
     this.showsMarks.value = false
     this.objects = new ObjectLayer(document, this.scene, this.editor.prefabs, this.editor.skins, () => this.shapes)
     this.objects.showZonesOf(this.editor.selection.value)
+    this.showMotion()
     this.tidy()
     this.stopListening = document.listen({ onItems: (change) => this.onItems(change), onGrid: (name, rect) => {
       this.ground?.change(name, rect)
@@ -733,6 +736,13 @@ export class EditorView {
   }
 
   /** Pictures of the map are set up. */
+  /** Fires, smoke and what turns. */
+  private showMotion() {
+    const isShown = this.editor.view.motion || this.isShowcase
+    this.scene.showsMotion = isShown
+    this.objects?.setEffectsShown(isShown)
+  }
+
   private get isShowcase() {
     return this.editor.tool.value === 'showcase'
   }

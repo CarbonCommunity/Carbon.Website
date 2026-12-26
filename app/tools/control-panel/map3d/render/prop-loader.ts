@@ -11,6 +11,7 @@ import type { PathResources } from './path-renderer'
 import { createLodState, indexLods, isStandIn, lodBand, type LodState, TIER_STANDIN, TIERS } from './prop-lod'
 import { EnvironmentVolumes, placeVolume } from './environment-volumes'
 import { LocalLights } from './local-lights'
+import type { MotionLayer } from './motion-layer'
 import { BURIED_RANGE, type Owner, type PendingContent, type Placement, type PropRenderer } from './prop-renderer'
 import type { ShaderWarmup } from './shader-warmup'
 import { stageMemory } from './memory-budget'
@@ -607,6 +608,12 @@ export class PropLoader implements PathResources {
     return pending
   }
 
+  /** Draws what moves by itself. Without it, all stands still. */
+  motion: MotionLayer | null = null
+  /** Where prefabs are that have particles, and whether they are all there is of them. */
+  emitting: { seed: Chunk; path: string; placements: Placement[]; isBare: boolean }[] = []
+  emittingVersion = 0
+
   /** Prefabs that couldn't be read, and how often that was tried. */
   private readonly failed = new Map<string, number>()
 
@@ -1022,6 +1029,11 @@ export class PropLoader implements PathResources {
       this.retire(gone)
       this.solids = this.solids.filter((x) => !gone.has(x.seed))
       this.lights.removeOf(gone)
+      this.motion?.removeOf(gone)
+      if (this.emitting.some((x) => gone.has(x.seed))) {
+        this.emitting = this.emitting.filter((x) => !gone.has(x.seed))
+        this.emittingVersion++
+      }
       this.volumes.removeOf(gone)
     }
     if (group.missing || seeds.length === 0) {
@@ -1130,6 +1142,10 @@ export class PropLoader implements PathResources {
       group.instanced = count >= (template.items.length > BIG_PREFAB ? BIG_THRESHOLD : INSTANCE_THRESHOLD)
     }
     const sub = (items: RenderItem[]): TemplateData => ({ name: template.name, items, shadows: [], refs: [], colliders: [], volumes: [], lights: [] })
+    // What moves is drawn elsewhere.
+    const { motion } = this
+    const still = motion && template.movers ? template.items.filter((x) => x.mover === undefined) : template.items
+    const lights = motion ? template.lights.filter((x) => x.mover === undefined) : template.lights
     let home = 0
     let from: Chunk | null = null
     const add = (tier: number, items: TemplateData, placements: Placement[], maxScale: number, lod: LodState) => {
@@ -1148,7 +1164,7 @@ export class PropLoader implements PathResources {
       }
       return chunk
     }
-    const tiers = Array.from({ length: TIERS }, (_, tier) => sub(template.items.filter((item) => lodBand(item)?.tier === tier)))
+    const tiers = Array.from({ length: TIERS }, (_, tier) => sub(still.filter((item) => lodBand(item)?.tier === tier)))
     const hasStandIn = tiers[TIER_STANDIN].items.length > 0
     const at = new THREE.Vector3()
     const matrix = new THREE.Matrix4()
@@ -1160,8 +1176,8 @@ export class PropLoader implements PathResources {
       if (seed.isDropped) {
         continue
       }
-      for (const placement of template.volumes.length + template.lights.length > 0 ? seed.placements : []) {
-        for (const light of template.lights) {
+      for (const placement of template.volumes.length + lights.length > 0 ? seed.placements : []) {
+        for (const light of lights) {
           this.lights.add(light, placement.matrix, seed)
         }
         for (const volume of template.volumes) {
@@ -1170,6 +1186,11 @@ export class PropLoader implements PathResources {
             this.volumes.add(placed, seed)
           }
         }
+      }
+      if (template.movers) motion?.add(template, seed.placements, seed)
+      if (template.emitters && group.path !== null) {
+        this.emitting.push({ seed, path: group.path, placements: seed.placements, isBare: template.items.length + template.refs.length === 0 })
+        this.emittingVersion++
       }
       if (template.colliders.length > 0) {
         this.solids.push({ seed, template, placements: seed.placements, min: seed.min, max: seed.max, extent: extent * Math.max(1, seed.maxScale) })
@@ -1191,7 +1212,7 @@ export class PropLoader implements PathResources {
         const whole = hasStandIn ? { parts: 0, ready: 0 } : null
         const cells = new Map<number, { lod: LodState; items: RenderItem[][]; statics: Map<number, [number, number]>; min: THREE.Vector3; max: THREE.Vector3 }>()
         let count = 0
-        for (const item of template.items) {
+        for (const item of still) {
           if (++count % 256 === 0) {
             yield
           }
@@ -1442,6 +1463,8 @@ export class PropLoader implements PathResources {
     this.planDirty = false
     this.planTime = now
     this.planCamera.copy(camera)
+    // As far as it got when it was at `camera`: it may jump while this goes on.
+    const { travelled } = this
 
     // Compact the pending list first, so chunks unloaded below are listed again exactly once.
     let write = 0
@@ -1504,7 +1527,7 @@ export class PropLoader implements PathResources {
     const { pending } = this
     for (let i = 0, count = pending.length; i < count; i++) {
       const chunk = pending[i]
-      if (chunk.sleepsUntil > this.travelled && chunk.rangeVersion === chunk.group.version && chunk.rangeSettings === this.settingsVersion) {
+      if (chunk.sleepsUntil > travelled && chunk.rangeVersion === chunk.group.version && chunk.rangeSettings === this.settingsVersion) {
         if (++n % (PLAN_BATCH * 8) === 0) yield
         continue
       }
@@ -1516,7 +1539,7 @@ export class PropLoader implements PathResources {
       if (chunk.tooBig || !this.inRange(chunk, camera)) {
         const range = this.chunkRange(chunk)
         const away = this.distanceTo(chunk, camera) - LOAD_PAD - range * LOAD_MARGIN - AHEAD_MOST
-        if (away > 0) chunk.sleepsUntil = range > 0 ? this.travelled + away : Infinity
+        if (away > 0) chunk.sleepsUntil = range > 0 ? travelled + away : Infinity
         continue
       }
       const d = Math.min(this.distanceTo(chunk, camera), this.distanceTo(chunk, this.ahead))
@@ -1922,6 +1945,8 @@ export class PropLoader implements PathResources {
     this.queue = []
     this.copies = []
     this.solids = []
+    this.emitting = []
+    this.motion?.dispose()
     this.unread = []
     this.resizes = []
     this.volumes.clear()

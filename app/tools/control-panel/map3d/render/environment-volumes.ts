@@ -73,6 +73,26 @@ texture.name = 'Environment volumes'
 // Uniforms are cloned per material: this way all of them keep the one texture.
 texture.clone = () => texture
 export { data as tableData, texture as tableTexture, WIDTH as TABLE_WIDTH }
+
+let isAllNew = true
+texture.onUpdate = () => (isAllNew = false)
+
+/** Some of the numbers are new, or all of them. */
+export function changeTable(start?: number, count = 0) {
+  if (start === undefined) {
+    isAllNew = true
+    texture.clearUpdateRanges()
+  } else if (!isAllNew) {
+    // Never over the end of a row.
+    const row = WIDTH * 4
+    for (let from = start; from < start + count; ) {
+      const to = Math.min(start + count, (Math.floor(from / row) + 1) * row)
+      texture.addUpdateRange(from, to - from)
+      from = to
+    }
+  }
+  texture.needsUpdate = true
+}
 export const LIGHT_START = ROWS * WIDTH
 
 /** xy: the grid's corner (Unity x and z), z: whether there is anything in it, w: how low the sun is (0 to 1). */
@@ -323,6 +343,6 @@ export class EnvironmentVolumes {
       data.set(list.length > 0 ? [listed, list.length, low, high] : [0, 0, 0, 0], cell * 4)
       listed += list.length
     }
-    texture.needsUpdate = true
+    changeTable()
   }
 }

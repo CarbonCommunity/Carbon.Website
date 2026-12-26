@@ -68,7 +68,8 @@ export function surfaceOf({ shader, textures, colors, floats, keywords }: Materi
   }
   const tint = colors._TintColor ?? WHITE
   if (/Pixel Add/.test(shader)) {
-    return { ...surface, isAdded: true, isLit: false, map: picture('_EmissionMap', '_MainTex'), tint: times(tint, floats._ColorMultiplier ?? 1) }
+    // Fire. Some of these still have a tint and a multiplier from another shader, which this one doesn't know.
+    return { ...surface, isAdded: true, isLit: false, map: picture('_EmissionMap', '_MainTex'), tint: times(WHITE, floats._EmissionScale ?? 1) }
   }
   if (/Additive \(HDR\)/.test(shader)) {
     return { ...surface, isAdded: true, isLit: false, tint: times(tint, floats._ColorMultiplier ?? 1) }
@@ -150,7 +151,7 @@ void main() {
     vec3 side = cross(way, center.xyz);
     side = length(side) > 1e-5 ? normalize(side) : vec3(1.0, 0.0, 0.0);
     float reach = iSize.y * stretch.x + speed * stretch.y;
-    center.xyz += way * reach * (position.x - 0.5) + side * iSize.x * position.y;
+    center.xyz += way * reach * (position.x - 0.5 + pivot.y) + side * iSize.x * position.y;
     vRight = way; vUp = side; vNormal2 = normalize(-center.xyz);
   #elif FACING == 3
     vec3 offset = turned(iTurn, corner * iSize);
@@ -260,6 +261,8 @@ void main() {
 export type LoadPicture = (key: string, linear: boolean) => Promise<THREE.Texture | null>
 
 const quad = new THREE.PlaneGeometry(1, 1)
+/** After the water, which would cover them otherwise. */
+const AFTER_WATER = 3
 const LAYOUT = { iCenter: 3, iSize: 3, iTurn: 4, iColor: 4, iMotion: 3, iFrame: 2 }
 
 const spin = new THREE.Quaternion()
@@ -288,7 +291,7 @@ export class ParticleLook {
   }
 
   private constructor(
-    private readonly system: ParticleSystem,
+    readonly system: ParticleSystem,
     surface: Surface,
     mesh: LoadedMesh | null,
     load: LoadPicture
@@ -378,7 +381,7 @@ export class ParticleLook {
 
     this.mesh = new THREE.Mesh(geometry, shader)
     this.mesh.frustumCulled = false
-    this.mesh.renderOrder = order + 1 + (isOpaque ? -0.5 : 0)
+    this.mesh.renderOrder = AFTER_WATER + THREE.MathUtils.clamp(order, -100, 100) / 1000 + (isOpaque ? -0.5 : 0)
   }
 
   /** Has it look like the system is now. `camera` is where the viewer is, below the root of the effect. `daylight` goes from 0 to 1, for what doesn't glow. */

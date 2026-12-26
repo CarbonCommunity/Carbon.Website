@@ -2,14 +2,27 @@ import * as THREE from 'three'
 import type { MapScene } from '../../control-panel/map3d/render/map-scene'
 import type { HeldShape } from '../../control-panel/map3d/render/shapes'
 import type { AssetClient } from '../../rust-files/client'
+import { type EffectData, splitEffect } from '../../rust-files/effect'
 import { ModelAssets } from '../../rust-files/render/model-assets'
 import { ParticleLook } from '../../rust-files/render/particle-look'
 import { ParticleEffect, type ShapeMesh } from '../../rust-files/render/particles'
+import { splitSkin } from '../../rust-files/skin'
 
 /** Effects farther away than this don't play (m). */
 const RANGE = 160
 /** The most that play at once. The closest go first. */
 const MOST = 24
+/** The same for the fires and smoke of what is something else besides. Most of them only show close by. */
+const MOST_PARTS = 64
+/** Those the game doesn't say how far to show. */
+const PART_RANGE = 100
+const MOST_RANGE = 250
+/** How far from its middle a prefab may have something (m), until that is known. */
+const LARGEST = 400
+/** Systems this close to each other are chosen together (m). */
+const CLOSE = 5
+/** These have been going on for a while when people get there (s). */
+const HEAD_START = 5
 /** How often the closest are looked for (ms). */
 const LOOK_EVERY = 300
 /** Between one round of an effect and the next (s). */
@@ -23,13 +36,18 @@ const brightness = ({ r, g, b }: THREE.Color) => r * 0.2126 + g * 0.7152 + b * 0
 
 /** One prefab's particles. All places it stands at show the same ones. */
 class Playing {
+  private readonly fars: (number | undefined)[]
   private readonly copies = new Map<THREE.Object3D, THREE.Mesh[]>()
   private rested = 0
 
   constructor(
     private readonly particles: ParticleEffect,
-    private readonly looks: ParticleLook[]
-  ) {}
+    private readonly looks: ParticleLook[],
+    /** Starts over when it is done. */
+    private readonly isRepeated: boolean
+  ) {
+    this.fars = looks.map((x) => x.system.data.far)
+  }
 
   get isUsed() {
     return this.copies.size > 0
@@ -50,14 +68,22 @@ class Playing {
     return root
   }
 
+  /** Its middle, for those that have parts that only show close by. */
+  spot: THREE.Vector3 | null = null
+
   drop(root: THREE.Object3D) {
     root.removeFromParent()
     this.copies.delete(root)
   }
 
+  /** Goes on without anyone watching. */
+  skip(seconds: number) {
+    for (let time = 0; time < seconds; time += MAX_FRAME) this.particles.advance(MAX_FRAME)
+  }
+
   advance(seconds: number, camera: THREE.Vector3, daylight: number) {
     this.particles.advance(seconds)
-    if (this.particles.isFinished) {
+    if (this.isRepeated && this.particles.isFinished) {
       this.rested += seconds
       if (this.rested > PAUSE) {
         this.rested = 0
@@ -73,7 +99,10 @@ class Playing {
     }
     if (!eye) return
     for (const look of this.looks) look.update(eye, daylight)
-    for (const meshes of this.copies.values()) meshes.forEach((x, i) => (x.visible = this.looks[i].mesh.visible))
+    for (const [root, meshes] of this.copies) {
+      const far = this.spot ? this.spot.clone().applyMatrix4(root.matrixWorld).distanceTo(camera) : 0
+      meshes.forEach((x, i) => (x.visible = this.looks[i].mesh.visible && far < (this.fars[i] ?? Infinity)))
+    }
   }
 
   dispose() {
@@ -91,7 +120,35 @@ export interface PlacedEffect {
   position: readonly number[]
 }
 
-/** Smoke, sparks and dust of prefabs that are nothing else, like those named fx. */
+/** Some of the particles of a prefab that is something else besides. */
+interface Part {
+  data: EffectData
+  center: THREE.Vector3
+  range: number
+  playing: Playing | null
+  isRead: boolean
+}
+
+/** Puts what belongs together or is close to each other together. */
+function partsOf(effect: EffectData): Part[] {
+  const parts: Part[] = []
+  for (const data of splitEffect(effect)) {
+    if (!data.systems.some((x) => x.look)) continue
+    const center = new THREE.Vector3().setFromMatrixPosition(new THREE.Matrix4().fromArray(data.systems[0].matrix))
+    const range = Math.min(MOST_RANGE, Math.max(...data.systems.map((x) => x.far ?? PART_RANGE)))
+    const near = parts.find((x) => x.center.distanceTo(center) < CLOSE)
+    if (!near) {
+      parts.push({ data, center, range, playing: null, isRead: false })
+      continue
+    }
+    const before = near.data.systems.length
+    near.data = { sounds: [], systems: [...near.data.systems, ...data.systems.map((x) => ({ ...x, subs: x.subs.map((s) => ({ ...s, system: s.system + before })) }))] }
+    near.range = Math.max(near.range, range)
+  }
+  return parts
+}
+
+/** Smoke, sparks and dust: prefabs that are nothing else, like those named fx, and the fires of all others. */
 export class EffectLayer {
   readonly group = new THREE.Group()
   private readonly assets: ModelAssets
@@ -99,6 +156,10 @@ export class EffectLayer {
   private readonly ready = new Map<string, Playing>()
   /** What plays where, by the key of the object. */
   private readonly shown = new Map<number, { path: string; root: THREE.Object3D }>()
+  private readonly parts = new Map<string, Part[] | null>()
+  private readonly shownParts = new Map<string, { playing: Playing; root: THREE.Object3D }>()
+  private loading = 0
+  private isOn = true
   private looked = -Infinity
   private isGone = false
 
@@ -111,9 +172,21 @@ export class EffectLayer {
     this.assets = new ModelAssets(scene.renderer, client, TEXTURE_SIZE)
   }
 
+  /** Nothing is on its way that would change the picture. */
+  get isSettled() {
+    return !this.isOn || (this.loading === 0 && this.looked > -Infinity)
+  }
+
+  setOn(isOn: boolean) {
+    if (this.isOn === isOn) return
+    this.isOn = this.group.visible = isOn
+    this.looked = -Infinity
+    this.onNews()
+  }
+
   /** Whether there is something to see of it, as far as is known. */
   has(path: string) {
-    return this.ready.has(path)
+    return this.isOn && this.ready.has(path)
   }
 
   read(path: string) {
@@ -134,8 +207,12 @@ export class EffectLayer {
 
   private async load(path: string) {
     const data = await this.client.effect(path)
-    const systems = data?.systems.filter((x) => x.look) ?? []
-    if (!data || !systems.length) return null
+    return data && this.make(data, true)
+  }
+
+  private async make(data: EffectData, isRepeated: boolean) {
+    const systems = data.systems.filter((x) => x.look)
+    if (!systems.length) return null
     const meshKeys = new Set(data.systems.flatMap((x) => [x.look?.mesh, x.shape?.mesh].filter((m) => m != null)))
     const materialKeys = new Set(systems.map((x) => x.look!.material))
     const [meshes, materials] = await Promise.all([
@@ -151,13 +228,13 @@ export class EffectLayer {
       return made ? [made] : []
     })
     await Promise.all(looks.flatMap((x) => x.loading))
-    return looks.length ? new Playing(particles, looks) : null
+    return looks.length ? new Playing(particles, looks, isRepeated) : null
   }
 
   /** One that can be moved around freely, like those of `Shapes`. */
   async hold(path: string): Promise<HeldShape | null> {
     const playing = await this.read(path)
-    if (!playing || this.isGone) return null
+    if (!playing || this.isGone || !this.isOn) return null
     const object = playing.copy()
     return { object, casters: [], place: () => {}, release: () => playing.drop(object) }
   }
@@ -169,14 +246,98 @@ export class EffectLayer {
 
   /** Call every frame. */
   update(seconds: number, placed: () => Iterable<PlacedEffect>) {
+    if (!this.isOn) return
     const now = performance.now()
-    if (this.ready.size && now - this.looked > LOOK_EVERY) {
+    if (this.scene.isFilming || now - this.looked > LOOK_EVERY) {
       this.looked = now
-      this.choose(placed())
+      if (this.ready.size) this.choose(placed())
+      this.chooseParts()
     }
     const { sunColor, ambient } = this.scene.environment.volumetricInput
     const daylight = Math.min(1, Math.max(0.03, (brightness(sunColor) + brightness(ambient)) / NOON))
     for (const playing of this.ready.values()) if (playing.isUsed) playing.advance(Math.min(seconds, MAX_FRAME), this.scene.camera.position, daylight)
+    for (const parts of this.parts.values()) for (const { playing } of parts ?? []) if (playing?.isUsed) playing.advance(Math.min(seconds, MAX_FRAME), this.scene.camera.position, daylight)
+  }
+
+  /** The fires and smoke of barrels, monuments and everything else that is close by. */
+  private chooseParts() {
+    const { loader, camera } = this.scene
+    const eye = new THREE.Vector3(camera.position.x, camera.position.y, -camera.position.z)
+    const close: { key: string; far: number; part: Part; matrix: THREE.Matrix4 }[] = []
+    for (const { path: look, placements, isBare } of loader?.emitting ?? []) {
+      if (isBare) continue
+      const path = splitSkin(look).name
+      const parts = this.parts.get(path)
+      if (parts === null) continue
+      for (const placement of placements) {
+        const m = placement.matrix
+        const away = Math.hypot(m[12] - eye.x, m[13] - eye.y, m[14] - eye.z)
+        // Monuments reach far from their middle.
+        if (away > MOST_RANGE + (parts ? Math.max(0, ...parts.map((x) => x.center.length())) * 2 : LARGEST)) continue
+        if (!parts) {
+          this.readParts(path)
+          break
+        }
+        const matrix = new THREE.Matrix4().fromArray(m as number[])
+        parts.forEach((part, i) => {
+          const far = SPOT.copy(part.center).applyMatrix4(matrix).distanceTo(eye)
+          if (far < part.range) close.push({ key: `${path}#${i}@${m[12].toFixed(2)},${m[13].toFixed(2)},${m[14].toFixed(2)}`, far, part, matrix })
+        })
+      }
+    }
+    close.sort((a, b) => a.far - b.far)
+    const wanted = new Map(close.slice(0, MOST_PARTS).map((x) => [x.key, x]))
+    for (const [key, { playing, root }] of this.shownParts) {
+      if (wanted.has(key)) continue
+      playing.drop(root)
+      this.shownParts.delete(key)
+    }
+    for (const [key, { part, matrix }] of wanted) {
+      if (!part.playing) {
+        this.readPart(part)
+        continue
+      }
+      let own = this.shownParts.get(key)
+      if (!own) {
+        own = { playing: part.playing, root: part.playing.copy() }
+        this.shownParts.set(key, own)
+        this.group.add(own.root)
+      }
+      own.root.matrix.copy(matrix)
+      own.root.matrixWorldNeedsUpdate = true
+    }
+  }
+
+  private readParts(path: string) {
+    this.parts.set(path, [])
+    void this.busy(async () => {
+      const data = await this.client.effect(path, true).catch(() => null)
+      const parts = data && partsOf(data)
+      this.parts.set(path, parts?.length ? parts : null)
+    })
+  }
+
+  private readPart(part: Part) {
+    if (part.isRead) return
+    part.isRead = true
+    void this.busy(async () => {
+      const playing = await this.make(part.data, false).catch(() => null)
+      if (this.isGone) return playing?.dispose()
+      if (!playing) return
+      playing.spot = part.center
+      playing.skip(HEAD_START)
+      part.playing = playing
+    })
+  }
+
+  private async busy(work: () => Promise<unknown>) {
+    this.loading++
+    try {
+      await work()
+    } finally {
+      this.loading--
+      this.looked = -Infinity
+    }
   }
 
   private choose(placed: Iterable<PlacedEffect>) {
@@ -209,6 +370,9 @@ export class EffectLayer {
     this.isGone = true
     for (const x of this.ready.values()) x.dispose()
     this.ready.clear()
+    for (const parts of this.parts.values()) for (const { playing } of parts ?? []) playing?.dispose()
+    this.parts.clear()
+    this.shownParts.clear()
     this.shown.clear()
     this.assets.dispose()
     this.group.removeFromParent()

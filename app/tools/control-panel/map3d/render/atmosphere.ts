@@ -25,11 +25,19 @@ export const FOG_VALUES = {
   sunColor: { x: 1, y: 1, z: 1 },
 }
 
-const EXTRA_UNIFORMS = {
+export const HAZE_UNIFORMS = {
   fogHeightParams: { value: FOG_VALUES.height },
   fogSunParams: { value: FOG_VALUES.sun },
   fogSunColor: { value: FOG_VALUES.sunColor },
 }
+
+/** The one color the sky and the sea both end in where they meet. `way` is from the camera, in three.js world space. */
+export const HORIZON_GLSL = /* glsl */ `
+vec3 horizonHaze(vec3 haze, vec3 way) {
+	float towards = pow(max(dot(way, fogSunParams.xyz), 0.0), 6.0) * fogSunParams.w;
+	return mix(haze * 1.1, fogSunColor, clamp(towards, 0.0, 1.0));
+}
+`
 
 const FOG_PARS_VERTEX = /* glsl */ `
 #ifdef USE_FOG
@@ -112,10 +120,10 @@ export function installAtmosphere() {
   // The sky's light in caves, tunnels and rooms. Only lit materials have these chunks.
   chunks.lights_pars_begin += VOLUME_PARS + LAMP_PARS + CLOUD_SHADOW_PARS
   chunks.lights_fragment_end += volumeLight(LAMP_LIGHT)
-  Object.assign(THREE.UniformsLib.fog, EXTRA_UNIFORMS)
+  Object.assign(THREE.UniformsLib.fog, HAZE_UNIFORMS)
   for (const shader of Object.values(THREE.ShaderLib) as { uniforms: Record<string, THREE.IUniform> }[]) {
     if (shader.uniforms && 'fogColor' in shader.uniforms) {
-      Object.assign(shader.uniforms, EXTRA_UNIFORMS, VOLUME_UNIFORMS, LAMP_UNIFORMS, CLOUD_SHADOW_UNIFORMS)
+      Object.assign(shader.uniforms, HAZE_UNIFORMS, VOLUME_UNIFORMS, LAMP_UNIFORMS, CLOUD_SHADOW_UNIFORMS)
     }
   }
 }

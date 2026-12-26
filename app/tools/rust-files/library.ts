@@ -5,10 +5,11 @@ import { type AnimationInfo, fitClip, movesAny, pathsOfRig, pointsAlike, readAni
 import type { Catalog, Picture, PrefabFacts, Socket, Sound } from './catalog'
 import { type AssetKey, assetKey } from './unity/asset-database'
 import { backwards, endsOpen, type DoorData, type DoorMove, pickDoorClips, readDoorEffects, readSlidingDoor } from './door'
-import { type EffectData, type EffectSound, readEffect } from './effect'
+import { type EffectData, type EffectSound, readEffect, readEmitters } from './effect'
 import type { FontData } from './font'
 import type { Skin, Skinnable } from './skin'
 import type { ClipData } from './unity/clip'
+import { readPlaying } from './unity/motion'
 import type { MaterialData } from './unity/material'
 import type { MeshData } from './unity/mesh'
 import { poseMesh, poseOf } from './unity/posed-mesh'
@@ -220,6 +221,7 @@ export abstract class AssetLibrary {
     const colliders = [...template.colliders]
     const volumes = [...template.volumes]
     const lights = [...template.lights]
+    const movers = [...(template.movers ?? [])]
     // Each extraction numbers its LOD chains from 0: move nested ones past what is already here.
     let chainBase = [...items, ...shadows].reduce((m, i) => Math.max(m, i.lodChain ?? -1), -1) + 1
     for (const ref of template.refs) {
@@ -229,11 +231,17 @@ export abstract class AssetLibrary {
         continue
       }
       const base = chainBase
+      const moverBase = movers.length
+      const shifted = (mover: number) => (mover >= 0 ? mover + moverBase : -1)
+      const movedBy = (mover: number | undefined) => (mover === undefined ? {} : { mover: shifted(mover) })
+      movers.push(...(nested.movers ?? []).map((x) => ({ ...x, parent: shifted(x.parent), above: multiply(ref.matrix, x.above) })))
       chainBase += [...nested.items, ...nested.shadows].reduce((m, i) => Math.max(m, i.lodChain ?? -1), -1) + 1
       for (const item of [...nested.items, ...nested.shadows]) {
         // Clips are about the prefab's own objects.
         ;(item.isShadowOnly ? shadows : items).push({
           ...item,
+          ...movedBy(item.mover),
+          ...(item.skin ? { skin: { ...item.skin, bones: item.skin.bones.map((x) => multiply(ref.matrix, x)), movers: item.skin.movers.map(shifted) } } : {}),
           node: undefined,
           boneNodes: undefined,
           lodChain: item.lodChain >= 0 ? item.lodChain + base : -1,
@@ -250,10 +258,10 @@ export abstract class AssetLibrary {
         volumes.push({ ...volume, matrix: multiply(ref.matrix, volume.matrix) })
       }
       for (const light of nested.lights) {
-        lights.push({ ...light, matrix: multiply(ref.matrix, light.matrix) })
+        lights.push({ ...light, ...movedBy(light.mover), matrix: multiply(ref.matrix, light.matrix) })
       }
     }
-    return { name: template.name, items, shadows, refs: [], colliders, volumes, lights, nodes: template.nodes }
+    return { name: template.name, items, shadows, refs: [], colliders, volumes, lights, nodes: template.nodes, ...(movers.length ? { movers } : {}), ...(template.emitters ? { emitters: template.emitters } : {}) }
   }
 
   /** Every item that can have skins. */
@@ -286,8 +294,13 @@ export abstract class AssetLibrary {
     return null
   }
 
-  /** What a prefab emits and plays by itself. */
-  async effect(path: string): Promise<EffectData | null> {
+  /** What a prefab emits and plays by itself. `isPart`: only the particles of one that is something else besides, as they are when it is placed. */
+  async effect(path: string, isPart = false): Promise<EffectData | null> {
+    if (isPart) {
+      const emitters = (await this.prefab(path))?.emitters
+      const place = emitters && (await this.prefabRoot(path.toLowerCase()))
+      return place ? readEmitters(this.db, place.file, emitters) : null
+    }
     const found = path.toLowerCase().endsWith('.prefab') ? await this.prefabRoot(path.toLowerCase()) : null
     return found && readEffect(this.db, found.file, found.root)
   }
@@ -466,7 +479,11 @@ export abstract class AssetLibrary {
     const found = await this.prefabRoot(lower)
     // Ferrite leaves out the plain material models come with. Someone looking at one still wants to see its shape.
     const withBare = withSkinned && !lower.endsWith('.prefab')
-    return found ? extractHierarchy(this.db, found.file, [found.root], lower, { keepRootTransform: false, withSkinned, withBare }) : null
+    return found ? extractHierarchy(this.db, found.file, [found.root], lower, { keepRootTransform: false, withSkinned, withBare, playing: this.playingIn(found.file) }) : null
+  }
+
+  private playingIn(file: AssetFile) {
+    return (animator: any) => readPlaying(this.db, file, animator, (key) => this.clip(key)).catch(() => null)
   }
 
   /** A hand-built level (e.g. a test island), already in world space. */
@@ -476,7 +493,7 @@ export abstract class AssetLibrary {
       return null
     }
     const roots = await sceneRoots(file)
-    return extractHierarchy(this.db, file, [...roots.values()], name, { keepRootTransform: true, skipRootNames: LEVEL_SKIP_ROOTS })
+    return extractHierarchy(this.db, file, [...roots.values()], name, { keepRootTransform: true, skipRootNames: LEVEL_SKIP_ROOTS, playing: this.playingIn(file) })
   }
 
   /** The procedural map scene's road / rail mesh generators, foliage grid and foliage placements. */

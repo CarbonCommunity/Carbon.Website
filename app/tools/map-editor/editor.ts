@@ -164,7 +164,7 @@ export class Editor {
   })
   /** Set by the view. */
   readonly studio = shallowRef<Studio | null>(null)
-  readonly view = reactive({ grid: false, contours: false, wireless: false, labels: true, growth: true, spawns: false, zones: false, zoneRange: 600, hour: 11, fog: true, water: true })
+  readonly view = reactive({ grid: false, contours: false, wireless: false, labels: true, growth: true, spawns: false, zones: false, zoneRange: 600, hour: 11, fog: true, water: true, motion: true })
   /** Shared with the 3D map, but for the fog. */
   readonly graphics = loadSettings()
   readonly stats = shallowRef<FrameStats | null>(null)

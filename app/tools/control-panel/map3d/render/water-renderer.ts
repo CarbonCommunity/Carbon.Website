@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { HORIZON_GLSL } from './atmosphere'
 import { CLOUD_SHADOW_PARS, CLOUD_SHADOW_UNIFORMS } from './clouds'
 import { SceneCopy } from './scene-copy'
 import { CLOUD_GLSL } from './sky-environment'
@@ -385,6 +386,7 @@ void main() {
         /* glsl */ `
 #include <common>
 #include <fog_pars_fragment>
+${HORIZON_GLSL}
 ${WATER_COMMON}
 ${WAVES}
 ${DRY}
@@ -410,6 +412,8 @@ void main() {
   #include <tonemapping_fragment>
   #include <colorspace_fragment>
   #include <fog_fragment>
+  // Far out it melts into the sky, so there is no hard line between the two.
+  gl_FragColor.rgb = mix(gl_FragColor.rgb, horizonHaze(fogColor, vec3(-viewDir.x, -viewDir.y, viewDir.z)), 1.0 - exp(-pow(away / 4500.0, 1.4)));
 }`
       )
     )

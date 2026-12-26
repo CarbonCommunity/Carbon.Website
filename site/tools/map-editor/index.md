@@ -25,6 +25,8 @@ Make a Rust map or change one you have. Shape the land, paint the ground and its
 
 Walk around in your map to see how big things are, and open the doors you placed.
 
+Fires burn, smoke rises and windmills turn as they do in the game. **Effects and movement** under **View** (Shift F) stops all of it.
+
 On a Carbon server, a map can also bring its own route for the cargo ship, places for Bradleys to patrol, wires between switches, doors and lights, loot, shops, and points where players start. [Use your own map](/owners/custom-maps) says how to load it.
 
 Your maps stay on your computer. Nothing is uploaded.

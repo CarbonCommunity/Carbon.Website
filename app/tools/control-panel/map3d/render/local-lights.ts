@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import type { LightData } from '../../../rust-files/unity/scene-extract'
-import { LIGHT_ROWS, LIGHT_START, TABLE_WIDTH as WIDTH, tableData as data, tableTexture as texture } from './environment-volumes'
+import { LIGHT_ROWS, LIGHT_START, TABLE_WIDTH as WIDTH, tableData as data, changeTable } from './environment-volumes'
 
 /**
  * The lamps of the game's prefabs: point and spot lights with their own colour, strength, range and cone.
@@ -84,7 +84,7 @@ export const LAMP_LIGHT = /* glsl */ `
 	#endif
 `
 
-interface Lamp {
+export interface Lamp {
   data: LightData
   x: number
   y: number
@@ -92,6 +92,8 @@ interface Lamp {
   /** Where a spot shines. */
   way: THREE.Vector3
   owner?: object
+  /** Its place in the texture, or -1. */
+  index: number
 }
 
 const matrix = new THREE.Matrix4()
@@ -121,11 +123,31 @@ export class LocalLights {
   }
 
   /** The owner is what to remove it by. */
-  add(light: LightData, placement: ArrayLike<number>, owner?: object) {
+  add(light: LightData, placement: ArrayLike<number>, owner?: object): Lamp {
     matrix.fromArray(placement as number[]).multiply(local.fromArray(light.matrix))
     const e = matrix.elements
-    this.lamps.push({ data: light, x: e[12], y: e[13], z: e[14], way: new THREE.Vector3(e[8], e[9], e[10]).normalize(), owner })
+    const lamp: Lamp = { data: light, x: e[12], y: e[13], z: e[14], way: new THREE.Vector3(e[8], e[9], e[10]).normalize(), owner, index: -1 }
+    this.lamps.push(lamp)
     this.isDirty = true
+    return lamp
+  }
+
+  /** For one that moves a little, or turns. `at` is where it is in the world. */
+  move(lamp: Lamp, at: THREE.Matrix4) {
+    const e = at.elements
+    lamp.x = e[12]
+    lamp.y = e[13]
+    lamp.z = e[14]
+    lamp.way.set(e[8], e[9], e[10]).normalize()
+    if (lamp.index < 0 || this.isDirty) return
+    const start = (LAMPS + lamp.index * TEXELS) * 4
+    data[start] = lamp.x
+    data[start + 1] = lamp.y
+    data[start + 2] = lamp.z
+    data[start + 8] = lamp.way.x
+    data[start + 9] = lamp.way.y
+    data[start + 10] = lamp.way.z
+    changeTable(start, TEXELS * 4)
   }
 
   removeOf(owners: Set<object>) {
@@ -157,6 +179,7 @@ export class LocalLights {
     this.at.copy(camera)
     const near: { lamp: Lamp; power: number; distance: number }[] = []
     for (const lamp of this.lamps) {
+      lamp.index = -1
       const { data: light } = lamp
       const distance = Math.hypot(lamp.x - camera.x, lamp.z - camera.z)
       if (distance > FAR + SLACK || Math.abs(lamp.y - camera.y) > (UP / 2) * CELL + light.range) {
@@ -180,6 +203,7 @@ export class LocalLights {
     const last = (value: number, corner: number, cells: number) => Math.min(cells - 1, Math.floor((value - corner) / CELL))
     near.forEach(({ lamp, power }, index) => {
       const { x, y, z, way, data: light } = lamp
+      lamp.index = index
       const { range, color, cone, falloff } = light
       data.set([x, y, z, range, color[0] * power, color[1] * power, color[2] * power, cone ? cone[1] : -2, way.x, way.y, way.z, falloff ? -falloff : cone ? cone[0] : 1], (LAMPS + index * TEXELS) * 4)
       for (let cy = first(y - range, GRID.y); cy <= last(y + range, GRID.y, UP); cy++) {
@@ -210,6 +234,6 @@ export class LocalLights {
         data[LISTS * 4 + listed++] = index
       }
     }
-    texture.needsUpdate = true
+    changeTable()
   }
 }

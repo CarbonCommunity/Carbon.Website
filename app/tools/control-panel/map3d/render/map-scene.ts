@@ -24,6 +24,7 @@ import { lockMouse, MouseLook } from './mouse-look'
 import { OtherPlayers, type PlayerPlace } from './other-players'
 import { Player } from './player'
 import type { Movement } from './player-motion'
+import { MotionLayer } from './motion-layer'
 import { type LoadProgress, type MemoryUse, PropLoader } from './prop-loader'
 import { PropRenderer } from './prop-renderer'
 import { ProgramTuning } from './program-tuning'
@@ -1118,6 +1119,11 @@ export class MapScene {
     this.collision?.dispose()
     const loader = new PropLoader(client, this.props, field, this.caps, this.shared, this.settings.textureSize, this.memoryBudget, this.renderer, this.budget, this.warmup, onProgress)
     this.loader = loader
+    if (this.hasMotion) {
+      loader.motion = new MotionLayer(loader, this.props, loader.lights, this.environment.movingShadows)
+      loader.motion.isMoving = this.showsMotion
+      this.root.add(loader.motion.group)
+    }
     this.collision = new CollisionWorld(loader, (x, z, radius) => this.paths?.solidsNear(x, z, radius) ?? [])
     this.player.setFiles(client, loader)
     this.others.setFiles(client, loader)
@@ -1471,10 +1477,28 @@ export class MapScene {
     this.drawLeaning(seconds, this.filmTime, performance.now(), 0)
   }
 
+  /** Whether what others add to the picture is there. */
+  isExtraSettled = () => true
+
+  /** Set before the assets are loaded: what moves by itself in the game is kept apart, so it can. */
+  hasMotion = false
+
+  /** Whether it does. */
+  get showsMotion() {
+    return this.isInMotion
+  }
+
+  set showsMotion(value: boolean) {
+    this.isInMotion = value
+    if (this.loader?.motion) this.loader.motion.isMoving = value
+  }
+
+  private isInMotion = true
+
   /** Nothing is on its way that would still change the picture. */
   get isSettled() {
     const { loader, paths, grass } = this
-    return !loader?.isLoading && this.budget.queued === 0 && this.props.isSettled && (paths?.isSettled ?? true) && (!this.settings.grass || (grass?.isSettled ?? true))
+    return !loader?.isLoading && (loader?.motion?.isSettled ?? true) && this.isExtraSettled() && this.budget.queued === 0 && this.props.isSettled && (paths?.isSettled ?? true) && (!this.settings.grass || (grass?.isSettled ?? true))
   }
 
   endFilming() {
@@ -1586,6 +1610,7 @@ export class MapScene {
     const hasVolumes = this.settings.environmentVolumes !== false
     volumes?.setOn(hasVolumes)
     volumes?.update(this.cameraUnity)
+    this.loader?.motion?.update(dt, this.cameraUnity, this.frustum, isFilming)
     this.loader?.lights.setHour(this.hour)
     this.loader?.lights.update(this.cameraUnity)
     const { x, y, z } = this.cameraUnity

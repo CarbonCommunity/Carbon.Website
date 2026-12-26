@@ -291,8 +291,9 @@ export class AssetClient {
   }
 
   /** The particles and sounds a prefab starts by itself. */
-  effect(path: string) {
-    return this.request(this.geometry, { type: 'effect', path })
+  /** `isPart`: only the particles of a prefab that is something else besides. */
+  effect(path: string, isPart = false) {
+    return this.request(this.geometry, isPart ? { type: 'effect', path, isPart } : { type: 'effect', path })
   }
 
   /** How a door, gate or hatch opens and closes. Null for what doesn't. */
