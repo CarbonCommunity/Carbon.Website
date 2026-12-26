@@ -27,9 +27,11 @@ const shown = ref<number | null>(null)
 
 let stop: (() => void) | null = null
 const isBlocked = ref(false)
+const steamProblem = ref('')
 function askSteam(server: ServerEntry) {
   stop?.()
-  stop = openSteam(signIn.value!.request, (answer) => server.connection?.signIn?.(answer))
+  steamProblem.value = ''
+  stop = openSteam(signIn.value!.request, (answer) => server.connection?.signIn?.(answer), (text) => (steamProblem.value = text))
   isBlocked.value = !stop
 }
 onBeforeUnmount(() => stop?.())
@@ -69,6 +71,7 @@ function go(x: MapReport) {
         <div v-if="signIn.command" class="command"><code>{{ signIn.command }}</code><CopyButton :text="signIn.command" /></div>
         <p v-if="signIn.newServer" class="note">This browser hasn’t been on this server before. Its ID is <code>{{ signIn.newServer }}</code></p>
         <p v-if="isBlocked" class="problem" role="alert">The browser blocked the window. Allow pop-ups for this site and try again.</p>
+        <p v-if="steamProblem" class="problem" role="alert">{{ steamProblem }}</p>
         <button type="button" class="button primary" @click="askSteam(entry)">Confirm with Steam</button>
       </template>
       <template v-else-if="state.status === 'failed'">

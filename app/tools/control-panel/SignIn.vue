@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { onUnmounted, ref } from 'vue'
 import CopyButton from '../../content/CopyButton.vue'
+import { desktopApp } from '../map-editor/model/desktop'
 import { openSteam, steamId, steamName } from '../server/steam'
 import type { ConnectionState } from '../server/types'
 
@@ -8,13 +9,23 @@ import type { ConnectionState } from '../server/types'
 const props = defineProps<{ state: Extract<ConnectionState, { status: 'signin' }> }>()
 const emit = defineEmits<{ answer: [answer: string] }>()
 
+const isApp = desktopApp() !== null
 const isWaiting = ref(false)
+const problem = ref('')
 const isBlocked = ref(false)
 let stop: (() => void) | null = null
 
 function open() {
   stop?.()
-  stop = openSteam(props.state.request, (answer) => emit('answer', answer))
+  problem.value = ''
+  stop = openSteam(
+    props.state.request,
+    (answer) => emit('answer', answer),
+    (text) => {
+      isWaiting.value = false
+      problem.value = text
+    },
+  )
   isWaiting.value = stop !== null
   isBlocked.value = stop === null
 }
@@ -30,15 +41,16 @@ onUnmounted(() => stop?.())
       <code>{{ state.command }}</code><CopyButton :text="state.command" />
     </div>
     <p v-if="steamId">You’re signed in on this site, but a server can’t just take its word for that. It needs its own answer from Steam, once for each server and browser. After that, it remembers this browser until you haven’t used it for 30 days.</p>
-    <p v-else>Steam tells the server your Steam ID and nothing else. A window opens that says what happens with it, and goes on to Steam. After that, the server remembers this browser until you haven’t used it for 30 days.</p>
+    <p v-else>Steam tells the server your Steam ID and nothing else. {{ isApp ? 'It opens in your browser.' : 'A window opens that says what happens with it, and goes on to Steam.' }} After that, the server remembers this browser until you haven’t used it for 30 days.</p>
     <p v-if="state.newServer">
       This browser hasn’t been on this server before. Its ID is <code>{{ state.newServer }}</code>. If you don’t trust the network you’re on, check that the server console shows the same one when the panel starts.
     </p>
     <p v-if="isBlocked" class="reason" role="alert">The browser blocked the window. Allow pop-ups for this site and try again.</p>
+    <p v-if="problem" class="reason" role="alert">{{ problem }}</p>
     <div class="actions">
       <button type="button" class="button primary" @click="open">{{ isWaiting ? 'Open Steam again' : steamId ? `Confirm with Steam as ${steamName || steamId}` : 'Sign in with Steam' }}</button>
       <slot />
-      <span v-if="isWaiting" role="status" class="muted">Waiting for the Steam window</span>
+      <span v-if="isWaiting" role="status" class="muted">{{ isApp ? 'Sign in with Steam in your browser. This goes on by itself then.' : 'Waiting for the Steam window' }}</span>
     </div>
   </section>
 </template>

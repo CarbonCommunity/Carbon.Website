@@ -70,6 +70,12 @@ export interface SignedIn {
   problem?: string
 }
 
+/** What Steam added to the address, for a game server. Null when nobody signed in, with what went wrong if anything did. */
+export interface SteamAnswer {
+  answer: string | null
+  problem?: string
+}
+
 /** Which of Rust's versions a map is tested with. */
 export type TestBranch = 'public' | 'release' | 'staging'
 
@@ -153,9 +159,10 @@ export interface DesktopApp {
   noteFile(file: File): void
   /** Opens Steam in the user's browser and waits for its answer. Asking again ends the wait before. */
   signIn(): Promise<SignedIn>
+  /** Ends the wait of `signIn` or `confirmSteam`. */
   cancelSignIn(): void
-  /** Asks Steam who somebody is, for a game server. The state is what the server wants to see in it. Null when they closed the window. */
-  confirmSteam(state: string): Promise<string | null>
+  /** Like `signIn`, for a game server. The state is what the server wants to see in the answer. */
+  confirmSteam(state: string): Promise<SteamAnswer>
   /** The name on a public Steam profile, or null when Steam doesn't say. */
   steamName(id: string): Promise<string | null>
   /** How far something is, from 0 to 1, for the button in the taskbar. Null when nothing is going on. */

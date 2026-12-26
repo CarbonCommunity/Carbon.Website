@@ -196,18 +196,32 @@ export function openAccount(purpose: 'account' | 'map-editor' = 'account') {
   return true
 }
 
-/** Opens the page and waits for the answer a game server needs. Has to run in a click, or the browser blocks the window. Null when it did. */
-export function openSteam(request: SteamRequest, onAnswer: (answer: string) => void) {
+/**
+ * Opens the page and waits for the answer a game server needs. Has to run in a click, or the browser blocks the window. Null when it did.
+ * The app opens Steam in the user's browser instead, and also knows when that ended without an answer.
+ */
+export function openSteam(request: SteamRequest, onAnswer: (answer: string) => void, onEnd?: (problem: string) => void) {
   const app = desktopApp()
   if (app) {
-    let isWanted = true
-    void app.confirmSteam(request.state).then((answer) => {
+    let isWaiting = true
+    // Only while it waits, as this would also end the wait of another window.
+    const stop = () => {
+      if (!isWaiting) return
+      isWaiting = false
+      removeEventListener('pagehide', stop)
+      app.cancelSignIn()
+    }
+    addEventListener('pagehide', stop)
+    void app.confirmSteam(request.state).then(({ answer, problem }) => {
+      if (!isWaiting) return
+      isWaiting = false
+      removeEventListener('pagehide', stop)
       const id = answer && steamIdIn(answer)
-      if (!id || !isWanted) return
+      if (!id) return onEnd?.(problem ?? '')
       setSteamId(id)
       onAnswer(answer)
     })
-    return () => void (isWanted = false)
+    return stop
   }
   if (!openPage(request)) return null
 

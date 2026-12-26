@@ -14,7 +14,7 @@ A tool must not import anything that reaches `app/lib/page.ts`, as that needs Nu
 
 Unlike a browser, the app may open unencrypted connections (`ws://`), so the Control Panel gets to servers directly without the relay or a certificate.
 
-Game servers only take answers from Steam that were made for the site's address. So the app asks Steam in a window of its own, and takes the answer when Steam sends that window to the site (`confirm` in `src/steam.ts`). That window has a session of its own, which is gone when the app closes.
+Signing in to a game server opens Steam in the user's own browser, like the [account of the app](#steam) does. Game servers take answers from Steam that were made for the site, or for `/tools/control-panel/steam` on the user's own computer, so the app listens at that path (`confirm` in `src/steam.ts`). It passes the answer on without asking Steam, which confirms each one only once: the server does that.
 
 ```bash
 npm install                 # in the root of the repository, for the editor
