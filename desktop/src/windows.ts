@@ -32,6 +32,7 @@ const TOOLS: Record<ToolId, Tool> = {
   profiler: { path: '/tools/profiler-panel/', title: 'Profiler', size: { width: 1280, height: 860 }, isLarge: false, unsaved: '', crashed: '' },
   'server-browser': { path: '/tools/server-browser/', title: 'Server Browser', size: { width: 1280, height: 860 }, isLarge: false, unsaved: '', crashed: '' },
   changelog: { path: '/tools/changelog-generator/', title: 'Changelog Generator', size: { width: 1280, height: 860 }, isLarge: false, unsaved: '', crashed: 'Your draft is saved.' },
+  steam: { path: '/steam', title: 'Your Steam account', size: { width: 1180, height: 820 }, isLarge: false, unsaved: '', crashed: '' },
 }
 const IDS = Object.keys(TOOLS) as ToolId[]
 export const isTool = (x: unknown): x is ToolId => typeof x === 'string' && Object.hasOwn(TOOLS, x)

@@ -11,6 +11,7 @@ export const PAGES: { id: ToolId; path: string; name: string; page: ReturnType<t
   { id: 'profiler', path: '/tools/profiler-panel/', name: 'Profiler', page: defineAsyncComponent(() => import('./tools/ProfilerPage.vue')) },
   { id: 'server-browser', path: '/tools/server-browser/', name: 'Server Browser', page: defineAsyncComponent(() => import('./tools/ServerBrowserPage.vue')) },
   { id: 'changelog', path: '/tools/changelog-generator/', name: 'Changelog Generator', page: defineAsyncComponent(() => import('./tools/ChangelogPage.vue')) },
+  { id: 'steam', path: '/steam', name: 'Your Steam account', page: defineAsyncComponent(() => import('./tools/SteamAccountPage.vue')) },
 ]
 
 export const desktop = desktopApp()!

@@ -1,7 +1,8 @@
 <script setup lang="ts">
 import { Check, Copy } from '@lucide/vue'
 import { onBeforeUnmount, ref } from 'vue'
-import { openAccount, setSteamId, signOutOfSteam, steamName } from '../../server/steam'
+import { useAppSignIn } from '../../server/app-sign-in'
+import { openAccount, signOutOfSteam, steamName } from '../../server/steam'
 import { desktopApp } from '../model/desktop'
 import type { SharedMap } from '../share/shared-map'
 import { colorOf } from '../share/colors'
@@ -15,18 +16,9 @@ const { role, isReachable, isStarting, people, me, link, problem, steamId } = sh
 const isBlocked = ref(false)
 const account = () => (isBlocked.value = !openAccount('map-editor'))
 
-/** The app has no page for the account, so signing in and out is here. */
+/** In the app, signing in and out is here too, so nobody has to leave the map for it. */
 const app = desktopApp()
-const isWaiting = ref(false)
-const steamProblem = ref('')
-async function signIn() {
-  isWaiting.value = true
-  steamProblem.value = ''
-  const { id, problem } = await app!.signIn()
-  isWaiting.value = false
-  if (id) setSteamId(id)
-  steamProblem.value = problem ?? ''
-}
+const { isWaiting, problem: steamProblem, signIn, cancel } = useAppSignIn()
 
 const isCopied = ref(false)
 let timer: ReturnType<typeof setTimeout> | undefined
@@ -50,7 +42,7 @@ onBeforeUnmount(() => clearTimeout(timer))
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
     <template v-if="app">
       <div v-if="steamId" class="named">Steam <span class="signed-in"><span class="who"><b v-if="steamName">{{ steamName }}</b> <small>{{ steamId }}</small></span><button type="button" class="button" @click="signOutOfSteam">Sign out</button></span></div>
-      <div v-else-if="isWaiting" class="named">Steam <button type="button" class="button" @click="app.cancelSignIn()">Cancel</button></div>
+      <div v-else-if="isWaiting" class="named">Steam <button type="button" class="button" @click="cancel">Cancel</button></div>
       <div v-else class="named">Steam <button type="button" class="button" title="The others then see your Steam name, and your player with the face the game gives you" @click="signIn">Sign in with Steam</button></div>
       <p v-if="isWaiting" class="note" role="status">Sign in with Steam in your browser. This goes on by itself then.</p>
       <p v-if="steamProblem" class="problem" role="alert">{{ steamProblem }}</p>

@@ -3,12 +3,15 @@ import { computed, onBeforeUnmount, ref } from 'vue'
 import CopyButton from '../../content/CopyButton.vue'
 import { replaceAddress } from '../../lib/address'
 import { useQuery } from '../../reference/lists/query'
+import { desktopApp } from '../map-editor/model/desktop'
+import { useAppSignIn } from './app-sign-in'
 import { hasKeys } from './keys'
 import { askedFor, deliverAnswer, forgetAsked, isPanelReturn, noteAsked, type Purpose, requestFor, requestIn, setSteamId, signOutOfSteam, steamAddress, steamId, steamIdIn, steamName, type SteamRequest } from './steam'
 
 /**
  * Where people sign in and out with Steam. Tools that need a Steam ID open this in a window of its own. It says what the ID
- * is for before Steam asks, and Steam sends the window back here.
+ * is for before Steam asks, and Steam sends the window back here. The app has it as a page of its own, where Steam opens in the
+ * user's browser and the answer comes from the app.
  */
 const USES: Record<Exclude<Purpose, 'account'>, { name: string; link: string; what: string; where: string; end: string }> = {
   'control-panel': {
@@ -27,6 +30,10 @@ const USES: Record<Exclude<Purpose, 'account'>, { name: string; link: string; wh
   },
 }
 
+const app = desktopApp()
+const { isWaiting, problem: appProblem, signIn, cancel } = useAppSignIn()
+const place = app ? 'app' : 'browser'
+
 const state = ref<'account' | 'asked' | 'working' | 'done' | 'lost'>('account')
 const problem = ref('')
 const request = ref<SteamRequest | null>(null)
@@ -39,7 +46,7 @@ void hasKeys().then((x) => (isKnownToServers.value = x))
 let timer: ReturnType<typeof setTimeout> | undefined
 
 // The address of a prerendered page has no query while the page starts, so the answer can come after mounting.
-useQuery((params) => {
+if (!app) useQuery((params) => {
   if (params.has('openid.mode')) return take(params)
   const found = requestIn(location.hash)
   if (!found) return
@@ -90,7 +97,7 @@ function goToSteam(to: SteamRequest) {
 }
 
 async function signOut() {
-  problem.value = ''
+  problem.value = appProblem.value = ''
   await signOutOfSteam()
   isKnownToServers.value = false
 }
@@ -112,25 +119,27 @@ onBeforeUnmount(() => clearTimeout(timer))
     </template>
     <template v-else>
       <h1>{{ state === 'asked' && tool ? `Sign in to the ${tool.name}` : 'Your Steam account' }}</h1>
-      <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
+      <p v-if="problem || appProblem" class="problem" role="alert">{{ problem || appProblem }}</p>
 
       <section class="who" aria-label="Who is signed in">
         <template v-if="steamId">
-          <p>Signed in on this browser as<b v-if="steamName">{{ steamName }}</b></p>
+          <p>Signed in {{ app ? 'to Carbon Suite' : 'on this browser' }} as<b v-if="steamName">{{ steamName }}</b></p>
           <p class="id"><code>{{ steamId }}</code><CopyButton :text="steamId" label="Copy your Steam ID" /></p>
           <p v-if="request?.purpose === 'control-panel'">A server has to hear it from Steam itself, so Steam asks once for each one.</p>
         </template>
         <template v-else>
-          <p>You’re not signed in on this site.</p>
-          <p v-if="isKnownToServers && state !== 'asked'">Servers in the Control Panel may still know this browser.</p>
+          <p>You’re not signed in {{ app ? 'to Carbon Suite' : 'on this site' }}.</p>
+          <p v-if="isKnownToServers && state !== 'asked'">Servers in the Control Panel may still know this {{ place }}.</p>
         </template>
+        <p v-if="isWaiting" role="status">Sign in with Steam in your browser. This goes on by itself then.</p>
         <div class="actions">
           <button v-if="state === 'asked' && request" type="button" class="button primary" @click="goToSteam(request)">Continue to Steam</button>
-          <button v-else-if="!steamId" type="button" class="button primary" @click="goToSteam(requestFor('account'))">Sign in with Steam</button>
+          <button v-else-if="isWaiting" type="button" class="button" @click="cancel">Cancel</button>
+          <button v-else-if="!steamId" type="button" class="button primary" @click="app ? signIn() : goToSteam(requestFor('account'))">Sign in with Steam</button>
           <a v-if="steamId" class="button" :href="`https://steamcommunity.com/profiles/${steamId}`" target="_blank" rel="noopener">Steam profile</a>
           <button v-if="steamId || (isKnownToServers && state !== 'asked')" type="button" class="button" @click="signOut">{{ steamId ? 'Sign out' : 'Sign out of the servers' }}</button>
         </div>
-        <p v-if="steamId && state !== 'asked'" class="note">Signing out also signs this browser out of all servers in the Control Panel.</p>
+        <p v-if="steamId && state !== 'asked'" class="note">Signing out also signs this {{ place }} out of all servers in the Control Panel.</p>
       </section>
 
       <h2 class="uses">{{ tool ? 'What happens with your Steam ID' : 'Where your Steam ID is used' }}</h2>
@@ -146,10 +155,10 @@ onBeforeUnmount(() => clearTimeout(timer))
           <dt>Where it goes</dt>
           <dd>{{ use.where }}</dd>
           <dt>How to end it</dt>
-          <dd>{{ use.end }}</dd>
+          <dd>{{ app ? use.end.replace('this browser', 'this app') : use.end }}</dd>
         </dl>
       </section>
-      <p class="note">Your Steam ID is the public number of your profile. You sign in on steamcommunity.com, so this site never sees your password, and Steam gives out nothing but the ID. It’s kept in this browser. carbonmod.gg has no accounts and doesn’t save it. Carbon’s relay looks up the name on your public profile, to show it here, and doesn’t save it either.</p>
+      <p class="note">Your Steam ID is the public number of your profile. You sign in on steamcommunity.com, so this {{ app ? 'app' : 'site' }} never sees your password, and Steam gives out nothing but the ID. It’s kept in this {{ place }}. carbonmod.gg has no accounts and doesn’t save it. <template v-if="app">The app gets the name to show here from your public profile.</template><template v-else>Carbon’s relay looks up the name on your public profile, to show it here, and doesn’t save it either.</template></p>
     </template>
   </div>
 </template>

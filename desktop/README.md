@@ -73,6 +73,8 @@ The page never gets a path. `src/maps.ts` gives it a number for each of these fi
 
 ## Steam
 
+The button on the right of the bar shows who is signed in, and opens `/steam`, the same page as on the site, in a window of its own (`app/tools/server/SteamPage.vue`). All windows share the account.
+
 "Sign in with Steam" opens the user's own browser. Steam sends it back to an address on this computer, `http://127.0.0.1:<port>`, where `src/steam.ts` listens until the answer is there. It asks Steam whether the answer is real. The app also reads the name from the public profile by itself, as Steam often turns down the relay that does it for the site.
 
 ## Skins

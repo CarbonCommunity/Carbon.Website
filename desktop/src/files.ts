@@ -54,7 +54,7 @@ export function serveFiles(session: Session, dist: string) {
       return file ? reply(file, TYPES[extname(pathname)] ?? 'text/plain; charset=utf-8') : new Response(null, { status: 404 })
     }
     if (host === 'editor' && pathname.startsWith('/workshop/')) return serveWorkshop(request.method, pathname.slice('/workshop/'.length), searchParams)
-    const path = normalize(join(page, pathname === '/' || pathname.startsWith('/tools/') ? 'index.html' : decodeURIComponent(pathname)))
+    const path = normalize(join(page, pathname === '/' || pathname === '/steam' || pathname.startsWith('/tools/') ? 'index.html' : decodeURIComponent(pathname)))
     if (host !== 'editor' || !path.startsWith(page + sep)) return new Response(null, { status: 404 })
     try {
       return reply(await readFile(path), TYPES[extname(path)] ?? 'application/octet-stream')

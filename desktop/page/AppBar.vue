@@ -1,13 +1,16 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import Rotor from '@/shell/Rotor.vue'
+import SteamButton from '@/shell/SteamButton.vue'
 import type { ToolId } from '@/tools/map-editor/model/desktop'
 import { PAGES } from './tool'
 import { isUpdateOpen, update } from './updates'
 
 /** On top of every window. The Map Editor hides it while a map is open, as it does with the site's, and has the logo in its own bar. */
 defineProps<{ current: ToolId }>()
-const [home, ...tools] = PAGES
+const home = PAGES.find((x) => x.id === 'home')!
+/** The Steam account has the button on the right. */
+const tools = PAGES.filter((x) => x.id !== 'home' && x.id !== 'steam')
 
 /** The way to everything about new versions. It only stands out when there is one. */
 const version = computed(() => {
@@ -20,11 +23,12 @@ const version = computed(() => {
 
 <template>
   <header class="bar">
-    <a class="home" :href="home!.path" :aria-current="current === 'home' ? 'page' : undefined"><Rotor /> Carbon Suite</a>
+    <a class="home" :href="home.path" :aria-current="current === 'home' ? 'page' : undefined"><Rotor /> <span>Carbon Suite</span></a>
     <nav aria-label="Tools">
       <a v-for="x in tools" :key="x.id" :href="x.path" :aria-current="x.id === current ? 'page' : undefined">{{ x.name }}</a>
     </nav>
     <button v-if="version" type="button" class="version" :class="{ new: update?.state !== 'none' }" :aria-expanded="isUpdateOpen" @click="isUpdateOpen = !isUpdateOpen">{{ version }}</button>
+    <SteamButton :aria-current="current === 'steam' ? 'page' : undefined" />
   </header>
 </template>
 
@@ -49,6 +53,7 @@ const version = computed(() => {
   display: flex;
   align-items: center;
   gap: 8px;
+  white-space: nowrap;
   font-weight: 680;
 }
 
@@ -59,6 +64,7 @@ const version = computed(() => {
 
 nav {
   display: flex;
+  margin-right: auto;
 }
 
 nav a {
@@ -81,7 +87,6 @@ nav [aria-current] {
 }
 
 .version {
-  margin-left: auto;
   padding: 0 10px;
   color: var(--faint, var(--muted));
   font-size: 13px;
@@ -99,8 +104,54 @@ nav [aria-current] {
   font-weight: 620;
 }
 
+/* As the other links in this bar, which is lower than the site's. */
+.steam-button {
+  height: auto;
+  margin-right: -12px;
+  padding: 0 14px;
+  border: 0;
+  border-left: 1px solid var(--line);
+  border-radius: 0;
+  font-size: 13px;
+}
+
+.steam-button:hover {
+  background: var(--raised);
+}
+
 button:focus-visible,
 a:focus-visible {
   outline-offset: -2px;
+}
+
+/* Every tool stays in reach, and what is new. The rest gets shorter. */
+@media (max-width: 1260px) {
+  nav a {
+    padding: 0 7px;
+  }
+
+  .steam-button :deep(small) {
+    display: none;
+  }
+
+  .steam-button :deep(.who) {
+    align-content: center;
+    max-width: 100px;
+  }
+}
+
+@media (max-width: 1140px) {
+  .bar {
+    gap: 8px;
+  }
+
+  .home span,
+  .steam-button :deep(span) {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
+  }
 }
 </style>

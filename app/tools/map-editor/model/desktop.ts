@@ -4,7 +4,7 @@ import { isWindows } from '../../rust-files/plain-picker'
 export const DOWNLOAD = 'https://github.com/CarbonCommunity/Carbon.Website/releases/latest/download/Carbon-Suite-Setup.exe'
 
 /** What has a window of its own in the app. */
-export type ToolId = 'home' | 'map-editor' | 'control-panel' | 'layout-designer' | 'asset-explorer' | 'profiler' | 'server-browser' | 'changelog'
+export type ToolId = 'home' | 'map-editor' | 'control-panel' | 'layout-designer' | 'asset-explorer' | 'profiler' | 'server-browser' | 'changelog' | 'steam'
 
 /** A window or screen that can be shown in a tool. */
 export interface ScreenSource {
