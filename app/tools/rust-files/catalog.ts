@@ -52,6 +52,8 @@ export interface PrefabFacts {
   /** The server tells players how large it is. Else they see it at full size. */
   sendsSize?: boolean
   isEffect: boolean
+  /** It is something on the screen, or has a screen of its own on it. */
+  interface?: 'all' | 'part'
   /** Only what players can put pictures on: the size the game has them in, and how many there are. */
   pictures?: { width: number; height: number; count: number }
 }

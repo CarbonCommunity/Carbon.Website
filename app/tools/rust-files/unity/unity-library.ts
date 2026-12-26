@@ -1,4 +1,4 @@
-import type { AssetObject } from '../asset-source'
+import type { AssetObject, ResolvedAsset } from '../asset-source'
 import { type AssetKey, AssetDatabase, assetKey, type ResolvedObject } from './asset-database'
 import { DOOR_EFFECTS } from './door-effects'
 import { type ClipData, decodeClip } from './clip'
@@ -12,6 +12,7 @@ import type { ByteSource } from './source'
 import { cutTexture, decodeTexture, type TextureData } from './texture'
 import { type Catalog, emptyCatalog, isSkinPath, type Sound, sortCatalog } from '../catalog'
 import { type FontData, isTextMeshFont, readFont, readTextMeshFont } from '../font'
+import type { InterfaceSprite, Sides } from '../interface'
 import { AssetLibrary, type FoundTexture, type LibraryInfo } from '../library'
 import { filesOf, readSkinList, type Skin } from '../skin'
 import { decodeBank } from '../sound/fsb'
@@ -275,12 +276,43 @@ export class UnityLibrary extends AssetLibrary {
     return about ? this.atlasTexture(sprite!, about, maxSize) : null
   }
 
-  /** A sprite that only exists as a piece of a bigger picture. */
-  private async atlasTexture(sprite: ResolvedObject, about: any, maxSize: number): Promise<FoundTexture | null> {
+  private places: Promise<Map<AssetKey, string>> | null = null
+
+  protected async pathOf({ file, info }: ResolvedAsset): Promise<string> {
+    this.places ??= this.paths().then((paths) => new Map([...paths].flatMap(([path, keys]) => keys.map((x) => [x, path] as const))))
+    return (await this.places).get(assetKey(file, info.pathID)) ?? ''
+  }
+
+  protected async interfaceSprite(found: ResolvedObject): Promise<InterfaceSprite | null> {
+    if (found.info.classID !== CLASS_SPRITE) {
+      return null
+    }
+    const about = await found.file.read(found.info)
+    const inAtlas = await this.atlasEntry(found, about)
+    const { texture: pointer, textureRect: rect } = inAtlas?.entry ?? about.m_RD
+    const texture = await this.db.resolve(inAtlas?.file ?? found.file, pointer)
+    if (!texture || !rect) {
+      return null
+    }
+    const { m_Width: width, m_Height: height } = await texture.file.read(texture.info)
+    const { x, y, z, w } = about.m_Border
+    const part: Sides = [rect.x / width, rect.y / height, (rect.x + rect.width) / width, (rect.y + rect.height) / height]
+    return { texture: assetKey(texture.file, texture.info.pathID), part, size: [about.m_Rect.width, about.m_Rect.height], border: [x, y, z, w], pixelsPerUnit: about.m_PixelsToUnits || 100, path: await this.pathOf(found) }
+  }
+
+  /** Where a sprite is in the bigger picture it was put into, if it was. */
+  private async atlasEntry(sprite: ResolvedObject, about: any) {
     const atlas = await this.db.resolve(sprite.file, about.m_SpriteAtlas)
     const id = JSON.stringify(about.m_RenderDataKey.first)
     const entry = atlas && (await atlas.file.read(atlas.info)).m_RenderDataMap.find((x: any) => JSON.stringify(x.first.first) === id)?.second
-    const found = entry && (await this.db.resolve(atlas!.file, entry.texture))
+    return entry ? { file: atlas!.file, entry } : null
+  }
+
+  /** A sprite that only exists as a piece of a bigger picture. */
+  private async atlasTexture(sprite: ResolvedObject, about: any, maxSize: number): Promise<FoundTexture | null> {
+    const inAtlas = await this.atlasEntry(sprite, about)
+    const entry = inAtlas?.entry
+    const found = inAtlas && (await this.db.resolve(inAtlas.file, entry.texture))
     const { width, height } = about.m_Rect
     // Atlases are kept smaller than what is in them. This picks the level the piece is right in.
     const source = found && (await found.file.read(found.info))

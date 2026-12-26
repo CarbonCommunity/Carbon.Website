@@ -1,7 +1,7 @@
 const NAME = 'carbon-thumbnails'
 const STORE = 'pictures'
 /** Goes up when pictures are drawn differently, so the old ones are made again. */
-const LOOK = 1
+const LOOK = 2
 /** Pictures are written together, this many milliseconds after the first of them. */
 const DELAY = 400
 

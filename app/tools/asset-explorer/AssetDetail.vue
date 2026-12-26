@@ -7,8 +7,9 @@ import { type GameSkin, withSkin } from '../rust-files/skin'
 import { prefabId } from '../server/protocol'
 import { linkTo } from './address'
 import FontStage from './FontStage.vue'
+import InterfaceStage from './InterfaceStage.vue'
 import { folderOf, nameOf, type Section, titleOf } from './kinds'
-import { codeTab, look, skinView } from './look'
+import { codeTab, look, prefabView, skinView } from './look'
 import ModelStage from './ModelStage.vue'
 import PictureStage from './PictureStage.vue'
 import { fontNameOf, fontSnippets, materialSnippets, prefabSnippets, type Snippet, spriteSnippets, textureSnippets } from './snippets'
@@ -27,6 +28,8 @@ const { isCopied: isLinkCopied, copy: copyLink } = useCopy()
 /** Facts that only show up once the asset is read, by their name. */
 const facts = ref<[name: string, value: string][]>([])
 const prefab = shallowRef<PrefabFacts | null>(null)
+/** Only then it is known what to show a prefab as. */
+const isPrefabRead = ref(false)
 /** A skin with what it is for. Null when there is no model of that. */
 const gameSkin = shallowRef<GameSkin | null>(null)
 /** Only a sprite with edges can be sliced, whatever the setting says. */
@@ -38,6 +41,7 @@ const isPicture = computed(() => ['cui', 'sprite', 'texture', 'skin'].includes(p
 const isModel = computed(() => ['prefab', 'model', 'material', 'animation'].includes(props.section))
 const isSprite = computed(() => isPicture.value && (props.section !== 'texture' || props.catalog.paths.sprite.includes(props.path)))
 const isWorn = computed(() => !!gameSkin.value && skinView.value === 'model')
+const isInterface = computed(() => prefab.value?.interface === 'all' || (prefab.value?.interface === 'part' && prefabView.value === 'interface'))
 const isKnown = computed(() => {
   const { paths } = props.catalog
   return props.section === 'cui' ? paths.sprite.includes(props.path) || paths.skin.includes(props.path) : paths[props.section].includes(props.path)
@@ -55,6 +59,7 @@ const snippet = computed(() => snippets.value.find((x) => x.name === codeTab.val
 const kindName = computed(() => {
   if (prefab.value?.entity) return 'Entity'
   if (prefab.value?.isEffect) return 'Effect'
+  if (prefab.value?.interface === 'all') return 'Interface'
   return { cui: 'Sprite', prefab: 'Prefab', model: 'Model', texture: isSprite.value ? 'Texture and sprite' : 'Texture', sprite: 'Sprite', material: 'Material', sound: 'Sound', animation: 'Animation', font: 'Font', skin: 'Skin', other: 'File' }[props.section]
 })
 
@@ -70,15 +75,19 @@ const note = computed(() => {
     return 'An interface takes the name of the font file, without the folders before it. That is what the code has.'
   }
   if (props.section === 'texture') return 'This one isn’t a sprite: it works in a raw image, not in a normal one.'
+  if (prefab.value?.interface === 'all') return 'This is one of the game’s own interfaces. Plugins can’t open it, but they can use the pictures and fonts in it.'
   if (prefab.value && !prefab.value.entity && !prefab.value.isEffect) return 'This is neither an entity nor an effect, so a server can’t spawn it for players by itself.'
   return ''
 })
 
 if (props.section === 'prefab' && isKnown.value) {
-  void props.client.prefabFacts(props.path).then(
-    (x) => (prefab.value = x),
-    () => {}
-  )
+  void props.client
+    .prefabFacts(props.path)
+    .then(
+      (x) => (prefab.value = x),
+      () => {}
+    )
+    .then(() => (isPrefabRead.value = true))
 }
 
 if (isSkinPath(props.path) && isKnown.value) {
@@ -118,8 +127,14 @@ onBeforeUnmount(() => {
         <button type="button" :aria-pressed="!isWorn" @click="skinView = 'icon'">Icon</button>
         <button type="button" :aria-pressed="isWorn" @click="skinView = 'model'">3D</button>
       </div>
+      <div v-if="prefab?.interface === 'part'" class="segments views" role="group" aria-label="View">
+        <button type="button" :aria-pressed="!isInterface" @click="prefabView = 'model'">3D</button>
+        <button type="button" :aria-pressed="isInterface" @click="prefabView = 'interface'">Interface</button>
+      </div>
       <ModelStage v-if="gameSkin && isWorn" :path="withSkin(gameSkin.prefab, titleOf(path))" section="skin" :catalog="catalog" :client="client" :thumbnails="thumbnails" :is-effect="false" @facts="facts = $event" />
       <PictureStage v-else-if="isPicture" :path="path" :client="client" :is-sprite="isSprite" @facts="facts = $event" @sliceable="isSliceable = true" />
+      <div v-else-if="section === 'prefab' && !isPrefabRead" class="waiting" />
+      <InterfaceStage v-else-if="isInterface" :path="path" :client="client" :thumbnails="thumbnails" @facts="facts = $event" />
       <ModelStage v-else-if="isModel" :path="path" :section="section" :catalog="catalog" :client="client" :thumbnails="thumbnails" :is-effect="!!prefab?.isEffect" @facts="facts = $event" />
       <FontStage v-else-if="section === 'font'" :path="path" :client="client" @facts="facts = $event" />
       <SoundStage v-else-if="section === 'sound'" :path="path" @facts="facts = $event" />
@@ -201,6 +216,12 @@ onBeforeUnmount(() => {
   left: 10px;
   z-index: 2;
   background: rgb(15 14 14 / 0.6);
+}
+
+.waiting {
+  height: clamp(260px, 42dvh, 460px);
+  border-bottom: 1px solid var(--line);
+  background: radial-gradient(circle at 50% 42%, #55504a, #2b2826 78%);
 }
 
 .close:hover {

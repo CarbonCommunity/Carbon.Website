@@ -230,6 +230,8 @@ async function handle(message: AssetMessage): Promise<{ result: unknown; transfe
     }
     case 'prefabFacts':
       return { result: await library.prefabFacts(message.path), transfer }
+    case 'interface':
+      return { result: await library.interface(message.path), transfer }
     case 'fixedSize':
       return { result: await library.fixedSize(message.paths), transfer }
     case 'ambience':

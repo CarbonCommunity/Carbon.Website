@@ -1,6 +1,7 @@
 import type { AssetFile, AssetObject, AssetSource, ResolvedAsset } from '../asset-source'
 import { type Catalog, emptyCatalog, isInterfacePath, isSkinPath, type Sound, sortCatalog } from '../catalog'
 import { type FontData, isTextMeshFont, readTextMeshFont } from '../font'
+import type { InterfaceSprite } from '../interface'
 import { AssetLibrary, type FoundTexture, type LibraryInfo, pictureOf } from '../library'
 import { type AssetKey, assetKey } from '../unity/asset-database'
 import { builtinMesh } from '../unity/builtin-meshes'
@@ -18,6 +19,7 @@ import { decodeMaterial } from './material'
 import { decodePlainMesh, decodeRenderMesh } from './mesh'
 import { decodeSound } from './sound'
 import { ContentPack, type ContentStore, Kind } from './pack'
+import { PACKAGE_SCRIPTS } from './package-scripts'
 import { decodeTexture } from './texture'
 
 const CLASS_MATERIAL = 21
@@ -135,7 +137,7 @@ class FerriteSource implements AssetSource {
   async scriptName(file: AssetFile, info: AssetObject): Promise<string> {
     const guid = file instanceof CookedFile ? file.scriptOf(info) : null
     this.scripts ??= this.readScripts()
-    return guid ? ((await this.scripts).get(guid) ?? '') : ''
+    return guid ? ((await this.scripts).get(guid) ?? PACKAGE_SCRIPTS.get(guid) ?? '') : ''
   }
 
   /** Script GUID to class name: a script's file is named after its class. */
@@ -268,6 +270,18 @@ export class FerriteLibrary extends AssetLibrary {
     const entry = await this.drawnAt(path, Kind.GpuTexture)
     const texture = entry >= 0 ? await decodeTexture((offset, length) => this.pack.read(entry, offset, length), maxSize) : null
     return texture && { texture, border: null }
+  }
+
+  protected async pathOf({ file }: ResolvedAsset): Promise<string> {
+    const [entry] = this.pack.entriesOf(file.name)
+    return entry === undefined ? '' : (await this.pack.pathOf(entry)).toLowerCase()
+  }
+
+  /** What is known of one here is its picture: where its edges are isn't in the pack. */
+  protected async interfaceSprite(found: ResolvedAsset): Promise<InterfaceSprite | null> {
+    const key = assetKey(found.file, found.info.pathID)
+    const texture = await this.texture(key, 1)
+    return texture && { texture: key, part: [0, 0, 1, 1], size: [texture.fullWidth, texture.fullHeight], border: [0, 0, 0, 0], pixelsPerUnit: 100, path: await this.pathOf(found) }
   }
 
   async materialKey(path: string): Promise<AssetKey | null> {

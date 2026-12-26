@@ -235,6 +235,11 @@ export class AssetClient {
     return this.request(this.geometry, { type: 'prefabFacts', path })
   }
 
+  /** What a prefab shows on the screen. The worker that listed everything knows the paths of what is in it. */
+  interface(path: string) {
+    return this.request(this.textures, { type: 'interface', path })
+  }
+
   /** The triggers, invisible walls and volumes of a prefab. */
   zones(path: string, isWhole = false) {
     return this.request(this.textures, { type: 'zones', path, isWhole })

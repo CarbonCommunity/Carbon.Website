@@ -1,5 +1,6 @@
 import type { AssetClient } from '../rust-files/client'
 import { isNormalMap, PictureRenderer } from '../rust-files/render/picture-renderer'
+import { InterfaceView, isShownFirst } from '../rust-files/render/interface-view'
 import { PrefabView } from '../rust-files/render/prefab-view'
 import { FontPainter } from './font-painter'
 import type { Section } from './kinds'
@@ -35,6 +36,9 @@ export class Thumbnails {
   private readonly running: Record<Lane, number> = { pictures: 0, models: 0 }
   private readonly pictures = new PictureRenderer()
   private view: PrefabView | null = null
+  private interfaces: InterfaceView | null = null
+  /** One is drawn after another. */
+  private drawing: Promise<unknown> = Promise.resolve()
   private readonly kept: KeptPictures
   private isPaused = false
   private isDisposed = false
@@ -158,7 +162,24 @@ export class Thumbnails {
     return canvas && new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9))
   }
 
+  private async interface(path: string): Promise<Blob | null> {
+    const data = await this.client.interface(path)
+    if (!data) return null
+    const drawn = this.drawing.then(() => {
+      if (this.isDisposed) return null
+      this.interfaces ??= new InterfaceView(document.createElement('canvas'), this.client, { size: MODEL_SIZE })
+      return this.interfaces.photograph(data, (i) => isShownFirst(data.nodes[i]!))
+    })
+    this.drawing = drawn.catch(() => {})
+    return drawn
+  }
+
   private async model(section: Section, path: string): Promise<Blob | null> {
+    if (section === 'prefab') {
+      const facts = await this.client.prefabFacts(path).catch(() => null)
+      if (this.isDisposed) return null
+      if (facts?.interface === 'all') return this.interface(path)
+    }
     const view = (this.view ??= new PrefabView(document.createElement('canvas'), this.client, { size: MODEL_SIZE, textureSize: 256, maxMeshes: MAX_MESHES }))
     if (section !== 'material') {
       const effect = section === 'prefab' ? this.client.effect(path).catch(() => null) : null
@@ -173,6 +194,7 @@ export class Thumbnails {
     this.kept.dispose()
     this.pictures.dispose()
     this.view?.dispose()
+    this.interfaces?.dispose()
     for (const url of this.done.values()) {
       if (url) URL.revokeObjectURL(url)
     }

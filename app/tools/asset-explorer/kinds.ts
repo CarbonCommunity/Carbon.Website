@@ -18,7 +18,7 @@ export interface SectionInfo {
 
 export const SECTIONS: SectionInfo[] = [
   { id: 'cui', name: 'For interfaces', icon: LayoutDashboard, about: 'Sprites a CUI or LUI interface can show. Copy the path into your plugin.', example: 'arrow, lock, background' },
-  { id: 'prefab', name: 'Prefabs', icon: Boxes, about: 'What the game places in the world: entities, effects, buildings and props.', example: 'autoturret or an ID' },
+  { id: 'prefab', name: 'Prefabs', icon: Boxes, about: 'What the game places in the world: entities, effects, buildings and props. The game’s own interfaces are here too.', example: 'autoturret or an ID' },
   { id: 'model', name: 'Models', icon: Box, about: 'The 3D models that prefabs are made of.', example: 'chair, w_ak47u' },
   { id: 'texture', name: 'Textures', icon: Image, about: 'Every picture, from surfaces and normal maps to flipbooks.', example: 'wood, rust_metal' },
   { id: 'sprite', name: 'Sprites', icon: Sticker, about: 'Pictures the game uses in its own interface and in the world.', example: 'icon, map' },

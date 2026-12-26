@@ -25,5 +25,8 @@ export const writing = reactive({ text: '', size: 34 })
 /** Whether skins are shown on what they are for, or as their icon. */
 export const skinView = ref<'icon' | 'model'>('icon')
 
+/** Whether prefabs with an interface on them are shown whole, or only that. */
+export const prefabView = ref<'model' | 'interface'>('model')
+
 /** The kind of code someone copies, by its name. */
 export const codeTab = ref('')

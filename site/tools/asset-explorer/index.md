@@ -21,7 +21,7 @@ onMounted(() => load().then(() => (isLoaded.value = true)))
 
 # Asset Explorer
 
-Look through everything in Rust's files: prefabs and models in 3D, effects and animations you can play, textures, materials, sounds, fonts, and the sprites a [CUI](/devs/cui) or [LUI](/devs/lui) interface can use. Every asset comes with its path, ready for your plugin.
+Look through everything in Rust's files: prefabs and models in 3D, effects and animations you can play, the game's own interfaces, textures, materials, sounds, fonts, and the sprites a [CUI](/devs/cui) or [LUI](/devs/lui) interface can use. Every asset comes with its path, ready for your plugin.
 
 You pick the folder Rust is installed in. The files are read on your computer and never uploaded.
 

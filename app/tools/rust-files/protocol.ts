@@ -7,6 +7,7 @@ import type { DoorData } from './door'
 import type { Catalog, Picture, PrefabFacts, Sound } from './catalog'
 import type { EffectData } from './effect'
 import type { FontData } from './font'
+import type { InterfaceData } from './interface'
 import type { FigureData, FigureRequest, Garment } from './figure'
 import type { LibraryInfo, ProceduralAssets, TerrainTextureSet } from './library'
 import type { GameSkin, Skin } from './skin'
@@ -55,6 +56,7 @@ export type AssetRequest =
   | { type: 'sound'; path: string }
   | { type: 'font'; path: string }
   | { type: 'prefabFacts'; path: string }
+  | { type: 'interface'; path: string }
   | { type: 'fixedSize'; paths: string[] }
   | { type: 'ambience' }
   | { type: 'footsteps'; shoes: string }
@@ -97,6 +99,7 @@ export interface AssetResults {
   sound: Sound | null
   font: FontData | null
   prefabFacts: PrefabFacts | null
+  interface: InterfaceData | null
   fixedSize: string[]
   ambience: AmbientLayer[]
   footsteps: Footsteps

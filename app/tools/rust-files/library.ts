@@ -1,12 +1,13 @@
 import { readAmbience } from './ambience'
 import { readFootsteps } from './footsteps'
-import type { AssetFile, AssetObject, AssetSource } from './asset-source'
+import type { AssetFile, AssetObject, AssetSource, ResolvedAsset } from './asset-source'
 import { type AnimationInfo, fitClip, movesAny, pathsOfRig, pointsAlike, readAnimators } from './animations'
 import type { Catalog, Picture, PrefabFacts, Socket, Sound } from './catalog'
 import { type AssetKey, assetKey } from './unity/asset-database'
 import { backwards, endsOpen, type DoorData, type DoorMove, pickDoorClips, readDoorEffects, readSlidingDoor } from './door'
 import { type EffectData, type EffectSound, readEffect, readEmitters } from './effect'
 import type { FontData } from './font'
+import { CLASS_RECTTRANSFORM, findCanvases, type InterfaceData, InterfaceReader, type InterfaceSprite } from './interface'
 import type { Skin, Skinnable } from './skin'
 import type { ClipData } from './unity/clip'
 import { readPlaying } from './unity/motion'
@@ -187,6 +188,11 @@ export abstract class AssetLibrary {
   protected abstract pictureOfGuid(guid: string): Promise<TextureData | null>
   /** The files with the procedural map's mesh generators and with its FoliageSpawn components. */
   protected abstract proceduralFiles(): Promise<{ scene: AssetFile | null; foliage: AssetFile | null }>
+
+  /** What an interface draws, cut out of whatever it is stored in. */
+  protected abstract interfaceSprite(found: ResolvedAsset): Promise<InterfaceSprite | null>
+  /** The path of a file by an object in it. Empty when it has none. */
+  protected abstract pathOf(found: ResolvedAsset): Promise<string>
 
   /** A mesh, in the pose its key asks for. */
   async mesh(key: AssetKey): Promise<MeshData | null> {
@@ -410,6 +416,11 @@ export abstract class AssetLibrary {
     const transform = await found.file.read(found.root)
     const owner = await this.db.resolve(found.file, transform.m_GameObject)
     const facts: PrefabFacts = { scripts: [], entity: null, isEffect: false }
+    if (found.root.classID === CLASS_RECTTRANSFORM) {
+      facts.interface = 'all'
+    } else if ((await this.canvasesIn(found.file)).has(found.root.pathID)) {
+      facts.interface = 'part'
+    }
     for (const { component } of owner ? (await owner.file.read(owner.info)).m_Component : []) {
       const script = await this.db.resolve(owner!.file, component)
       if (script?.info.classID !== CLASS_MONOBEHAVIOUR) {
@@ -441,6 +452,31 @@ export abstract class AssetLibrary {
       }
     }
     return facts
+  }
+
+  private readonly canvases = new Map<string, ReturnType<typeof findCanvases>>()
+  private interfaces: InterfaceReader | null = null
+
+  private canvasesIn(file: AssetFile) {
+    let pending = this.canvases.get(file.name)
+    if (!pending) {
+      pending = findCanvases(file)
+      this.canvases.set(file.name, pending)
+    }
+    return pending
+  }
+
+  /** What a prefab shows on the screen, or on a screen of its own. Null when it has nothing like that. */
+  async interface(path: string): Promise<InterfaceData | null> {
+    const found = await this.prefabRoot(path.toLowerCase())
+    const tops = !found ? [] : found.root.classID === CLASS_RECTTRANSFORM ? [found.root] : ((await this.canvasesIn(found.file)).get(found.root.pathID) ?? [])
+    this.interfaces ??= new InterfaceReader({
+      db: this.db,
+      sprite: (x) => this.interfaceSprite(x),
+      pathOf: (x) => this.pathOf(x),
+      fontPaths: async () => (await this.catalog()).paths.font.filter((x) => x.endsWith('.asset')),
+    })
+    return tops.length ? this.interfaces.read(found!.file, tops) : null
   }
 
   /** The prefabs a monument, or anything else, was put together from. */

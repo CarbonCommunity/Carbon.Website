@@ -1127,10 +1127,12 @@ export async function sceneRoots(file: AssetFile): Promise<Map<string, AssetObje
     }
   }
 
-  for (const info of file.objectsOfClass(CLASS_TRANSFORM)) {
-    const transform = await file.readUntil(info, 'm_Father')
-    if (transform.m_Father?.m_PathID === 0n) {
-      await add(info)
+  for (const classID of [CLASS_TRANSFORM, CLASS_RECTTRANSFORM]) {
+    for (const info of file.objectsOfClass(classID)) {
+      const transform = await file.readUntil(info, 'm_Father')
+      if (transform.m_Father?.m_PathID === 0n) {
+        await add(info)
+      }
     }
   }
   return roots
