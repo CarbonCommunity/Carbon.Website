@@ -1,0 +1,19 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "analytics",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "workers_dev": true,
+  "preview_urls": false,
+  "assets": { "directory": "public", "run_worker_first": ["/api/*", "/auth/*"] },
+  "vars": {
+    // Who may see the numbers, separated by commas: steam:<Steam ID> or google:<email address>.
+    "DEVELOPERS": "steam:76561198158946080",
+    // The Google Analytics property the numbers come from. The key to read it goes into SERVICE_ACCOUNT.
+    "PROPERTY": "571674827",
+    // Empty hides the Google button. The secret goes into GOOGLE_CLIENT_SECRET.
+    "GOOGLE_CLIENT_ID": ""
+  },
+  "ratelimits": [{ "name": "SIGN_INS", "namespace_id": "28602", "simple": { "limit": 20, "period": 60 } }],
+  "observability": { "enabled": false }
+}
