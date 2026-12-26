@@ -114,6 +114,19 @@ watch(
   }
 )
 
+// Rows out of sight aren't measured again, so theirs grow or shrink along.
+watch(
+  () => props.rowHeight,
+  (now, before) => {
+    const isEnd = isAtEnd.value
+    const by = now / before
+    for (const [key, size] of heights) heights.set(key, size * by)
+    if (anchor) anchor.offset *= by
+    measured.value++
+    void nextTick(() => (props.followsEnd && isEnd ? toEnd() : toAnchor()))
+  }
+)
+
 watch(
   () => props.order,
   () => {

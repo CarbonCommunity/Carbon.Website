@@ -4,6 +4,7 @@ import { computed, ref, useTemplateRef } from 'vue'
 import { clock, number } from '../format'
 import { usePanel } from '../panel'
 import { isError, type LogEntry } from '../session'
+import { useTextSize } from '../text-size'
 import { messageOf, toast } from '../toasts'
 import CommandInput from '../ui/CommandInput.vue'
 import Notice from '../ui/Notice.vue'
@@ -15,6 +16,7 @@ const SAFE_LENGTH = 256
 
 const { entry, session, can, detail } = usePanel()
 const list = useTemplateRef('list')
+const { onWheel, lineHeight, style: textStyle, percent, reset } = useTextSize()
 
 const search = ref('')
 /** The Overview leads to the errors. */
@@ -72,12 +74,13 @@ function save() {
         <button type="button" :aria-pressed="level === 'errors'" @click="level = 'errors'">Errors <span class="numbers">{{ number(counts.errors) }}</span></button>
       </div>
       <input v-model="search" type="search" class="field own-row" placeholder="Find in the console" aria-label="Find in the console" />
-      <button type="button" class="button small quiet end" aria-label="Save" :disabled="lines.length === 0" @click="save"><Download :size="15" /><span class="extra-words">Save</span></button>
+      <button v-if="percent !== 100" type="button" class="button small quiet end numbers" title="Size of the text, changed with Ctrl and the mouse wheel. Click for the normal one" :aria-label="`Text at ${percent}%, back to normal`" @click="reset">{{ percent }}%</button>
+      <button type="button" class="button small quiet" :class="{ end: percent === 100 }" aria-label="Save" :disabled="lines.length === 0" @click="save"><Download :size="15" /><span class="extra-words">Save</span></button>
       <button type="button" class="button small quiet" :disabled="session.logs.value.length === 0" aria-label="Clear" title="Only empties this view, not the server’s log" @click="session.clearLogs()"><Eraser :size="15" /><span class="extra-words">Clear</span></button>
     </div>
 
-    <div class="output">
-      <VirtualList v-if="lines.length" ref="list" :items="lines" :row-height="20" label="Console" follows-end>
+    <div class="output" :style="textStyle" @wheel="onWheel">
+      <VirtualList v-if="lines.length" ref="list" :items="lines" :row-height="lineHeight + 2" label="Console" follows-end>
         <template #default="{ item }">
           <div v-if="item.isRestart" class="restart" :class="{ old: item.id < currentRun }"><span>{{ item.message }} <time>{{ clock(item.time) }}</time></span></div>
           <div v-else class="line" :class="{ old: item.id < currentRun, warning: item.type === 'Warning', error: isError(item), input: item.isInput }">
@@ -117,9 +120,9 @@ function save() {
 
 .line {
   display: grid;
-  grid-template-columns: 68px 14px minmax(0, 1fr);
+  grid-template-columns: 5.44em 1.12em minmax(0, 1fr);
   padding: 1px 12px;
-  font: 12.5px/18px var(--mono);
+  font: var(--text-size)/var(--line-height) var(--mono);
 }
 
 .line:hover {
@@ -141,7 +144,7 @@ function save() {
   gap: 8px;
   padding: 7px 12px;
   color: var(--muted);
-  font: 12.5px/18px var(--mono);
+  font: var(--text-size)/var(--line-height) var(--mono);
 }
 
 .restart::before,
@@ -186,8 +189,8 @@ time {
   display: flex;
   align-items: center;
   gap: 8px;
-  min-height: 38px;
-  padding: 6px 8px 6px 12px;
+  min-height: 34px;
+  padding: 3px 4px 3px 12px;
   border-top: 1px solid var(--line);
 }
 
@@ -223,8 +226,7 @@ time {
   .line {
     display: block;
     padding: 3px 12px;
-    font-size: 12px;
-    line-height: 18px;
+    font-size: calc(var(--text-size) - 0.5px);
   }
 
   .line time,

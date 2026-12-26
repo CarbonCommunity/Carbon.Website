@@ -158,7 +158,7 @@ onMounted(() => {
 input {
   flex: 1;
   min-width: 0;
-  height: 40px;
+  height: 28px;
   border: 0;
   outline: 0;
   background: none;
@@ -229,6 +229,13 @@ li[aria-selected='true'] .name {
   font-size: 12.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* Big enough for a finger. */
+@media (max-width: 800px), (pointer: coarse) {
+  input {
+    height: 40px;
+  }
 }
 
 @media (max-width: 800px) {
