@@ -86,7 +86,7 @@ import ToolStrip from './ui/ToolStrip.vue'
 import ToolTips from './ui/ToolTips.vue'
 import TopBar from './ui/TopBar.vue'
 import ViewPanel from './ui/ViewPanel.vue'
-import { VIEWS } from './ui/views'
+import { nextZones, VIEWS } from './ui/views'
 import { useKeeping } from './ui/use-keeping'
 import { useMapTest } from './ui/use-map-test'
 import { useWindow } from './ui/use-window'
@@ -754,7 +754,8 @@ function goToView(number: number) {
 /** Shift and a letter, for what is shown. Gives whether it was one of them. */
 function onShifted(code: string) {
   const found = VIEWS.find((x) => code === `Key${x.key.at(-1)}`)
-  if (found) editor.view[found.id] = !editor.view[found.id]
+  if (found?.id === 'zones') mapNote.value?.show(`${found.name}: ${nextZones(editor.view).name.toLowerCase()}`, 1600)
+  else if (found) editor.view[found.id] = !editor.view[found.id]
   else if (code === 'KeyD') toggleDark()
   else if (code === 'KeyM') workspace.toggle('map')
   else if (/^Digit[1-9]$/.test(code)) goToView(Number(code.at(-1)))

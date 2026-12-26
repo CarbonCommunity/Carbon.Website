@@ -22,5 +22,28 @@ export const VIEWS: (View & { key: string })[] = [
   { id: 'motion', name: 'Effects and movement', key: 'Shift F', about: 'Fire, smoke and sparks, and what moves by itself: windmills, fans, pump jacks, lanterns and warning lights' },
   { id: 'growth', name: 'Trees and bushes', key: 'Shift T', about: 'What a server grows by itself, by the game’s own rules. It isn’t saved in the map' },
   { id: 'spawns', name: 'Map entities', key: 'Shift E', about: 'What a server spawns by itself: crates, barrels, guards, doors, recyclers, ore and junk piles. In monuments they have the game’s own places, elsewhere it’s where they are likely. Mannequins stand in for people. It isn’t saved in the map' },
-  { id: 'zones', name: 'Volumes and triggers', key: 'Shift V', about: 'What nobody sees in the game, such as radiation and no building. Those of what is selected always show' },
+  { id: 'zones', name: 'Volumes and triggers', key: 'Shift V', about: 'What nobody sees in the game, such as radiation and no building. Shift V goes from those of what is selected to all of them, to none' },
 ]
+
+export type ZonesShown = 'none' | 'picked' | 'all'
+type ZoneView = { zones?: boolean; pickedZones?: boolean }
+
+/** Which volumes and triggers are drawn, in the order Shift V goes through them. */
+export const ZONES_SHOWN: { id: ZonesShown; name: string; about: string }[] = [
+  { id: 'none', name: 'Off', about: 'None of them' },
+  { id: 'picked', name: 'Selected only', about: 'Those of what is selected' },
+  { id: 'all', name: 'All', about: 'Those of everything on the map' },
+]
+
+export const zonesShown = (view: ZoneView): ZonesShown => (view.zones ? 'all' : view.pickedZones ? 'picked' : 'none')
+
+export function showZones(view: ZoneView, shown: ZonesShown) {
+  view.zones = shown === 'all'
+  view.pickedZones = shown !== 'none'
+}
+
+export function nextZones(view: ZoneView) {
+  const next = ZONES_SHOWN[(ZONES_SHOWN.findIndex((x) => x.id === zonesShown(view)) + 1) % ZONES_SHOWN.length]
+  showZones(view, next.id)
+  return next
+}

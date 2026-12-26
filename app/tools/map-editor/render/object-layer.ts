@@ -118,10 +118,11 @@ export class ObjectLayer {
     this.scene.root.add(this.effects.group)
   }
 
-  /** All zones up to `range`, or only those of what is selected. On foot there are none. */
-  setZonesShown(isShown: boolean, range: number, isEditing: boolean) {
-    if (isShown !== this.showsZones) this.isMarksDirty = true
+  /** All zones up to `range`, only those of what is selected, or none. On foot there are none. */
+  setZonesShown(isShown: boolean, isPickedShown: boolean, range: number, isEditing: boolean) {
+    if (isShown !== this.showsZones || isPickedShown !== this.showsPickedZones) this.isMarksDirty = true
     this.showsZones = isShown
+    this.showsPickedZones = isPickedShown
     this.isEditing = isEditing
     this.zoneRange = isShown ? range : Infinity
     this.zones?.setRange(this.zoneRange)
@@ -129,6 +130,7 @@ export class ObjectLayer {
   }
 
   private isEditing = true
+  private showsPickedZones = true
 
   showZonesOf(keys: ReadonlySet<number>) {
     this.picked = keys
@@ -411,7 +413,7 @@ export class ObjectLayer {
 
   private *zonedObjects() {
     if (!this.showsZones) {
-      for (const key of this.picked) {
+      for (const key of this.showsPickedZones ? this.picked : []) {
         const object = this.lifted.has(key) || this.hidden.has(key) ? undefined : this.document.objects.get(key)
         const path = object && this.prefabs.pathOf(object.prefab)
         if (path && this.zones?.has(path)) yield { key, path, matrix: matrixOf(this.prefabs.shown(object)) }

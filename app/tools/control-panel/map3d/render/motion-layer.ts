@@ -164,19 +164,104 @@ function poseJoint(joint: Joint, time: number | null) {
   if (joint.parent) joint.now.premultiply(joint.parent.now)
 }
 
-/** Sorts what moves in a prefab by what hangs together. */
-function assembliesOf(template: TemplateData): Assembly[] {
-  const joints = (template.movers ?? []).map((mover): Joint => {
+function jointsOf(movers: Mover[]) {
+  const joints = movers.map((mover): Joint => {
     const above = new THREE.Matrix4().fromArray(mover.above)
     const own = { position: new THREE.Vector3(...mover.position), rotation: new THREE.Quaternion(...mover.rotation), scale: new THREE.Vector3(...mover.scale) }
     const back = above.clone().multiply(pose.compose(own.position, own.rotation, own.scale)).invert()
     return { mover, above, ...own, axis: new THREE.Vector3(...(mover.motion.kind === 'spin' ? mover.motion.axis : [0, 1, 0])), back, now: new THREE.Matrix4(), parent: null }
   })
-  const roots = joints.map((x, i) => {
-    const { parent } = x.mover
-    if (parent >= 0) x.parent = joints[parent]
-    return parent >= 0 ? -1 : i
-  })
+  for (const x of joints) if (x.mover.parent >= 0) x.parent = joints[x.mover.parent]
+  return joints
+}
+
+/** What tells one place from another. Close enough counts as the same. */
+const placeOf = ({ elements: e }: THREE.Matrix4) => `${e[12].toFixed(2)},${e[13].toFixed(2)},${e[14].toFixed(2)}`
+
+/** Copies of a prefab that aren't part of the map, like the one that is being moved or the lines around it. Their parts move just like on the map. */
+export class MovingCopies {
+  private readonly joints: Joint[]
+  private readonly places: { at: THREE.Matrix4; key: string; phase: number | null; isKnown: boolean }[]
+  private isDirty = true
+
+  /** With one copy it is where `object` is, with several each is where it was placed. */
+  constructor(
+    private readonly layer: MotionLayer,
+    movers: Mover[],
+    private readonly parts: { mesh: THREE.InstancedMesh; matrix: THREE.Matrix4; mover: number }[],
+    private readonly object: THREE.Object3D,
+    private readonly count: number
+  ) {
+    const all = jointsOf(movers)
+    const used = new Set<Joint>()
+    for (const { mover } of parts) for (let x: Joint | null = all[mover]; x; x = x.parent) used.add(x)
+    // Parents come first.
+    this.joints = all.filter((x) => used.has(x))
+    this.all = all
+    this.places = Array.from({ length: count }, () => ({ at: new THREE.Matrix4(), key: '', phase: null, isKnown: false }))
+    layer.follow(this)
+  }
+
+  private readonly all: Joint[]
+
+  place(index: number, at: THREE.Matrix4) {
+    this.setPlace(this.places[index], at)
+  }
+
+  private setPlace(place: MovingCopies['places'][number], at: THREE.Matrix4) {
+    this.isDirty = true
+    place.at.copy(at)
+    const key = placeOf(at)
+    if (key === place.key) return
+    place.key = key
+    // On its way it goes on as it was.
+    place.isKnown = false
+  }
+
+  /** How far along the one at this place is. */
+  phaseAt(key: string) {
+    return this.places.find((x) => x.key === key)?.phase ?? null
+  }
+
+  /** `time` is null when nothing moves. */
+  update(time: number | null) {
+    if (this.count === 1 && !this.places[0].at.equals(this.object.matrix)) this.setPlace(this.places[0], this.object.matrix)
+    if (time === null && !this.isDirty) return
+    this.isDirty = time !== null
+    this.places.forEach((place, i) => {
+      // Not put anywhere yet.
+      if (!place.key) return
+      if (!place.isKnown) {
+        const known = this.layer.phaseAt(place.key)
+        place.isKnown = known !== null
+        place.phase = known ?? place.phase ?? this.layer.heldPhaseAt(place.key) ?? phaseOf(place.key)
+      }
+      for (const joint of this.joints) poseJoint(joint, time === null ? null : time + place.phase!)
+      for (const { mesh, matrix: own, mover } of this.parts) {
+        matrix.multiplyMatrices(this.all[mover].now, own)
+        if (this.count > 1) matrix.premultiply(place.at)
+        mesh.setMatrixAt(i, matrix)
+      }
+    })
+    for (const { mesh } of this.parts) mesh.instanceMatrix.needsUpdate = true
+  }
+
+  release() {
+    this.layer.unfollow(this)
+  }
+}
+
+/** Not everything goes in step (s). */
+function phaseOf(key: string) {
+  let hash = 0
+  for (let i = 0; i < key.length; i++) hash = (Math.imul(hash, 31) + key.charCodeAt(i)) | 0
+  return wrap(Math.sin(hash % 100003) * 43758.5453) * 60
+}
+
+/** Sorts what moves in a prefab by what hangs together. */
+function assembliesOf(template: TemplateData): Assembly[] {
+  const joints = jointsOf(template.movers ?? [])
+  const roots = joints.map(({ mover }, i) => (mover.parent >= 0 ? -1 : i))
   // Parents come first.
   roots.forEach((root, i) => root < 0 && (roots[i] = roots[joints[i].mover.parent]))
   const out = new Map<number, Assembly>()
@@ -223,6 +308,9 @@ export class MotionLayer {
   private loading = 0
   private isGone = false
   private wasMoving = true
+  private readonly followers = new Set<MovingCopies>()
+  /** How far along what is where is, so its copies go in step with it. */
+  private readonly phases = new Map<string, number>()
 
   constructor(
     private readonly loader: PropLoader,
@@ -245,8 +333,10 @@ export class MotionLayer {
     for (const placement of list.length ? placements : []) {
       const at = new THREE.Matrix4().fromArray(placement.matrix as number[])
       if (Math.abs(at.determinant()) < 1e-9) continue
-      const { elements: e } = at
-      const phase = wrap(Math.sin(e[12] * 12.9898 + e[13] * 37.719 + e[14] * 78.233) * 43758.5453) * 60
+      const key = placeOf(at)
+      // What was just put down goes on from where it was in the hand.
+      const phase = this.phases.get(key) ?? this.heldPhaseAt(key) ?? phaseOf(key)
+      this.phases.set(key, phase)
       for (const assembly of list) {
         this.units.push({
           assembly,
@@ -266,6 +356,27 @@ export class MotionLayer {
       }
     }
     this.looked = -Infinity
+  }
+
+  follow(copies: MovingCopies) {
+    this.followers.add(copies)
+  }
+
+  unfollow(copies: MovingCopies) {
+    this.followers.delete(copies)
+  }
+
+  phaseAt(key: string) {
+    return this.phases.get(key) ?? null
+  }
+
+  /** The same of a copy that is there. What is dragged and the lines around it go in step like this. */
+  heldPhaseAt(key: string) {
+    for (const x of this.followers) {
+      const phase = x.phaseAt(key)
+      if (phase !== null) return phase
+    }
+    return null
   }
 
   removeOf(owners: Set<object>) {
@@ -332,6 +443,7 @@ export class MotionLayer {
       mesh.instanceMatrix.addUpdateRange(0, count * 16)
       mesh.instanceMatrix.needsUpdate = true
     }
+    for (const x of this.followers) x.update(isMoving ? this.time : null)
   }
 
   private bend(unit: Unit, part: Part, { bones }: SkinnedCopy) {
@@ -520,6 +632,7 @@ export class MotionLayer {
     for (const batch of this.batches.values()) if (batch.isReady) this.release(batch)
     this.units = this.near = []
     this.batches.clear()
+    this.followers.clear()
     this.group.removeFromParent()
   }
 }

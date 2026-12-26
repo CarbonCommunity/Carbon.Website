@@ -13,6 +13,15 @@ export interface Seen {
   point: THREE.Vector3 | null
 }
 
+/** A place on the land or an object, and the way that looks there. Both in three.js space. */
+export interface Surface {
+  point: THREE.Vector3
+  normal: THREE.Vector3
+}
+
+/** How many pixels of the screen one of the block stands for, when looking at which way a surface goes. */
+const SPREAD = 2
+
 /** Finds the exact place under the pointer, on whatever was drawn there, from the last frame's depth. */
 export class DepthProbe {
   private readonly target = new THREE.WebGLRenderTarget(1, 1, { type: THREE.FloatType, depthBuffer: false })
@@ -28,7 +37,7 @@ out vec4 color;
 void main() { color = vec4(texelFetch(tDepth, ivec2(at * vec2(textureSize(tDepth, 0))), 0).r, 0.0, 0.0, 1.0); }`,
   })
   private readonly quad = new THREE.Scene()
-  private readonly spot = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(1, 1, THREE.FloatType) })
+  private readonly spot = new THREE.WebGLRenderTarget(WIDE, WIDE, { type: THREE.HalfFloatType, depthTexture: new THREE.DepthTexture(WIDE, WIDE, THREE.FloatType) })
   private readonly eye = new THREE.PerspectiveCamera()
   private readonly camera = new THREE.OrthographicCamera()
   private readonly out = new Float32Array(4)
@@ -57,7 +66,7 @@ void main() {
    * is easily missed by a pixel.
    */
   around(ndc: THREE.Vector2): Seen[] {
-    const size = this.drawBlock(ndc)
+    const size = this.drawScreenBlock(ndc)
     this.readNow(this.block, WIDE, this.blockOut)
     return this.seenIn(ndc, size)
   }
@@ -72,7 +81,7 @@ void main() {
     this.later.projectionMatrixInverse.copy(camera.projectionMatrixInverse)
     this.later.matrixWorld.copy(camera.matrixWorld)
     try {
-      const size = this.drawBlock(at)
+      const size = this.drawScreenBlock(at)
       await this.readLater(this.block, WIDE, this.blockOut)
       return this.seenIn(at, size, this.later)
     } catch {
@@ -84,18 +93,22 @@ void main() {
 
   private readonly later = new THREE.PerspectiveCamera()
 
-  private drawBlock(ndc: THREE.Vector2) {
-    const { renderer, depthTexture } = this.scene
-    const { image } = depthTexture as unknown as { image: { width: number; height: number } }
-    this.blockMaterial.uniforms.tDepth.value = depthTexture
+  private drawScreenBlock(ndc: THREE.Vector2) {
+    const { depthTexture } = this.scene
+    this.drawBlock(depthTexture, ndc, this.block)
+    return (depthTexture as unknown as { image: { width: number; height: number } }).image
+  }
+
+  private drawBlock(depths: THREE.Texture, ndc: THREE.Vector2, target: THREE.WebGLRenderTarget) {
+    const { renderer } = this.scene
+    this.blockMaterial.uniforms.tDepth.value = depths
     this.blockMaterial.uniforms.at.value.set(Math.min(0.99999, ndc.x * 0.5 + 0.5), Math.min(0.99999, ndc.y * 0.5 + 0.5))
     this.mesh.material = this.blockMaterial
     const before = renderer.getRenderTarget()
-    renderer.setRenderTarget(this.block)
+    renderer.setRenderTarget(target)
     renderer.render(this.quad, this.camera)
     renderer.setRenderTarget(before)
     this.mesh.material = this.material
-    return image
   }
 
   private seenIn(ndc: THREE.Vector2, size: { width: number; height: number }, camera: THREE.PerspectiveCamera = this.scene.camera): Seen[] {
@@ -124,37 +137,76 @@ void main() {
     return thin ? [middle, thin] : [middle]
   }
 
-  /** What is under a point of the screen, of the land, roads and objects alone, drawn once more for just that pixel. */
-  surfaceAt(ndc: THREE.Vector2): THREE.Vector3 | null {
+  /** What is under a point of the screen, of the land, roads and objects alone, drawn once more for just the pixels around it. */
+  surfaceAt(ndc: THREE.Vector2): Surface | null {
     // The one that is still on its way was seen by the same eye.
     const before = this.eye.clone()
     this.drawSpot(ndc)
-    const point = this.read(this.spot.depthTexture!, MIDDLE, this.eye)
+    this.drawBlock(this.spot.depthTexture!, MIDDLE, this.nowTarget)
+    this.readNow(this.nowTarget, WIDE, this.nowOut)
+    const surface = this.surfaceIn(this.nowOut)
     if (this.isAsked) this.eye.copy(before)
-    return point
+    return surface
   }
 
   private drawSpot(ndc: THREE.Vector2) {
     const { width, height } = this.scene.renderer.domElement
     this.eye.copy(this.scene.camera)
-    this.eye.setViewOffset(width, height, (ndc.x * 0.5 + 0.5) * width - 0.5, (0.5 - ndc.y * 0.5) * height - 0.5, 1, 1)
+    const size = WIDE * SPREAD
+    this.eye.setViewOffset(width, height, (ndc.x * 0.5 + 0.5) * width - size / 2, (0.5 - ndc.y * 0.5) * height - size / 2, size, size)
     this.eye.updateMatrixWorld()
     this.scene.drawSurfaces(this.spot, this.eye)
   }
 
-  private soon: THREE.Vector3 | null = null
+  /** The place in the middle of what `eye` saw, and which way it faces there. */
+  private surfaceIn(out: Float32Array): Surface | null {
+    const at = new THREE.Vector2()
+    const points = Array.from({ length: WIDE * WIDE }, (_, i) => this.placeAt(out[i * 4], at.set(((i % WIDE) - REACH) * 2, (Math.floor(i / WIDE) - REACH) * 2).divideScalar(WIDE), this.eye))
+    const from = (x: number, y: number) => {
+      const there = points[(y + REACH) * WIDE + x + REACH]
+      return there && there.clone().sub(point!)
+    }
+    const point = points[REACH * WIDE + REACH]
+    if (!point) return null
+    const around = points.flatMap((x) => (x && x !== point ? [x.clone().sub(point)] : []))
+    const toEye = new THREE.Vector3().setFromMatrixPosition(this.eye.matrixWorld).sub(point)
+    // From the neighbors on each side. Near an edge some of them are on something else, so the one most of the points agree with counts.
+    const ways: THREE.Vector3[] = []
+    for (let r = 1; r <= REACH; r++) {
+      const sides = [from(r, 0), from(0, r), from(-r, 0), from(0, -r)]
+      sides.forEach((a, i) => {
+        const b = sides[(i + 1) % 4]
+        const way = a && b && new THREE.Vector3().crossVectors(a, b)
+        if (way && way.lengthSq() > 1e-16) ways.push(way.normalize().multiplyScalar(way.dot(toEye) < 0 ? -1 : 1))
+      })
+    }
+    let normal: THREE.Vector3 | null = null
+    let most = -1
+    for (const way of ways) {
+      const count = around.filter((x) => Math.abs(x.dot(way)) < x.length() * 0.12).length
+      if (count > most) [most, normal] = [count, way]
+    }
+    if (!normal) return { point, normal: new THREE.Vector3(0, 1, 0) }
+    const even = new THREE.Vector3()
+    for (const way of ways) if (way.dot(normal) > 0.9) even.add(way)
+    return { point, normal: even.normalize() }
+  }
+
+  private soon: Surface | null = null
   private isAsked = false
-  private readonly soonOut = new Float32Array(4)
-  private readonly soonTarget = this.target.clone()
+  private readonly soonOut = new Float32Array(WIDE * WIDE * 4)
+  private readonly soonTarget = this.block.clone()
+  private readonly nowOut = new Float32Array(WIDE * WIDE * 4)
+  private readonly nowTarget = this.block.clone()
 
   /** That without waiting for the graphics card: what it said last, a frame or two ago. */
-  surfaceSoon(ndc: THREE.Vector2): THREE.Vector3 | null {
+  surfaceSoon(ndc: THREE.Vector2): Surface | null {
     if (this.isAsked) return this.soon
     this.isAsked = true
     this.drawSpot(ndc)
-    this.drawDepth(this.spot.depthTexture!, MIDDLE, this.soonTarget)
-    this.readLater(this.soonTarget, 1, this.soonOut).then(
-      () => (this.soon = this.placeAt(this.soonOut[0], MIDDLE, this.eye)),
+    this.drawBlock(this.spot.depthTexture!, MIDDLE, this.soonTarget)
+    this.readLater(this.soonTarget, WIDE, this.soonOut).then(
+      () => (this.soon = this.surfaceIn(this.soonOut)),
       () => {}
     ).finally(() => (this.isAsked = false))
     return this.soon
@@ -238,6 +290,7 @@ void main() {
     for (const { reject } of this.pending.splice(0)) reject()
     this.target.dispose()
     this.soonTarget.dispose()
+    this.nowTarget.dispose()
     this.spot.depthTexture?.dispose()
     this.spot.dispose()
     this.material.dispose()

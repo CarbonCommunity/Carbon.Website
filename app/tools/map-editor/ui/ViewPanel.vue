@@ -2,10 +2,10 @@
 import { Bookmark, MapPinned, Plus } from '@lucide/vue'
 import { onMounted, useTemplateRef } from 'vue'
 import RangeField from './RangeField.vue'
-import { FAR_ZONES, type View, type ViewId } from './views'
+import { FAR_ZONES, showZones, type View, type ViewId, ZONES_SHOWN, zonesShown } from './views'
 
 /** What the map shows, in one small panel below its button. */
-defineProps<{ views: View[]; view: Partial<Record<ViewId, boolean>> & { zoneRange: number; fog: boolean }; graphics: { environmentVolumes: boolean }; /** Switches the dark in tunnels. */ darkKey?: string; /** Views that are kept, by their numbers, and the next free number. */ kept: Record<string, unknown>; free: number }>()
+defineProps<{ views: View[]; view: Partial<Record<ViewId, boolean>> & { zoneRange: number; fog: boolean; /** Left out where nothing can be selected. */ pickedZones?: boolean }; graphics: { environmentVolumes: boolean }; /** Switches the dark in tunnels. */ darkKey?: string; /** Views that are kept, by their numbers, and the next free number. */ kept: Record<string, unknown>; free: number }>()
 /** The map ends where the panels begin. */
 const isFitted = defineModel<boolean>('isFitted', { required: true })
 const hour = defineModel<number>('hour', { required: true })
@@ -17,7 +17,15 @@ onMounted(() => root.value?.focus({ preventScroll: true }))
 <template>
   <section id="view-panel" ref="root" class="view panel-body" tabindex="-1" aria-label="What the map shows" @keydown.esc.stop.prevent="emit('close')">
     <h3>Shown on the map</h3>
-    <label v-for="x in views" :key="x.id" class="check" :title="x.key ? `${x.about} (${x.key})` : x.about"><input v-model="view[x.id]" type="checkbox" :disabled="x.isOff" /> {{ x.name }} <kbd v-if="x.key">{{ x.key }}</kbd></label>
+    <template v-for="x in views" :key="x.id">
+      <div v-if="x.id === 'zones' && view.pickedZones !== undefined" class="zones" :title="x.about">
+        <p>{{ x.name }} <kbd v-if="x.key">{{ x.key }}</kbd></p>
+        <div class="segments" role="group" :aria-label="x.name">
+          <button v-for="way in ZONES_SHOWN" :key="way.id" type="button" :title="way.about" :aria-pressed="zonesShown(view) === way.id" @click="showZones(view, way.id)">{{ way.name }}</button>
+        </div>
+      </div>
+      <label v-else class="check" :title="x.key ? `${x.about} (${x.key})` : x.about"><input v-model="view[x.id]" type="checkbox" :disabled="x.isOff" /> {{ x.name }} <kbd v-if="x.key">{{ x.key }}</kbd></label>
+    </template>
     <label class="check" :title="`As dark as in the game, or bright to see everything${darkKey ? ` (${darkKey})` : ''}`"><input v-model="graphics.environmentVolumes" type="checkbox" /> Dark tunnels and rooms <kbd v-if="darkKey">{{ darkKey }}</kbd></label>
     <label class="check" title="As thick as in the game"><input v-model="view.fog" type="checkbox" /> Fog</label>
     <label class="check" title="The map ends where the panels begin, instead of going on below them. There is less to draw"><input v-model="isFitted" type="checkbox" /> Fit between the panels</label>
@@ -54,6 +62,17 @@ onMounted(() => root.value?.focus({ preventScroll: true }))
 
 .map-editor .view.panel-body.panel-body .check {
   min-height: 22px;
+}
+
+.zones {
+  margin: 4px 0 6px;
+}
+
+.zones p {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-bottom: 4px;
 }
 
 .fields {

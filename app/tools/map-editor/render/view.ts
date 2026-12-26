@@ -156,7 +156,7 @@ export class EditorView {
   private bending: { nodes: Vec3[]; weights: number[]; start: THREE.Matrix4; now: Vec3[] } | null = null
   private bends = 0
   private land = new LandMemory()
-  private moving: { objects: MapObject[]; matrices: THREE.Matrix4[]; start: THREE.Matrix4; heights: number[]; crowd: Crowd | null; now: THREE.Matrix4[]; from: THREE.Vector2; sticksAt: THREE.Vector2 | null; wait: number; isEnding: boolean; isCopy: boolean; isStale: boolean; isRough: boolean; isFinal: boolean; isCancelled: boolean; room: Boxed | null; isFlush: boolean; isTilted: boolean; /** What each turns and grows around. Null when that is the handle, for all. */ around: Around[] | null; /** From where they stand to the handle. */ lift: THREE.Vector3; /** The monuments among them that bring their land along. */ lands?: { i: number; seat: MonumentSeat }[] } | null = null
+  private moving: { objects: MapObject[]; matrices: THREE.Matrix4[]; start: THREE.Matrix4; heights: number[]; crowd: Crowd | null; now: THREE.Matrix4[]; from: THREE.Vector2; sticksAt: THREE.Vector2 | null; wait: number; isEnding: boolean; isCopy: boolean; isStale: boolean; isRough: boolean; isFinal: boolean; isCancelled: boolean; room: Boxed | null; isFlush: boolean; isTilted: boolean; /** Of what it was put on, unless that is the land. */ surface: THREE.Vector3 | null; /** What each turns and grows around. Null when that is the handle, for all. */ around: Around[] | null; /** From where they stand to the handle. */ lift: THREE.Vector3; /** The monuments among them that bring their land along. */ lands?: { i: number; seat: MonumentSeat }[] } | null = null
   /** The land as it would be with what is held where it is now. */
   private trial: LandTrial | null = null
   private trialState = ''
@@ -207,7 +207,7 @@ export class EditorView {
     this.scene.player.onState = (state) => events.onPlayer(state)
     document.addEventListener('pointerlockchange', this.onLock)
     this.probe = new DepthProbe(this.scene)
-    this.scene.surfaceAt = (at) => this.probe.surfaceAt(at)
+    this.scene.surfaceAt = (at) => this.probe.surfaceAt(at)?.point ?? null
     const { controls, renderer, camera } = this.scene
     this.navigation = new Navigation(this.scene, { middle: () => this.middle(), altClick: (event) => this.pickUp(event), rightClick: (event) => void (this.isShowcase ? null : event.shiftKey ? this.listUnder(event) : this.openMenu(event)) })
     this.navigation.onPace = events.onPace
@@ -311,7 +311,7 @@ export class EditorView {
     watch(editor.preview, (objects) => this.outline(this.copyMark, objects))
     // How much room each needs, before the brush asks.
     watch([() => editor.place.mix.map((x) => x.path), () => editor.place.isScatter, editor.client], ([paths, isScatter]) => isScatter && void editor.readShapes(paths.filter(Boolean)))
-    watch(() => [editor.view.zones, editor.view.zoneRange], () => this.showZones())
+    watch(() => [editor.view.zones, editor.view.pickedZones, editor.view.zoneRange], () => this.showZones())
     watch(() => editor.view.growth || this.isShowcase, (isShown) => this.growth?.show(isShown))
     watch(() => editor.view.spawns, () => this.showSpawns())
     watch(() => editor.view.water || this.isShowcase, (isShown) => (this.scene.showsWater = isShown), { immediate: true })
@@ -723,8 +723,8 @@ export class EditorView {
   }
 
   private showZones() {
-    const { zones, zoneRange } = this.editor.view
-    this.objects?.setZonesShown(zones && !this.isShowcase, zoneRange >= FAR_ZONES ? Infinity : zoneRange, !this.isWalking && !this.isShowcase)
+    const { zones, pickedZones, zoneRange } = this.editor.view
+    this.objects?.setZonesShown(zones && !this.isShowcase, pickedZones, zoneRange >= FAR_ZONES ? Infinity : zoneRange, !this.isWalking && !this.isShowcase)
   }
 
   private readonly onWalk = (isOn: boolean) => {
@@ -837,7 +837,7 @@ export class EditorView {
     const isWalking = editor.tool.value === 'logic' && editor.logic.tab === 'npcs' && editor.logic.isDrawing
     if (!isPlacing && !isWalking && editor.tool.value !== 'measure') return ground
     // Every frame it goes by what the graphics card said last: waiting for it would hold everything up.
-    const point = isExact ? this.probe.surfaceAt(this.pointer) : this.probe.surfaceSoon(this.pointer)
+    const point = (isExact ? this.probe.surfaceAt(this.pointer) : this.probe.surfaceSoon(this.pointer))?.point
     if (!point) return ground
     const field = scene.field!
     const spot: Vec3 = [point.x, point.y, -point.z]
@@ -1704,14 +1704,14 @@ export class EditorView {
     const isRough = objects.length > MOST_HELD
     // With Ctrl as well, Shift tilts it.
     const isCopy = this.wasShift && !this.isSticking
-    const moving: NonNullable<EditorView['moving']> = { objects, matrices, start: this.handle.matrix.clone(), heights, crowd: null, now: matrices, from: this.pointer.clone(), sticksAt: null, wait: Infinity, isEnding: false, isCopy, isStale: false, isRough, isFinal: false, isCancelled: false, room: this.roomOf(objects, matrices), isFlush: false, isTilted: false, around: this.aroundOf(objects), lift: this.handle.position.clone().sub(this.footOf(objects)) }
+    const moving: NonNullable<EditorView['moving']> = { objects, matrices, start: this.handle.matrix.clone(), heights, crowd: null, now: matrices, from: this.pointer.clone(), sticksAt: null, wait: Infinity, isEnding: false, isCopy, isStale: false, isRough, isFinal: false, isCancelled: false, room: this.roomOf(objects, matrices), isFlush: false, isTilted: false, surface: null, around: this.aroundOf(objects), lift: this.handle.position.clone().sub(this.footOf(objects)) }
     this.moving = moving
     this.setHovered(null)
     if (isRough || !this.shapes) return
     const { shapes } = this
     void Crowd.of(objects.map((x) => this.editor.skins.lookOf(x.key, this.editor.prefabs.pathOf(x.prefab))), (path, count, first) => {
       const biome = this.biomeAt(objects[first].position)
-      return count > 1 ? shapes.hold(path, count, biome) : this.hold(path, true, biome)
+      return count > 1 ? shapes.hold(path, count, biome) : this.hold(path, this.editor.view.zones || this.editor.view.pickedZones, biome)
     }).then(async (crowd) => {
       if (this.moving !== moving) return crowd.release()
       moving.crowd = crowd
@@ -1774,7 +1774,7 @@ export class EditorView {
     return { matrix: new THREE.Matrix4().setPosition(middle), box: all.translate(middle.clone().negate()) }
   }
 
-  /** With Ctrl, what is held by its middle goes to the surface under the pointer. With Shift too, it tilts the way the ground does there. */
+  /** With Ctrl, what is held by its middle goes to the surface under the pointer. With Shift too, it turns to stand on that, be it a slope, a wall or a roof. */
   private stick() {
     const { moving } = this
     if (!moving) return
@@ -1789,8 +1789,14 @@ export class EditorView {
     if (!sticksAt || (isLooking && moving.wait > 0)) return
     if (Math.abs(sticksAt.x) <= 1 && Math.abs(sticksAt.y) <= 1) {
       const ground = isLooking ? null : this.pickGround()
-      const spot = isLooking ? (moving.isEnding ? this.probe.surfaceAt(sticksAt) : this.probe.surfaceSoon(sticksAt)) : ground && new THREE.Vector3(ground[0], ground[1], -ground[2])
+      const seen = isLooking ? (moving.isEnding ? this.probe.surfaceAt(sticksAt) : this.probe.surfaceSoon(sticksAt)) : null
+      const spot = seen?.point ?? (ground && new THREE.Vector3(ground[0], ground[1], -ground[2]))
       if (spot) {
+        // The land is drawn less exactly further away, so there its own height is better.
+        const height = this.document!.heightAt(spot.x, -spot.z)
+        const isLand = !seen || Math.abs(spot.y - height) < 0.03 + spot.distanceTo(this.scene.camera.position) * 0.003
+        if (isLand) spot.y = height
+        moving.surface = isLand ? null : seen.normal.clone().setZ(-seen.normal.z)
         this.handle.position.copy(spot).add(moving.lift)
         moving.isStale = true
       }
@@ -1920,6 +1926,7 @@ export class EditorView {
     }
     this.liftLand()
     const { around } = moving
+    const upright = moving.isTilted && moving.sticksAt ? this.uprightOn(moving) : null
     const turned = new THREE.Quaternion().setFromRotationMatrix(step)
     // Along the object, each goes around its own sides by as much as the handle did around its.
     const facing = snap.space === 'local' ? new THREE.Quaternion().setFromRotationMatrix(mirrored(moving.start)) : null
@@ -1949,12 +1956,23 @@ export class EditorView {
         if (isAlongGround || (mode === 'move' && moving.sticksAt)) elements[13] = this.trial!.without(() => seatHeight(this.document!, land.seat, elements[12], elements[14], moving.objects[i].rotation[1]))
         return next
       }
+      if (upright) return next.premultiply(upright)
       if (moving.isTilted || (snap.leans && !moving.isFlush && (isSideways || (mode === 'move' && moving.sticksAt)))) this.lean(next, moving.objects[i], !!moving.sticksAt)
       return next
     })
     this.outline(this.picks, moving.objects, moving.now)
     moving.crowd?.place(moving.now)
     this.castHeld()
+  }
+
+  /** Turns all that is held together, around where it stands, so that it stands on what is under the pointer. Null on the land, where each goes by the slope below it. */
+  private uprightOn({ surface, objects, lift }: NonNullable<EditorView['moving']>) {
+    if (!surface) return null
+    const stood = new THREE.Vector3(0, 1, 0).applyQuaternion(quaternionOf(objects.at(-1)!.rotation))
+    const foot = this.handle.position.clone().sub(lift)
+    foot.z *= -1
+    const turn = new THREE.Matrix4().makeRotationFromQuaternion(new THREE.Quaternion().setFromUnitVectors(stood, surface))
+    return turn.multiply(new THREE.Matrix4().makeTranslation(foot.clone().negate())).premultiply(new THREE.Matrix4().makeTranslation(foot))
   }
 
   /** Turns something the way the ground goes where it is now. What stood straight up or already leaned keeps the way it looks. */
@@ -1965,8 +1983,8 @@ export class EditorView {
     const own = quaternionOf(object.rotation)
     const was = new THREE.Vector3(...this.document!.normalAt(object.position[0], object.position[2]))
     const stood = up.clone().applyQuaternion(own)
-    // Tilted with Shift it lies flat on the ground, also when it leaned some other way. What was laid on its side stays so.
-    const from = this.moving?.isTilted && stood.y > 0.5 ? stood : stood.distanceTo(was) < stood.distanceTo(up) ? was : up
+    // Tilted with Shift it stands on the ground, also when it leaned some other way or was on a wall.
+    const from = this.moving?.isTilted ? stood : stood.distanceTo(was) < stood.distanceTo(up) ? was : up
     const to = isAnywhere && !this.isOnGround([x, y, z]) ? up : new THREE.Vector3(...this.document!.normalAt(x, z))
     const turn = new THREE.Quaternion().setFromUnitVectors(from, to).multiply(own)
     const place = new THREE.Vector3(x, y, z)

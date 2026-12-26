@@ -72,7 +72,8 @@
   color: #fff;
 }
 
-.map-editor .panel-body.panel-body .check kbd {
+.map-editor .panel-body.panel-body .check kbd,
+.map-editor .panel-body.panel-body .zones kbd {
   order: 1;
   margin-left: auto;
   padding: 0;

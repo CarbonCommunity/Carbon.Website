@@ -1,8 +1,10 @@
 import * as THREE from 'three'
+import { MovingCopies } from './motion-layer'
 import type { PropLoader } from './prop-loader'
 import type { AssetClient } from '../../../rust-files/client'
 import { isMirrored, type MeshData, packColors, turnAround } from '../../../rust-files/unity/mesh'
 import { Rig } from '../../../rust-files/render/rig'
+import type { Mover } from '../../../rust-files/unity/motion'
 import type { RenderItem } from '../../../rust-files/unity/scene-extract'
 
 /** Bigger prefabs are only known by the middles of their parts. */
@@ -12,6 +14,8 @@ const MOST_PARTS = 120
 /** It is made of what the prefab shows from this far away (m), which leaves out only litter. */
 const MERGED_FROM = 50
 const TEMPERATE = 2
+/** So many parts of a merged one still move, those that turn before those that only sway. */
+const MOST_MOVING = 100
 /** More copies than this are drawn with less detail. */
 const FINE_COPIES = 60
 
@@ -152,10 +156,13 @@ export class Shapes {
     if (!loader) return null
     const items = inBiome(await this.items(path, count > FINE_COPIES), biome)
     if (!items.length) return null
-    const { parts, drop } = items.length > MOST_PARTS ? await this.holdMerged(loader, path, biome) : await this.holdParts(loader, items, true)
+    // Read just now, so it is there.
+    const movers = (loader.motion && (await this.client.prefab(path))?.movers) || []
+    const { parts, drop } = items.length > MOST_PARTS ? await this.holdMerged(loader, path, biome, movers) : await this.holdParts(loader, items, true)
     const object = new THREE.Group()
     const casters: THREE.Object3D[] = []
     const copies: { part: THREE.InstancedMesh; matrix: THREE.Matrix4 }[] = []
+    const moving: { mesh: THREE.InstancedMesh; matrix: THREE.Matrix4; mover: number }[] = []
     for (const { item, geometry, materials } of parts) {
       // Instanced even when it's one: the map draws them that way, so their shaders are there already.
       const part = new THREE.InstancedMesh(geometry, materials, count)
@@ -164,39 +171,48 @@ export class Shapes {
       part.matrixAutoUpdate = false
       part.frustumCulled = false
       part.receiveShadow = true
-      copies.push({ part, matrix })
+      if (item.mover !== undefined && movers.length) moving.push({ mesh: part, matrix, mover: item.mover })
+      else copies.push({ part, matrix })
       if (item.castShadows) casters.push(part)
       object.add(part)
     }
     object.matrixAutoUpdate = false
+    const inMotion = moving.length ? new MovingCopies(loader.motion!, movers, moving, object, count) : null
     const own = new THREE.Matrix4()
     const place = (index: number, at: THREE.Matrix4) => {
       for (const { part, matrix } of copies) {
         part.setMatrixAt(index, own.multiplyMatrices(at, matrix))
         part.instanceMatrix.needsUpdate = true
       }
+      inMotion?.place(index, at)
     }
     const release = () => {
       object.removeFromParent()
+      inMotion?.release()
       for (const { part } of copies) part.dispose()
+      for (const { mesh } of moving) mesh.dispose()
       drop()
     }
     await loader.prepare(object.children)
     return { object, casters, place, release }
   }
 
-  /** All of a big prefab, in one piece for each material. */
-  private async holdMerged(loader: PropLoader, path: string, biome: number) {
-    const items = inBiome(itemsFrom((await this.client.prefab(path))?.items ?? [], MERGED_FROM), biome)
+  /** All of a big prefab, in one piece for each material. What moves in it stays apart. */
+  private async holdMerged(loader: PropLoader, path: string, biome: number, movers: Mover[]) {
+    const all = inBiome(itemsFrom((await this.client.prefab(path))?.items ?? [], MERGED_FROM), biome)
+    const rank = (x: RenderItem) => (['spin', 'clip'].includes(movers[x.mover!].motion.kind) ? 0 : 1)
+    const moving = new Set(movers.length ? all.filter((x) => x.mover !== undefined).sort((a, b) => rank(a) - rank(b)).slice(0, MOST_MOVING) : [])
+    const items = all.filter((x) => !moving.has(x))
     const meshKeys = [...new Set(items.map((x) => x.mesh))]
     const materialKeys = [...new Set(items.flatMap((x) => x.materials).filter((x): x is string => !!x))]
-    const materials = await loader.holdMaterials(materialKeys)
+    const [materials, apart] = await Promise.all([loader.holdMaterials(materialKeys), this.holdParts(loader, [...moving], true)])
     const entries = [...materials].flatMap(([key, entry]) => (entry ? [{ key, entry }] : []))
     const meshIndex = new Map(meshKeys.map((key, i) => [key, i]))
     const geometries: THREE.BufferGeometry[] = []
     const drop = () => {
       for (const geometry of geometries) geometry.dispose()
       loader.dropMaterials(materialKeys)
+      apart.drop()
     }
     try {
       const { groups } = await this.client.merge({
@@ -217,9 +233,9 @@ export class Shapes {
         geometry.setAttribute('color', new THREE.BufferAttribute(group.colors, 4, true))
         geometry.setIndex(new THREE.BufferAttribute(group.indices, 1))
         geometries.push(geometry)
-        return { item: { matrix: IDENTITY, castShadows: false }, geometry, materials: materials.get(group.material)!.material }
+        return { item: { matrix: IDENTITY, castShadows: false, mover: undefined }, geometry, materials: materials.get(group.material)!.material }
       })
-      return { parts, drop }
+      return { parts: [...parts, ...apart.parts], drop }
     } catch (ex) {
       drop()
       throw ex
