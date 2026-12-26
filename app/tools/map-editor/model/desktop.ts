@@ -1,7 +1,7 @@
 import { isWindows } from '../../rust-files/plain-picker'
 
-/** The newest version of Carbon Suite, zipped. The Carbon Suite workflow puts it in every release under this name. */
-export const DOWNLOAD = 'https://github.com/CarbonCommunity/Carbon.Website/releases/latest/download/Carbon-Suite.zip'
+/** The installer of the newest Carbon Suite. The Carbon Suite workflow puts it in every release under this name. */
+export const DOWNLOAD = 'https://github.com/CarbonCommunity/Carbon.Website/releases/latest/download/Carbon-Suite-Setup.exe'
 
 /** What has a window of its own in the app. */
 export type ToolId = 'home' | 'map-editor' | 'control-panel' | 'layout-designer' | 'asset-explorer' | 'profiler' | 'server-browser' | 'changelog'

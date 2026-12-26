@@ -102,7 +102,7 @@ jobs:
       - run: npm run build
         working-directory: desktop
 
-      - name: Make the zip
+      - name: Make the installer and the zip
         working-directory: desktop
         run: |
           npx electron-builder --win --publish never -c.extraMetadata.version="$version"
@@ -115,13 +115,15 @@ jobs:
         if: steps.version.outputs.version == ''
         with:
           name: app
-          path: desktop/release/Carbon-Suite.zip
+          path: |
+            desktop/release/Carbon-Suite-Setup.exe
+            desktop/release/Carbon-Suite.zip
 
       - name: Release
         if: steps.version.outputs.version != ''
         working-directory: desktop/release
         # Makes the tag, too. The apps look at the release GitHub calls the latest.
-        run: gh release create "suite-v$version" --target "$GITHUB_SHA" --latest --title "Carbon Suite $version" --notes-file notes.md Carbon-Suite.zip latest.json latest-portable.json
+        run: gh release create "suite-v$version" --target "$GITHUB_SHA" --latest --title "Carbon Suite $version" --notes-file notes.md Carbon-Suite-Setup.exe Carbon-Suite.zip latest.json latest-portable.json
         env:
           GH_TOKEN: ${{ github.token }}
           version: ${{ steps.version.outputs.version }}

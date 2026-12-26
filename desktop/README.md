@@ -21,7 +21,7 @@ npm install                 # in the root of the repository, for the editor
 cd desktop && npm install   # for the app
 npm start                   # builds it and opens it, F12 for the developer tools
 npm run check               # types
-npm run pack                # release/Carbon-Suite.zip, and the same in release/win-unpacked
+npm run pack                # release/Carbon-Suite-Setup.exe and Carbon-Suite.zip, and the same in release/win-unpacked
 ```
 
 `start.cmd` and `pack.cmd` do the same with a double click. Apps built like this have no version and never update themselves.
@@ -35,10 +35,19 @@ For a bigger version, or to release anyway, open Actions, Carbon Suite, "Run wor
 What is new comes from the commits since the last version that start with `Carbon Suite:`, `Rust files:` or the name of a tool, like `Map Editor:`. People read these in the app and on the releases page, so write them for them.
 
 - The app reads the release GitHub calls "Latest". A release of anything else in this repository must not be marked as that, or the apps find no update.
-- `Carbon-Suite.zip` and `latest.json`, which `portable.mjs` writes, have to stay in each release.
+- `Carbon-Suite-Setup.exe` is what people download.
+- `Carbon-Suite.zip` and `latest.json`, which `portable.mjs` writes, are what every app updates from, installed or not. They have to stay in each release.
 - `latest-portable.json` is for the Map Editor app that was there before. It finds its last version with it, `map-editor-v1.14.0`, which only tells people to get Carbon Suite. It comes from `last-map-editor.json`, and that release has to stay.
 - The tags look like `suite-v1.2.3`, with three numbers. The version is only in the tag.
-- The app isn't signed, so Windows warns about it when it is opened for the first time after the download.
+- The app isn't signed, so Windows warns about the installer when it is opened.
+
+## The installer
+
+It installs for one user without an administrator, into `%LOCALAPPDATA%\Programs\carbon-suite`, where the app may update itself. `assets/installer.nsh` has what differs from electron-builder's own installer:
+
+- Opening an installer over an app that is there replaces only the app's own files. Rust's servers in `rust-server` stay, as does everything else somebody put there. Files that a new Electron brings along beside the exe have to be in the list there, or uninstalling leaves them behind.
+- Uninstalling also removes `rust-server`. Maps and settings in AppData stay.
+- Windows' list of apps shows no version, as the app's own updates wouldn't change it there.
 
 ## Updates
 

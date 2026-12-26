@@ -1,5 +1,5 @@
 @echo off
-rem Packs the app into the release folder, as a zip and ready to run in win-unpacked. Nothing is published, and it doesn't update itself.
+rem Packs the app into the release folder, as an installer, as a zip and ready to run in win-unpacked. Nothing is published, and it doesn't update itself.
 cd /d "%~dp0"
 where npm >nul 2>nul || (echo Node.js is missing: https://nodejs.org & pause & exit /b 1)
 if not exist node_modules (call npm install || (pause & exit /b 1))

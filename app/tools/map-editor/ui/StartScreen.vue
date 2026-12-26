@@ -558,7 +558,7 @@ const things = (count: number) => (count === 1 ? '1 object' : count ? `${count.t
 
         <aside v-if="hasApp" class="card windows solid" aria-label="Carbon Suite, the app">
           <h2>Carbon Suite</h2>
-          <p v-if="isDownloaded" role="status">It’s downloading. Unzip it and open Carbon Suite. If Windows doesn’t know it, pick More info, then Run anyway.</p>
+          <p v-if="isDownloaded" role="status">It’s downloading. Open the file to install Carbon Suite. If Windows doesn’t know it, pick More info, then Run anyway.</p>
           <p v-else>This and all other tools in one app for Windows. Works without internet.</p>
           <a class="button small" :href="DOWNLOAD" @click="isDownloaded = true"><Download :size="15" /> Download</a>
         </aside>

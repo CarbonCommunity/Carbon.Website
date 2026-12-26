@@ -49,8 +49,8 @@ function later() {
         <p>{{ update.part >= 1 ? 'Unpacking' : update.size ? `${megabytes(update.part * update.size)} of ${megabytes(update.size)} MB` : `${Math.round(update.part * 100)}%` }}. You can go on working.</p>
       </div>
 
-      <p v-if="state === 'blocked'" class="text">The app may not change the folder it is in. Download the new version and unzip it into a folder of your own, like one in your documents. Your maps, layouts and servers are still there.</p>
-      <p v-else-if="isStuck" class="text">It couldn’t be put in place the last time. Close other programs that use the app’s folder and try again, or download it and unzip it over the old one.</p>
+      <p v-if="state === 'blocked'" class="text">The app may not change the folder it is in. Close it, then download the installer and open it. The app it installs can update itself, and your maps, layouts and servers are still there.</p>
+      <p v-else-if="isStuck" class="text">It couldn’t be put in place the last time. Close other programs that use the app’s folder and try again, or close the app and get the new version with the installer.</p>
 
       <div v-if="changes && !isStuck" class="news" tabindex="0" aria-label="What’s new">
         <template v-for="x in update.news" :key="x.version">

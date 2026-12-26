@@ -24,4 +24,4 @@ const zip = readFileSync(`${folder}/Carbon-Suite.zip`)
 writeFileSync(`${folder}/latest.json`, JSON.stringify({ version, sha512: createHash('sha512').update(zip).digest('base64'), size: zip.length, news }))
 
 const changes = news[0]?.changes ?? []
-writeFileSync(`${folder}/notes.md`, `${changes.map((x) => `- ${x}`).join('\n') || (news.length ? 'Small changes.' : 'All tools of carbonmod.gg in one app for Windows.')}\n\nDownload \`Carbon-Suite.zip\`, unzip it into a folder of its own and open **Carbon Suite**. If Windows doesn’t know the app, pick **More info**, then **Run anyway**.\n`)
+writeFileSync(`${folder}/notes.md`, `${changes.map((x) => `- ${x}`).join('\n') || (news.length ? 'Small changes.' : 'All tools of carbonmod.gg in one app for Windows.')}\n\nDownload \`Carbon-Suite-Setup.exe\` and open it. If Windows doesn’t know it, pick **More info**, then **Run anyway**. The other files are for the app’s own updates.\n`)

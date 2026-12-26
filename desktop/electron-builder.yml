@@ -7,7 +7,16 @@ files:
   - dist/**
   - package.json
 win:
-  # Nothing to install. The app keeps itself up to date in its own folder, see src/portable.ts.
-  target: zip
+  # The installer is what people download. The app gets its updates from the zip, however it came to the computer, see src/portable.ts.
+  target: [nsis, zip]
   artifactName: Carbon-Suite.${ext}
   icon: assets/icon.png
+# See also assets/installer.nsh.
+nsis:
+  # Installs for this user only: nobody needs an administrator, and the app may write into its folder to update itself.
+  oneClick: true
+  perMachine: false
+  artifactName: Carbon-Suite-Setup.${ext}
+  # Without the version, as the app's own updates don't change it here.
+  uninstallDisplayName: Carbon Suite
+  differentialPackage: false

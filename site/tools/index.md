@@ -28,10 +28,12 @@ All of these tools are also in one app for Windows. It works without internet, c
 
 <a class="button primary" :href="DOWNLOAD">Download Carbon Suite</a>
 
-1. Unzip it into a folder of its own, like one in your documents. In Program Files it can't update itself.
-2. Open **Carbon Suite** in that folder. If Windows says it doesn't know the app, pick **More info**, then **Run anyway**.
+1. Open `Carbon-Suite-Setup.exe`. If Windows says it doesn't know the app, pick **More info**, then **Run anyway**.
+2. Carbon Suite opens when it's installed. After that you find it in the Start menu and on your desktop.
 
-There is nothing to install. When a new version is out, the app says so at the top right, and you decide whether to take it. To get new versions without a click, press the version there and turn on **Update automatically**. To remove the app, delete the folder.
+It installs only for you, so Windows doesn't ask for an administrator. When a new version is out, the app says so at the top right, and you decide whether to take it. To get new versions without a click, press the version there and turn on **Update automatically**.
+
+To remove the app, uninstall **Carbon Suite** in Windows' settings under Apps. That also removes the Rust servers it downloaded into its own folder. If you have the app from a zip, it goes on updating itself, and you remove it by deleting its folder.
 
 <style scoped>
 .tools {
