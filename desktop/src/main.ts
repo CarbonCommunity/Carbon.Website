@@ -18,8 +18,9 @@ protocol.registerSchemesAsPrivileged([{ scheme: 'app', privileges: { standard: t
 // Laptops with two graphics cards give apps the slow one unless asked.
 app.commandLine.appendSwitch('force_high_performance_gpu')
 // Even in a folder the user picked, Chromium leaves out every file that is in Program Files, without a word. Rust is there with Steam.
+// It also refuses to write to a map that was opened from there, and doesn't ask with 'file-system-access-restricted' first.
 // Only the app's own pages run in here, and they still see nothing the user didn't pick. Look at this again with a new Electron.
-app.commandLine.appendSwitch('disable-features', 'FileSystemAccessDirectoryIterationBlocklistCheck')
+app.commandLine.appendSwitch('disable-features', 'FileSystemAccessDirectoryIterationBlocklistCheck,FileSystemAccessWriteBlocklistCheck')
 
 /** The servers that test and make maps end together with the Map Editor, which can take a while. */
 let ending: Promise<unknown> = Promise.resolve()
