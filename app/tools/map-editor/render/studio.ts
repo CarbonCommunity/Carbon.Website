@@ -112,6 +112,7 @@ export class Studio {
   private readonly scope = effectScope()
   private onDrawn: (() => void) | null = null
   private isPlaying = false
+  private isSnapping = false
 
   constructor(
     private readonly scene: MapScene,
@@ -128,7 +129,7 @@ export class Studio {
       }, { immediate: true })
       // Going to other settings shows those instead.
       watch([() => showcase.tab, () => showcase.brand], this.stop)
-      watch([tool, () => showcase.frame, () => showcase.look], () => this.setLook(null))
+      watch([tool, () => showcase.frame, () => showcase.look, () => showcase.showsFocus], () => this.setLook(null))
       watch([tool, () => showcase.roll], () => {
         if (!this.isPlaying) scene.setRoll(tool.value === 'showcase' ? showcase.roll : 0)
       })
@@ -156,6 +157,7 @@ export class Studio {
       focus: look.focus === 'middle' ? null : look.distance,
       pull: 0.12,
       part: frame.part,
+      guide: showcase.showsFocus && !this.isSnapping,
       way: way && (way.map((x) => ({ ...filmView(x), fov: this.widened(x.fov) })) as [FilmView, FilmView]),
     })
   }
@@ -179,6 +181,8 @@ export class Studio {
 
   /** Call when a frame is on the canvas. */
   drawn() {
+    const { showcase } = this.editor
+    if (showcase.showsFocus) showcase.sharpAt = Number(this.scene.sharpAt.toPrecision(3))
     this.onDrawn?.()
     this.onDrawn = null
   }
@@ -187,9 +191,17 @@ export class Studio {
   snap(): Promise<string> {
     const { frame, size } = this.editor.showcase
     return new Promise((resolve) => {
-      const timer = setTimeout(() => ((this.onDrawn = null), resolve('')), 1000)
+      // Without the colors of the focus guide.
+      this.isSnapping = true
+      this.setLook(null)
+      const done = () => {
+        this.isSnapping = false
+        this.setLook(null)
+      }
+      const timer = setTimeout(() => ((this.onDrawn = null), done(), resolve('')), 1000)
       this.onDrawn = () => {
         clearTimeout(timer)
+        done()
         const from = this.scene.renderer.domElement
         const aspect = size.width / size.height
         const height = from.height * frame.part

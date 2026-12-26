@@ -90,6 +90,11 @@ watchEffect(() => {
     <div v-if="covered && showcase.hasGuide && !showcase.job" class="guide" :style="{ left: `${frame.left}px`, top: `${frame.top}px`, width: `${frame.width}px`, height: `${frame.height}px` }">
       <div :style="{ inset: `${part(covered.top)} ${part(covered.right)} ${part(covered.bottom)} ${part(covered.left)}` }" />
     </div>
+    <div v-if="showcase.showsFocus && !showcase.job" class="focus" :style="{ left: `${frame.left}px`, top: `${frame.top}px`, width: `${frame.width}px`, height: `${frame.height}px` }">
+      <!-- What the lens looks at in the middle: see findFocus in lens.ts. -->
+      <i v-if="look.focus === 'middle'" :style="{ width: `${frame.height * 0.34}px` }" />
+      <span>Sharp at {{ showcase.sharpAt }} m</span>
+    </div>
   </div>
 </template>
 
@@ -110,6 +115,27 @@ watchEffect(() => {
   position: absolute;
   border: 1px dashed rgb(255 255 255 / 0.8);
   box-shadow: 0 0 0 9999px rgb(10 11 8 / 0.3);
+}
+
+.focus {
+  position: absolute;
+  display: grid;
+  place-items: center;
+}
+
+.focus i {
+  aspect-ratio: 1;
+  border: 1px dashed rgb(255 255 255 / 0.8);
+}
+
+.focus span {
+  position: absolute;
+  top: 8px;
+  padding: 2px 8px;
+  background: rgb(10 11 8 / 0.8);
+  color: #fff;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
 }
 
 canvas {

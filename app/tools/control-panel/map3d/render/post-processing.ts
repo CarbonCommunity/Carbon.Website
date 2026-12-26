@@ -488,7 +488,7 @@ export class PostProcessing {
   /** What MapScene renders the scene into. */
   readonly sceneTarget: THREE.WebGLRenderTarget
   private readonly smoothing: TemporalSmoothing
-  private readonly lens: Lens
+  readonly lens: Lens
   private readonly fogTarget = target(1, 1)
   private readonly fogBlurTarget = target(1, 1)
   private readonly occlusionTarget = target(1, 1)
@@ -806,7 +806,7 @@ export class PostProcessing {
       }
     }
 
-    const hasLens = !!look && (look.near > 0 || look.far > 0 || !!look.way)
+    const hasLens = !!look && (look.near > 0 || look.far > 0 || !!look.guide || !!look.way)
     if (hasLens) this.lens.prepare(this.fullWidth, this.fullHeight)
     else if (!isFilming) this.lens.rest()
     this.draw(this.composite, hasLens ? this.lens.input : null)

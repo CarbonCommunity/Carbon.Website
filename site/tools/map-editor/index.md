@@ -99,7 +99,7 @@ For TikTok, YouTube Shorts and Instagram Reels, set **Shape** to **Vertical**. T
 
 **Look**
 
-Set how much **vignette**, **motion blur** and **depth of field** there is, or drag them to 0% for none. **For** says what you change: all shots and scenes, or a single one, which then has its own look. **Same as all** takes that back, and **Use for all** gives its look to all of them. Depth of field keeps what is in the middle of the frame sharp, or a distance you set. **Near blur** is for what is closer than that and **Far blur** for what is behind it. It shows around things close to the camera, and fades out in wide views, which would look like miniatures with it. Motion blur is only in videos.
+Set how much **vignette**, **motion blur** and **depth of field** there is, or drag them to 0% for none. **For** says what you change: all shots and scenes, or a single one, which then has its own look. **Same as all** takes that back, and **Use for all** gives its look to all of them. Depth of field keeps what is in the middle of the frame sharp, or a distance you set. **Near blur** is for what is closer than that and **Far blur** for what is behind it. It shows around things close to the camera, and fades out in wide views, which would look like miniatures with it. **Show what is sharp** colors what is too close in blue and too far in orange, draws a green line where it is sharpest and says how many metres away that is. The colors are never in your pictures and videos. Motion blur is only in videos.
 
 **Branding**
 

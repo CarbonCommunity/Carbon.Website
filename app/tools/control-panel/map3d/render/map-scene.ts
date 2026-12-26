@@ -1453,6 +1453,11 @@ export class MapScene {
   private readonly lensWay: [THREE.Matrix4, THREE.Matrix4] = [new THREE.Matrix4(), new THREE.Matrix4()]
   private readonly lensCamera = new THREE.PerspectiveCamera()
 
+  /** How far away what is blurred like that is sharp (m). */
+  get sharpAt() {
+    return this.post.lens.sharpAt
+  }
+
   /** Blurs the next pictures as a camera would, until it is null again. `way` is where it is at the beginning and the end of taking one. */
   setBlur(look: (Omit<LensLook, 'way'> & { way: [FilmView, FilmView] | null }) | null) {
     this.lensLook = look && { ...look, way: look.way && this.lensWay }

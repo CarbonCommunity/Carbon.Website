@@ -160,6 +160,9 @@ export class Editor {
     /** A scene was worked on last, and not a shot. */
     isVideo: false,
     fps: 60,
+    /** Colors what isn't sharp in the view, and how far away it is sharp right now (m). */
+    showsFocus: false,
+    sharpAt: 0,
     /** Shows what apps cover of a vertical video. */
     hasGuide: true,
     /** How good files are made. It is about this computer, so it isn't kept in the map. */

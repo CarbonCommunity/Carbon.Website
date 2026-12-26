@@ -12,6 +12,8 @@ export interface LensLook {
   pull: number
   /** The part of the canvas's height that counts, as pictures may be cut out of its middle. */
   part: number
+  /** Colors what is too close and too far to be sharp, and draws a line where it is sharpest. */
+  guide?: boolean
   /** From where to where the camera moves while this picture is taken, as what takes the world to the picture (three.js space). */
   way: [THREE.Matrix4, THREE.Matrix4] | null
 }
@@ -45,15 +47,19 @@ uniform float focus;
 uniform vec2 sizes;
 uniform float most;
 uniform float frame;
+uniform float guide;
 varying vec2 vUv;
 
 float farAt(vec2 uv) {
   return max(0.01, unproject.y / (texture2D(tDepth, uv).r + unproject.x));
 }
-float sizeAt(float far) {
+/** How far from being sharp something is, from 0 to 1. */
+float offAt(float far) {
   // Things a bit closer or farther are sharp too.
-  float off = far > focus ? (1.0 - focus / far - 0.2) / 0.8 : (focus / far - 1.25) * 0.8;
-  return clamp(off, 0.0, 1.0) * (far > focus ? sizes.y : sizes.x);
+  return clamp(far > focus ? (1.0 - focus / far - 0.2) / 0.8 : (focus / far - 1.25) * 0.8, 0.0, 1.0);
+}
+float sizeAt(float far) {
+  return offAt(far) * (far > focus ? sizes.y : sizes.x);
 }
 // Lights stay bright when they are spread out.
 vec3 light(vec2 uv) {
@@ -78,7 +84,14 @@ void main() {
   }
   sum /= float(SAMPLES + 1);
   sum /= 1.0 + 0.9 * max(sum.r, max(sum.g, sum.b));
-  gl_FragColor = vec4(sqrt(sum), 1.0);
+  vec3 color = sqrt(sum);
+  if (guide > 0.5) {
+    float off = offAt(far);
+    vec3 tint = (far > focus ? vec3(1.0, 0.42, 0.08) : vec3(0.1, 0.45, 1.0)) * (0.35 + 0.65 * dot(color, vec3(0.3, 0.6, 0.1)));
+    if (off > 0.0) color = mix(color, tint, 0.3 + 0.45 * off);
+    color = mix(color, vec3(0.55, 1.0, 0.2), 0.85 * (1.0 - smoothstep(0.008, 0.014, abs(log(far / focus)))));
+  }
+  gl_FragColor = vec4(color, 1.0);
 }`
 
 /** How far each pixel moves (in pixels, from the middle to either end) while the picture is taken, and its distance. */
@@ -217,8 +230,13 @@ export class Lens {
   ) {
     const { unproject, texel, size } = this
     this.finder = pass(FOCUS_FRAGMENT, { tDepth: depth, unproject, reach: new THREE.Vector2() })
-    this.blur = pass(BLUR_FRAGMENT, { tInput: this.input.texture, tDepth: depth, unproject, texel, focus: 1, sizes: new THREE.Vector2(), most: 1, frame: 0 }, { SAMPLES: 140 })
+    this.blur = pass(BLUR_FRAGMENT, { tInput: this.input.texture, tDepth: depth, unproject, texel, focus: 1, sizes: new THREE.Vector2(), most: 1, frame: 0, guide: 0 }, { SAMPLES: 140 })
     this.mover = pass(MOVED_FRAGMENT, { tDepth: depth, unproject, size, toStart: new THREE.Matrix4(), toEnd: new THREE.Matrix4(), reversed: 0, most: 1 })
+  }
+
+  /** How far away it is sharp right now (m). */
+  get sharpAt() {
+    return this.focus
   }
 
   /** Makes room for the picture that `render` works on. */
@@ -235,10 +253,11 @@ export class Lens {
     let from = this.input
     // Several of the same picture have other grain each, and none together.
     this.blur.uniforms.frame.value = this.motion.uniforms.frame.value = this.frame = isFilming ? (this.frame + 1) % 16 : 0
-    if (look.near > 0 || look.far > 0) {
+    if (look.near > 0 || look.far > 0 || look.guide) {
       this.findFocus(look, camera, isFilming, draw)
       const u = this.blur.uniforms
       u.focus.value = this.focus
+      u.guide.value = look.guide ? 1 : 0
       const angle = Math.tan((camera.fov * Math.PI) / 360) * look.part
       const by = height * look.part * Math.min(1, CLOSE / this.focus) * Math.min(1.5, USUAL_ANGLE / angle)
       u.sizes.value.set(look.near, look.far).multiplyScalar(by)

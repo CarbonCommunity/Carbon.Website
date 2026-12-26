@@ -325,6 +325,9 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
           <div class="named"><span>Sharp</span><div class="segments" role="group" aria-label="What is sharp"><button type="button" title="What is in the middle of the frame. In a video it follows softly" :aria-pressed="look.focus === 'middle'" @click="setLook({ focus: 'middle' }, 'focus')">The middle</button><button type="button" title="Always the same distance from the camera" :aria-pressed="look.focus === 'distance'" @click="setLook({ focus: 'distance' }, 'focus')">A distance</button></div></div>
           <RangeField v-if="look.focus === 'distance'" :model-value="look.distance" label="Distance" :min="DISTANCE.least" :max="DISTANCE.most" unit="m" @update:model-value="(value) => setLook({ distance: value }, 'distance')" />
         </template>
+        <label class="check"><input v-model="showcase.showsFocus" type="checkbox" /> Show what is sharp</label>
+        <p v-if="showcase.showsFocus" class="note legend"><i class="sharp" />Sharpest <i class="near" />Too close <i class="far" />Too far</p>
+        <p v-if="showcase.showsFocus" class="note">Only in the view, never in pictures and videos. The stronger the color, the more it can be blurred.</p>
         <p class="note">Near is what is closer than the sharp part, far is what is behind it. It shows most around things close to the camera. Wide views stay sharp, or the map would look like a miniature.</p>
       </section>
     </template>
@@ -380,6 +383,30 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
 </template>
 
 <style scoped>
+.legend {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.legend i {
+  width: 9px;
+  height: 9px;
+  background: #8cff33;
+}
+
+.legend i:not(:first-child) {
+  margin-left: 8px;
+}
+
+.legend .near {
+  background: #1a73ff;
+}
+
+.legend .far {
+  background: #ff6b14;
+}
+
 .shots {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
