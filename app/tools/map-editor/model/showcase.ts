@@ -16,6 +16,9 @@ export interface Shot extends CameraView {
   hour: number
   /** What it looks like, small, as an address with the picture in it. */
   thumb: string
+  /** Its own, instead of those for all. */
+  look?: Look
+  mark?: Watermark
 }
 
 export interface Keyframe extends CameraView {
@@ -31,6 +34,11 @@ export interface Scene {
   /** Starts and stops softly. */
   isEased: boolean
   keys: Keyframe[]
+  /** Stays in the map, but not in the video. */
+  isOff?: boolean
+  /** Its own, instead of those for all. */
+  look?: Look
+  mark?: Watermark
 }
 
 export type Corner = 'top left' | 'top right' | 'bottom left' | 'bottom right' | 'middle'
@@ -78,7 +86,9 @@ export interface ShowcaseData {
   scenes: Scene[]
   pictures: { size: string; type: 'png' | 'jpg' }
   video: { size: string; fps: number; join: Join }
+  /** For all shots and scenes that have none of their own. */
   look: Look
+  /** The same for the watermark. */
   mark: Watermark
   outro: Outro
 }
@@ -170,8 +180,11 @@ export function freeName(list: { name: string }[], word: string) {
   return `${word} ${number}`
 }
 
+/** Those that are in the video. */
+export const usedOf = (scenes: Scene[]) => scenes.filter((x) => !x.isOff && x.keys.length)
+
 /** How long the whole video takes (s). */
-export const lengthOf = ({ scenes, outro }: Pick<ShowcaseData, 'scenes' | 'outro'>) => scenes.reduce((sum, x) => sum + x.seconds, 0) + (outro.isOn ? outro.seconds : 0)
+export const lengthOf = ({ scenes, outro }: Pick<ShowcaseData, 'scenes' | 'outro'>) => usedOf(scenes).reduce((sum, x) => sum + x.seconds, 0) + (outro.isOn ? outro.seconds : 0)
 
 const round = (value: number, by: number) => Math.round(value * by) / by
 const roundView = <T extends CameraView>(view: T): T => ({ ...view, position: view.position.map((x) => round(x, 1000)) as Vec3, target: view.target.map((x) => round(x, 1000)) as Vec3, fov: round(view.fov, 100), roll: round(view.roll, 100) })
@@ -190,15 +203,30 @@ const colorOf = (x: unknown, otherwise: string) => (typeof x === 'string' && /^#
 const yesOr = (x: unknown, otherwise: boolean) => (typeof x === 'boolean' ? x : otherwise)
 const viewOf = (x: any): CameraView[] => (isPlace(x.position) && isPlace(x.target) ? [{ position: x.position, target: x.target, fov: number(x.fov, FOV.least, FOV.most, FOV.usual), roll: number(x.roll, ROLL.least, ROLL.most, 0) }] : [])
 
+function lookOf(x: any, usual: Look): Look {
+  // Maps from before had one blur for both.
+  return { vignette: number(x?.vignette, 0, 1, usual.vignette), motion: number(x?.motion, 0, 1, usual.motion), near: number(x?.near ?? x?.depth, 0, 1, usual.near), far: number(x?.far ?? x?.depth, 0, 1, usual.far), focus: oneOf(x?.focus, ['middle', 'distance'] as const, usual.focus), distance: number(x?.distance, DISTANCE.least, DISTANCE.most, usual.distance) }
+}
+
+/** The watermark that a shot or scene has, or without one, that is usual. Its kind is none when there is nothing to show. */
+export function markOf({ mark }: Pick<ShowcaseData, 'mark'>, item: Shot | Scene | null | undefined, isVideo: boolean): Watermark {
+  return item?.mark ?? ((isVideo ? mark.onVideo : mark.onPictures) ? mark : { ...mark, kind: 'none' })
+}
+
 /** Reads what a map file says, which anybody may have written. */
 export function readShowcase(file: unknown): { data: ShowcaseData; logo: string | null } | null {
   if (!file || typeof file !== 'object') return null
   const { shots, scenes, pictures = {}, video = {}, look, mark = {}, outro = {}, logo } = file as Record<string, any>
   const usual = newShowcase()
+  const all = lookOf(look, usual.look)
+  const ofItsOwn = (x: any) => ({
+    ...(x.look && typeof x.look === 'object' ? { look: lookOf(x.look, all) } : {}),
+    ...(x.mark && typeof x.mark === 'object' ? { mark: { ...readBrand({ mark: x.mark }).mark, onPictures: true, onVideo: true } } : {}),
+  })
   return {
     logo: isPicture(logo) ? logo : null,
     data: {
-      shots: listOf(shots).flatMap((x) => viewOf(x).map((view, i) => ({ ...view, id: i, name: text(x.name, 60), hour: number(x.hour, 0, 24, 11), thumb: thumbOf(x.thumb) }))).map((x, i) => ({ ...x, id: i + 1 })),
+      shots: listOf(shots).flatMap((x) => viewOf(x).map((view, i) => ({ ...view, id: i, name: text(x.name, 60), hour: number(x.hour, 0, 24, 11), thumb: thumbOf(x.thumb), ...ofItsOwn(x) }))).map((x, i) => ({ ...x, id: i + 1 })),
       scenes: listOf(scenes).map((x, i) => ({
         id: i + 1,
         name: text(x.name, 60),
@@ -206,10 +234,12 @@ export function readShowcase(file: unknown): { data: ShowcaseData; logo: string 
         seconds: number(x.seconds, SECONDS.least, SECONDS.most, SECONDS.usual),
         isEased: yesOr(x.isEased, true),
         keys: listOf(x.keys).flatMap((key) => viewOf(key).map((view) => ({ ...view, thumb: thumbOf(key.thumb) }))),
+        ...(x.isOff === true ? { isOff: true } : {}),
+        ...ofItsOwn(x),
       })),
       pictures: { size: sizeOf(PICTURE_SIZES, pictures?.size ?? usual.pictures.size).id, type: oneOf(pictures?.type, ['png', 'jpg'] as const, 'png') },
       video: { size: sizeOf(VIDEO_SIZES, video?.size).id, fps: oneOf(video?.fps, [30, 60], 60), join: oneOf(video?.join, ['cut', 'fade'] as const, 'cut') },
-      look: { vignette: number(look?.vignette, 0, 1, usual.look.vignette), motion: number(look?.motion, 0, 1, usual.look.motion), near: number(look?.near ?? look?.depth, 0, 1, usual.look.near), far: number(look?.far ?? look?.depth, 0, 1, usual.look.far), focus: oneOf(look?.focus, ['middle', 'distance'] as const, 'middle'), distance: number(look?.distance, DISTANCE.least, DISTANCE.most, usual.look.distance) },
+      look: all,
       ...readBrand({ mark, outro }),
     },
   }

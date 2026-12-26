@@ -17,7 +17,7 @@ import type { MapObject } from './model/objects'
 import { categoryOf, isUseful } from './model/kinds'
 import { Prefabs, readableName } from './model/prefabs'
 import type { RouteKind } from './model/routes'
-import { FOV, type Look, type Shot } from './model/showcase'
+import { FOV, type Look, type Scene, type Shot } from './model/showcase'
 import { Skins } from './model/skins'
 import { areaOf, outlineOf, type ZoneShape } from './model/zones'
 import { noteUsed } from './model/favourites'
@@ -152,8 +152,13 @@ export class Editor {
     brand: 'mark' as 'mark' | 'outro',
     /** How far into the outro what plays is (s), and how black a fade makes it. */
     outroAt: null as number | null, dark: 0,
-    /** What blurs the picture, as the map says, and how many frames a second its video has. */
+    /** What blurs the picture and darkens its corners: that of the shot or scene that is worked on, or of the scene that plays. And how many frames a second the video has. */
     look: null as Look | null,
+    playing: null as Scene | null,
+    /** The look or watermark for all is worked on, instead of the one of what is picked. */
+    looksAtAll: false,
+    /** A scene was worked on last, and not a shot. */
+    isVideo: false,
     fps: 60,
     /** Shows what apps cover of a vertical video. */
     hasGuide: true,

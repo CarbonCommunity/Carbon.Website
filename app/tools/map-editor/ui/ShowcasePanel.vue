@@ -5,15 +5,16 @@ import { editorKey } from '../editor'
 import { makeLogo } from '../model/brand'
 import { keysOf, type Move, MOVES } from '../model/camera-path'
 import { urlOf } from '../model/pictures'
-import { CORNERS, DISTANCE, FOV, freeName, type Keyframe, lengthOf, nextId, PICTURE_SIZES, ROLL, type Scene, SECONDS, shapeOf, SHAPES, type Shot, type ShowcaseData, sizeIn, sizeOf, VIDEO_SIZES } from '../model/showcase'
+import { CORNERS, DISTANCE, FOV, freeName, type Keyframe, lengthOf, type Look, markOf, nextId, PICTURE_SIZES, ROLL, type Scene, SECONDS, shapeOf, SHAPES, type Shot, type ShowcaseData, sizeIn, sizeOf, usedOf, VIDEO_SIZES } from '../model/showcase'
 import RangeField from './RangeField.vue'
+import ShowcaseTarget from './ShowcaseTarget.vue'
 import { askQuality, QUALITIES, useShowcase } from './use-showcase'
 
 const TABS = [['pictures', 'Pictures'], ['video', 'Video'], ['look', 'Look'], ['brand', 'Branding']] as const
 
 const editor = inject(editorKey)!
 const { showcase, view, studio } = editor
-const { data, logo, name, set, setLogo, setQuality } = useShowcase()
+const { data, logo, name, owner, look, set, setLogo, setQuality } = useShowcase()
 void askQuality(editor)
 const quality = computed(() => QUALITIES.find((x) => x.id === showcase.quality)!)
 
@@ -32,13 +33,16 @@ async function viewNow(): Promise<Keyframe | null> {
 const shot = computed(() => data.value.shots.find((x) => x.id === showcase.shot) ?? null)
 const setShot = (change: Partial<Shot>, series = '') => set('Change shot', { shots: data.value.shots.map((x) => (x.id === showcase.shot ? { ...x, ...change } : x)) }, series && `${series}-${showcase.shot}`)
 
+/** What is new looks like the frame does now. */
+const lookHere = (from: Shot | Scene | null) => ({ ...(from?.look && { look: from.look }), ...(from?.mark && { mark: from.mark }) })
+
 async function keepShot() {
   const { hour } = view
   const here = await viewNow()
   if (!here) return
   const { shots } = data.value
   const id = nextId(shots)
-  set('Keep shot', { shots: [...shots, { ...here, id, hour, name: freeName(shots, 'Shot') }] })
+  set('Keep shot', { shots: [...shots, { ...here, id, hour, name: freeName(shots, 'Shot'), ...lookHere(shot.value) }] })
   showcase.shot = id
 }
 
@@ -59,7 +63,15 @@ const scene = computed(() => data.value.scenes.find((x) => x.id === showcase.sce
 const place = computed(() => data.value.scenes.findIndex((x) => x.id === showcase.scene))
 const shape = computed(() => shapeOf(sizeOf(VIDEO_SIZES, data.value.video.size)))
 const setSize = (size: string) => set('Change size', { video: { ...data.value.video, size } })
+const used = computed(() => usedOf(data.value.scenes))
 const seconds = computed(() => lengthOf(data.value))
+const about = computed(() => {
+  const { scenes, outro } = data.value
+  if (!scenes.length) return 'Pick a move, and it becomes the first scene.'
+  if (!used.value.length) return 'Switch on the scenes that should be in the video.'
+  const some = used.value.length < scenes.length ? `${used.value.length} of ${scenes.length} scenes, ` : ''
+  return `${some}${time(seconds.value)}${outro.isOn ? ' with the outro' : ''}, without sound. ${quality.value.about}`
+})
 /** Which keyframe of the scene was looked at last. */
 const key = ref(0)
 watch(() => showcase.scene, () => (key.value = 0))
@@ -68,7 +80,7 @@ const setScene = (change: Partial<Scene>, series = '') => set('Change scene', { 
 function addScene(keys: Keyframe[], label: string) {
   const { scenes } = data.value
   const id = nextId(scenes)
-  set('Add scene', { scenes: [...scenes, { id, name: label || freeName(scenes, 'Scene'), hour: view.hour, seconds: SECONDS.usual, isEased: true, keys }] })
+  set('Add scene', { scenes: [...scenes, { id, name: label || freeName(scenes, 'Scene'), hour: view.hour, seconds: SECONDS.usual, isEased: true, keys, ...lookHere(scene.value) }] })
   showcase.scene = id
 }
 
@@ -123,6 +135,10 @@ function pickScene(x: Scene) {
   if (x.keys[0]) studio.value?.go(x.keys[0], x.hour)
 }
 
+function switchScene(id: number, isUsed: boolean) {
+  set(isUsed ? 'Put scene into the video' : 'Leave scene out of the video', { scenes: data.value.scenes.map(({ isOff, ...x }) => ((x.id === id ? isUsed : !isOff) ? x : { ...x, isOff: true })) })
+}
+
 function moveScene(by: number) {
   const scenes = [...data.value.scenes]
   const [own] = scenes.splice(place.value, 1)
@@ -137,22 +153,37 @@ function copyScene() {
   showcase.scene = id
 }
 
-const playScene = () => scene.value && studio.value?.play([scene.value])
-const playAll = () => (showcase.isPlaying ? studio.value?.stop() : studio.value?.play(data.value.scenes, data.value.video.join, data.value.outro.isOn ? data.value.outro.seconds : 0))
+const playScene = () => scene.value && studio.value?.play([scene.value], data.value.look)
+const playAll = () => (showcase.isPlaying ? studio.value?.stop() : studio.value?.play(used.value, data.value.look, data.value.video.join, data.value.outro.isOn ? data.value.outro.seconds : 0))
 
 // ---------- Look ----------
 
-const setLook = (change: Partial<ShowcaseData['look']>, series: string) => set('Change look', { look: { ...data.value.look, ...change } }, series)
+// Whoever picks something wants to work on that.
+watch([() => showcase.shot, () => showcase.scene], () => (showcase.looksAtAll = false))
+
+/** Changes what is only for the shot or scene that is picked. */
+const setOwn = (change: Pick<Shot, 'look' | 'mark'>, series: string) => (showcase.isVideo ? setScene(change, series) : setShot(change, series))
+
+function setLook(change: Partial<Look>, series: string) {
+  const next = { ...look.value, ...change }
+  if (owner.value) setOwn({ look: next }, `look-${series}`)
+  else set('Change look', { look: next }, `look-${series}`)
+}
 
 // ---------- Branding ----------
 
-const setMark = (change: Partial<ShowcaseData['mark']>, series = '') => set('Change watermark', { mark: { ...data.value.mark, ...change } }, series)
+const mark = computed(() => (owner.value ? markOf(data.value, owner.value, showcase.isVideo) : data.value.mark))
+function setMark(change: Partial<ShowcaseData['mark']>, series = '') {
+  const next = { ...mark.value, ...change }
+  if (owner.value) setOwn({ mark: { ...next, onPictures: true, onVideo: true } }, series)
+  else set('Change watermark', { mark: next }, series)
+}
 const setOutro = (change: Partial<ShowcaseData['outro']>, series = '') => set('Change outro', { outro: { ...data.value.outro, ...change } }, series)
 const file = useTemplateRef('file')
 const problem = ref('')
 
 function pickMark(kind: ShowcaseData['mark']['kind']) {
-  if (kind === data.value.mark.kind) return
+  if (kind === mark.value.kind) return
   // A logo has to be larger than letters to be made out.
   setMark({ kind, ...(kind === 'none' ? {} : { size: kind === 'logo' ? 0.13 : 0.045 }) })
 }
@@ -233,8 +264,11 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
       <section v-if="data.scenes.length">
         <h3>Scenes, in this order</h3>
         <ul class="scenes">
-          <li v-for="(x, i) in data.scenes" :key="x.id" :class="{ open: showcase.scene === x.id }">
-            <button type="button" class="line" :aria-expanded="showcase.scene === x.id" @click="pickScene(x)"><b>{{ i + 1 }}</b><span>{{ x.name }}</span><small>{{ time(x.seconds) }}</small></button>
+          <li v-for="(x, i) in data.scenes" :key="x.id" :class="{ open: showcase.scene === x.id, off: x.isOff }">
+            <div class="head">
+              <button type="button" class="line" :aria-expanded="showcase.scene === x.id" @click="pickScene(x)"><b>{{ i + 1 }}</b><span>{{ x.name }}</span><small>{{ time(x.seconds) }}</small></button>
+              <label class="check" :title="x.isOff ? 'Not in the video. It stays in the map' : 'In the video'"><input type="checkbox" :checked="!x.isOff" :aria-label="`${x.name} is in the video`" @change="switchScene(x.id, isOn($event))" /></label>
+            </div>
             <div v-if="showcase.scene === x.id" class="fields">
               <div class="keys" role="group" aria-label="Keyframes">
                 <button v-for="(one, k) in x.keys" :key="k" type="button" :aria-pressed="key === k" :title="`Go to keyframe ${k + 1}`" @click="goToKey(k)"><img v-if="one.thumb" :src="one.thumb" alt="" /><i v-else>{{ k + 1 }}</i></button>
@@ -266,29 +300,30 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
         <div class="named"><span>Between scenes</span><div class="segments" role="group" aria-label="Between scenes"><button v-for="[id, label] in ([['cut', 'Cut'], ['fade', 'Fade']] as const)" :key="id" type="button" :aria-pressed="data.video.join === id" @click="set('Change what is between scenes', { video: { ...data.video, join: id } })">{{ label }}</button></div></div>
         <div class="named"><span>Quality</span><div class="segments" role="group" aria-label="Quality"><button v-for="x in QUALITIES" :key="x.id" type="button" :title="x.about" :aria-pressed="showcase.quality === x.id" @click="setQuality(x.id)">{{ x.name }}</button></div></div>
         <div class="row">
-          <button type="button" class="button primary" :disabled="!data.scenes.length || !studio" @click="showcase.job = { kind: 'video' }"><Clapperboard /> Make the video</button>
-          <button type="button" class="button" :disabled="!data.scenes.length" @click="playAll"><component :is="showcase.isPlaying ? Square : Play" /> {{ showcase.isPlaying ? 'Stop' : 'Play all' }}</button>
+          <button type="button" class="button primary" :disabled="!used.length || !studio" @click="showcase.job = { kind: 'video' }"><Clapperboard /> Make the video</button>
+          <button type="button" class="button" :disabled="!used.length" @click="playAll"><component :is="showcase.isPlaying ? Square : Play" /> {{ showcase.isPlaying ? 'Stop' : 'Play all' }}</button>
         </div>
-        <p class="note">{{ data.scenes.length ? `${time(seconds)}${data.outro.isOn ? ' with the outro' : ''}, without sound. ${quality.about}` : 'Pick a move, and it becomes the first scene.' }}</p>
+        <p class="note">{{ about }}</p>
       </section>
     </template>
 
     <template v-else-if="showcase.tab === 'look'">
+      <ShowcaseTarget part="look" />
       <section>
-        <RangeField :model-value="data.look.vignette" label="Vignette" :min="0" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setLook({ vignette: value }, 'vignette')" />
+        <RangeField :model-value="look.vignette" label="Vignette" :min="0" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setLook({ vignette: value }, 'vignette')" />
         <p class="note">Darker corners, on pictures and the video.</p>
       </section>
-      <section>
-        <RangeField :model-value="data.look.motion" label="Motion blur" :min="0" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setLook({ motion: value }, 'motion')" />
+      <section v-if="showcase.isVideo || !owner">
+        <RangeField :model-value="look.motion" label="Motion blur" :min="0" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setLook({ motion: value }, 'motion')" />
         <p class="note">Smears what goes by fast, only in the video. 50% is what film cameras do. Play a scene to see it.</p>
       </section>
       <section>
         <h3>Depth of field</h3>
-        <RangeField :model-value="data.look.near" label="Near blur" :min="0" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setLook({ near: value }, 'near')" />
-        <RangeField :model-value="data.look.far" label="Far blur" :min="0" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setLook({ far: value }, 'far')" />
-        <template v-if="data.look.near || data.look.far">
-          <div class="named"><span>Sharp</span><div class="segments" role="group" aria-label="What is sharp"><button type="button" title="What is in the middle of the frame. In a video it follows softly" :aria-pressed="data.look.focus === 'middle'" @click="setLook({ focus: 'middle' }, 'focus')">The middle</button><button type="button" title="Always the same distance from the camera" :aria-pressed="data.look.focus === 'distance'" @click="setLook({ focus: 'distance' }, 'focus')">A distance</button></div></div>
-          <RangeField v-if="data.look.focus === 'distance'" :model-value="data.look.distance" label="Distance" :min="DISTANCE.least" :max="DISTANCE.most" unit="m" @update:model-value="(value) => setLook({ distance: value }, 'distance')" />
+        <RangeField :model-value="look.near" label="Near blur" :min="0" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setLook({ near: value }, 'near')" />
+        <RangeField :model-value="look.far" label="Far blur" :min="0" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setLook({ far: value }, 'far')" />
+        <template v-if="look.near || look.far">
+          <div class="named"><span>Sharp</span><div class="segments" role="group" aria-label="What is sharp"><button type="button" title="What is in the middle of the frame. In a video it follows softly" :aria-pressed="look.focus === 'middle'" @click="setLook({ focus: 'middle' }, 'focus')">The middle</button><button type="button" title="Always the same distance from the camera" :aria-pressed="look.focus === 'distance'" @click="setLook({ focus: 'distance' }, 'focus')">A distance</button></div></div>
+          <RangeField v-if="look.focus === 'distance'" :model-value="look.distance" label="Distance" :min="DISTANCE.least" :max="DISTANCE.most" unit="m" @update:model-value="(value) => setLook({ distance: value }, 'distance')" />
         </template>
         <p class="note">Near is what is closer than the sharp part, far is what is behind it. It shows most around things close to the camera. Wide views stay sharp, or the map would look like a miniature.</p>
       </section>
@@ -312,16 +347,19 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
           <button type="button" :aria-pressed="showcase.brand === 'outro'" @click="showcase.brand = 'outro'">Outro</button>
         </div>
       </section>
+      <ShowcaseTarget v-if="showcase.brand === 'mark'" part="mark" />
       <div v-if="showcase.brand === 'mark'" class="fields">
-        <div class="named"><span>Shows</span><div class="segments" role="group" aria-label="Watermark"><button v-for="[id, label] in ([['none', 'None'], ['text', 'Name'], ['logo', 'Logo']] as const)" :key="id" type="button" :aria-pressed="data.mark.kind === id" @click="pickMark(id)">{{ label }}</button></div></div>
-        <template v-if="data.mark.kind !== 'none'">
-          <p v-if="data.mark.kind === 'logo' && !logo" class="note">Pick a picture for the logo above.</p>
-          <label v-if="data.mark.kind === 'text'" class="named">Name <input class="field" type="text" maxlength="200" :placeholder="name" :value="data.mark.text" @input="setMark({ text: textOf($event) }, 'mark-text')" /></label>
-          <label class="named">Where <select class="field" :value="data.mark.corner" @change="setMark({ corner: textOf($event) as (typeof CORNERS)[number] })"><option v-for="x in CORNERS" :key="x" :value="x">{{ x[0].toUpperCase() + x.slice(1) }}</option></select></label>
-          <RangeField :model-value="data.mark.size" label="Size" :min="0.01" :max="0.5" :step="0.005" :scale="100" unit="%" @update:model-value="(value) => setMark({ size: value }, 'mark-size')" />
-          <RangeField :model-value="data.mark.opacity" label="Strength" :min="0.05" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setMark({ opacity: value }, 'mark-opacity')" />
-          <label class="check"><input type="checkbox" :checked="data.mark.onPictures" @change="setMark({ onPictures: isOn($event) })" /> On pictures</label>
-          <label class="check"><input type="checkbox" :checked="data.mark.onVideo" @change="setMark({ onVideo: isOn($event) })" /> On the video</label>
+        <div class="named"><span>Shows</span><div class="segments" role="group" aria-label="Watermark"><button v-for="[id, label] in ([['none', 'None'], ['text', 'Name'], ['logo', 'Logo']] as const)" :key="id" type="button" :aria-pressed="mark.kind === id" @click="pickMark(id)">{{ label }}</button></div></div>
+        <template v-if="mark.kind !== 'none'">
+          <p v-if="mark.kind === 'logo' && !logo" class="note">Pick a picture for the logo above.</p>
+          <label v-if="mark.kind === 'text'" class="named">Name <input class="field" type="text" maxlength="200" :placeholder="name" :value="mark.text" @input="setMark({ text: textOf($event) }, 'mark-text')" /></label>
+          <label class="named">Where <select class="field" :value="mark.corner" @change="setMark({ corner: textOf($event) as (typeof CORNERS)[number] })"><option v-for="x in CORNERS" :key="x" :value="x">{{ x[0].toUpperCase() + x.slice(1) }}</option></select></label>
+          <RangeField :model-value="mark.size" label="Size" :min="0.01" :max="0.5" :step="0.005" :scale="100" unit="%" @update:model-value="(value) => setMark({ size: value }, 'mark-size')" />
+          <RangeField :model-value="mark.opacity" label="Strength" :min="0.05" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setMark({ opacity: value }, 'mark-opacity')" />
+          <template v-if="!owner">
+            <label class="check"><input type="checkbox" :checked="mark.onPictures" @change="setMark({ onPictures: isOn($event) })" /> On pictures</label>
+            <label class="check"><input type="checkbox" :checked="mark.onVideo" @change="setMark({ onVideo: isOn($event) })" /> On the video</label>
+          </template>
         </template>
       </div>
       <div v-else class="fields">
@@ -399,6 +437,20 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
   background: var(--well);
 }
 
+.head {
+  display: flex;
+  align-items: center;
+  padding-right: 6px;
+}
+
+.head .check {
+  flex: none;
+}
+
+.off .line {
+  opacity: 0.5;
+}
+
 .line {
   display: flex;
   align-items: center;
@@ -413,7 +465,7 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
   background: var(--raised);
 }
 
-.open > .line {
+.open .head {
   background: var(--picked);
   color: #fff;
 }
@@ -436,7 +488,7 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
   font-variant-numeric: tabular-nums;
 }
 
-.open > .line :is(b, small) {
+.open .line :is(b, small) {
   color: #c9d6b2;
 }
 

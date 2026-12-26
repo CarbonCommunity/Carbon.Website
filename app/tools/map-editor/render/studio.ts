@@ -8,7 +8,7 @@ import type { Editor, RenderQuality } from '../editor'
 import type { Vec3 } from '../format/world-file'
 import { drawMark, drawOutro, drawVignette, loadLetters, logoImage } from '../model/brand'
 import { pathOf } from '../model/camera-path'
-import { type CameraView, FOV, type Join, lengthOf, type Look, PICTURE_SIZES, type Scene, type Shot, type ShowcaseData, coveredOf, sizeOf, VIDEO_SIZES } from '../model/showcase'
+import { type CameraView, FOV, type Join, lengthOf, type Look, markOf, PICTURE_SIZES, type Scene, type Shot, type ShowcaseData, coveredOf, sizeOf, VIDEO_SIZES, usedOf } from '../model/showcase'
 import { startVideo } from './video-file'
 
 /**
@@ -146,9 +146,9 @@ export class Studio {
   }
 
   /** Shows the blur in the view. The frame is only a part of that. */
-  private setLook(way: [CameraView, CameraView] | null) {
+  private setLook(way: [CameraView, CameraView] | null, look = this.editor.showcase.look) {
     const { showcase, tool } = this.editor
-    const { look, frame } = showcase
+    const { frame } = showcase
     if (tool.value !== 'showcase' || !look) return this.scene.setBlur(null)
     this.scene.setBlur({
       near: look.near * SPREAD,
@@ -207,8 +207,8 @@ export class Studio {
 
   // ---------- Watching a move ----------
 
-  /** Shows scenes one after the other, with `rest` seconds more at the end for the outro. */
-  play(scenes: Scene[], join: Join = 'cut', rest = 0) {
+  /** Shows scenes one after the other, with `rest` seconds more at the end for the outro. `usual` is for those without a look of their own. */
+  play(scenes: Scene[], usual: Look, join: Join = 'cut', rest = 0) {
     this.stop()
     const { showcase, view } = this.editor
     const parts = scenes.filter((x) => x.keys.length).map((x) => ({ ...x, path: pathOf(x) }))
@@ -225,7 +225,9 @@ export class Studio {
       let i = 0
       while (i < parts.length - 1 && at >= parts[i].seconds) at -= parts[i++].seconds
       const here = parts[i].path(at / parts[i].seconds)
-      if (showcase.look) this.setLook(wayAt(parts[i].path, at, parts[i].seconds, showcase.look, showcase.fps))
+      const look = parts[i].look ?? usual
+      showcase.playing = parts[i]
+      this.setLook(wayAt(parts[i].path, at, parts[i].seconds, look, showcase.fps), look)
       if (view.hour !== parts[i].hour) view.hour = parts[i].hour
       showcase.fov = here.fov
       showcase.roll = here.roll
@@ -244,6 +246,7 @@ export class Studio {
     canvas.removeEventListener('pointerdown', this.stop, true)
     canvas.removeEventListener('wheel', this.stop, true)
     this.scene.ride = null
+    showcase.playing = null
     this.setLook(null)
     this.isPlaying = showcase.isPlaying = false
     showcase.outroAt = null
@@ -277,9 +280,10 @@ export class Studio {
     }
   }
 
-  async pictures(shots: Shot[], { pictures, look, mark }: ShowcaseData, brand: Brand, signal: AbortSignal, onProgress: (progress: FilmProgress, canvas?: HTMLCanvasElement) => void, onMade: (file: MadeFile) => void) {
+  async pictures(shots: Shot[], data: ShowcaseData, brand: Brand, signal: AbortSignal, onProgress: (progress: FilmProgress, canvas?: HTMLCanvasElement) => void, onMade: (file: MadeFile) => void) {
+    const { pictures } = data
     const { width, height } = sizeOf(PICTURE_SIZES, pictures.size)
-    await loadLetters(mark.text, brand.name)
+    await loadLetters(...shots.map((x) => markOf(data, x, false).text), brand.name)
     const logo = await logoImage(brand.logo)
     const { canvas, context } = canvasOf(width, height)
     await this.film(width, height, signal, async (camera) => {
@@ -289,6 +293,7 @@ export class Studio {
         camera.setHour(shot.hour)
         await camera.arrive([shot], (loading, canvas) => onProgress({ text, part: i / shots.length, loading, toLoad }, canvas))
         const { passes } = camera.level
+        const look = shot.look ?? data.look
         for (let pass = 0; pass < passes; pass++) {
           await camera.draw(shot, 0)
           onProgress({ text, part: (i + pass / passes) / shots.length, toLoad: toLoad - 1 })
@@ -296,7 +301,7 @@ export class Studio {
         // Drawn once more, as the page did something else since.
         camera.copy(shot, context, look, null, null)
         drawVignette(context, width, height, look.vignette)
-        if (mark.onPictures) drawMark(context, width, height, mark, logo, brand.name)
+        drawMark(context, width, height, markOf(data, shot, false), logo, brand.name)
         onProgress({ text, part: (i + 1) / shots.length, toLoad: toLoad - 1 }, canvas)
         const type = pictures.type === 'png' ? 'image/png' : 'image/jpeg'
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.95))
@@ -309,9 +314,9 @@ export class Studio {
   async video(data: ShowcaseData, brand: Brand, signal: AbortSignal, onProgress: (progress: FilmProgress, canvas?: HTMLCanvasElement) => void): Promise<MadeFile> {
     const { width, height } = sizeOf(VIDEO_SIZES, data.video.size)
     const { fps, join } = data.video
-    const { look, mark, outro } = data
-    await loadLetters(mark.text, outro.title, outro.line, brand.name)
-    const scenes = data.scenes.filter((x) => x.keys.length)
+    const { outro } = data
+    await loadLetters(...usedOf(data.scenes).map((x) => markOf(data, x, true).text), outro.title, outro.line, brand.name)
+    const scenes = usedOf(data.scenes)
     const all = Math.round(lengthOf({ scenes, outro }) * fps)
     const logo = await logoImage(brand.logo)
     const { canvas, context } = canvasOf(width, height)
@@ -323,6 +328,7 @@ export class Studio {
       if (scenes.length) await this.film(width, height, signal, async (camera) => {
         for (const [i, scene] of scenes.entries()) {
           const path = pathOf(scene)
+          const look = scene.look ?? data.look
           const count = Math.max(1, Math.round(scene.seconds * fps))
           const text = `${scene.name}, ${i + 1} of ${scenes.length}`
           const toLoad = scenes.length - i
@@ -336,7 +342,7 @@ export class Studio {
             drawVignette(context, width, height, look.vignette)
             const isEnd = i === scenes.length - 1 && frame === count - 1
             if (isEnd && outro.isOn) (last = canvasOf(width, height).canvas).getContext('2d')!.drawImage(canvas, 0, 0)
-            if (mark.onVideo) drawMark(context, width, height, mark, logo, brand.name, coveredOf({ width, height }))
+            drawMark(context, width, height, markOf(data, scene, true), logo, brand.name, coveredOf({ width, height }))
             if (join === 'fade') {
               const dark = darkness(frame / fps, scene.seconds, i === scenes.length - 1 && outro.isOn)
               if (dark) {

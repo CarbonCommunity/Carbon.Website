@@ -85,7 +85,7 @@ Open **Showcase** on the left, or press Y. The bright frame is what the picture 
 **Video**
 
 1. Look at what the scene is about, and pick a move, such as **Fly in** or **Go around**. For your own, pick **My own move**, go to the next view and add it with **+**. The camera goes through all keyframes in one smooth move.
-2. Add more scenes the same way, and put them in order. Each has its own length and time of day.
+2. Add more scenes the same way, and put them in order. Each has its own length and time of day. The switch next to a scene leaves it out of the video, and it stays in the map.
 3. Watch it with **Play all**. Then press **Make the video**. You get one MP4 file without sound, with a cut or a fade between the scenes.
 
 **Vertical videos**
@@ -99,11 +99,11 @@ For TikTok, YouTube Shorts and Instagram Reels, set **Shape** to **Vertical**. T
 
 **Look**
 
-Set how much **vignette**, **motion blur** and **depth of field** there is, or drag them to 0% for none. Depth of field keeps what is in the middle of the frame sharp, or a distance you set. **Near blur** is for what is closer than that and **Far blur** for what is behind it. It shows around things close to the camera, and fades out in wide views, which would look like miniatures with it. Motion blur is only in videos.
+Set how much **vignette**, **motion blur** and **depth of field** there is, or drag them to 0% for none. **For** says what you change: all shots and scenes, or a single one, which then has its own look. **Same as all** takes that back, and **Use for all** gives its look to all of them. Depth of field keeps what is in the middle of the frame sharp, or a distance you set. **Near blur** is for what is closer than that and **Far blur** for what is behind it. It shows around things close to the camera, and fades out in wide views, which would look like miniatures with it. Motion blur is only in videos.
 
 **Branding**
 
-Put your name or logo in a corner of the pictures and the video. The outro comes at the end of the video, with a title, a line of text and your logo. Your next map starts with the same ones.
+Put your name or logo in a corner of the pictures and the video. The outro comes at the end of the video, with a title, a line of text and your logo. Your next map starts with the same ones. A shot or scene can have its own watermark, or none: pick it at **For**, as with the look.
 
 **Quality** is about your computer, not the map. **High** uses the finest models and textures of the game and a lot of memory, **Low** is for computers with little of it. In each of them, everything a scene shows is loaded before its first frame, so nothing pops in. A video takes longer to make than it plays. Open Rust's folder first, or the pictures only show the land and plain shapes.
 

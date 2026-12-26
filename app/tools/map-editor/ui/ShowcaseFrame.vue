@@ -2,23 +2,27 @@
 import { computed, inject, onUnmounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
 import { editorKey } from '../editor'
 import { drawMark, drawOutro, drawVignette, loadLetters, logoImage } from '../model/brand'
-import { coveredOf, PICTURE_SIZES, sizeOf, VIDEO_SIZES } from '../model/showcase'
+import { coveredOf, markOf, PICTURE_SIZES, sizeOf, VIDEO_SIZES } from '../model/showcase'
 import { useShowcase } from './use-showcase'
 import type { Box } from './workspace'
 
 /** What will be in the picture, with what is written on it. The rest of the view is darker. */
 const props = defineProps<{ picture: Box; room: Box }>()
 const { showcase } = inject(editorKey)!
-const { data, logo, name } = useShowcase()
+const { data, logo, name, owner } = useShowcase()
 const canvas = useTemplateRef('canvas')
 const GAP = 10
 /** With less room beside its middle than this, the frame goes below the panels. */
 const LEAST = 150
 
-/** The watermark is shown on what was worked on before it. */
-const wasVideo = ref(false)
-watch(() => showcase.tab, (tab) => { if (tab === 'pictures' || tab === 'video') wasVideo.value = tab === 'video' }, { immediate: true })
-const isVideo = computed(() => showcase.tab === 'video' || (wasVideo.value && showcase.tab !== 'pictures') || (showcase.tab === 'brand' && showcase.brand === 'outro'))
+/** What plays, or else what is worked on. */
+const shown = computed(() => showcase.playing ?? owner.value)
+const look = computed(() => shown.value?.look ?? data.value.look)
+const mark = computed(() => markOf(data.value, shown.value, isVideo.value))
+
+/** The look and the watermark are shown on what was worked on before them. */
+watch(() => showcase.tab, (tab) => { if (tab === 'pictures' || tab === 'video') showcase.isVideo = tab === 'video' }, { immediate: true })
+const isVideo = computed(() => showcase.isVideo || (showcase.tab === 'brand' && showcase.brand === 'outro'))
 const size = computed(() => (isVideo.value ? sizeOf(VIDEO_SIZES, data.value.video.size) : sizeOf(PICTURE_SIZES, data.value.pictures.size)))
 
 /** Around the middle of the map's canvas, as that is where the camera looks. */
@@ -43,10 +47,10 @@ watchEffect(() => {
 
 /** Goes up when letters came in that weren't there before. */
 const letters = ref(0)
-watch(() => [data.value.mark.text, data.value.outro.title, data.value.outro.line, name.value], (texts) => loadLetters(...texts).then(() => letters.value++), { immediate: true })
+watch(() => [mark.value.text, data.value.outro.title, data.value.outro.line, name.value], (texts) => loadLetters(...texts).then(() => letters.value++), { immediate: true })
 
 watchEffect(() => {
-  showcase.look = data.value.look
+  showcase.look = look.value
   showcase.fps = data.value.video.fps
 })
 
@@ -68,11 +72,11 @@ watchEffect(() => {
   target.width = Math.round(width * scale)
   target.height = Math.round(height * scale)
   const context = target.getContext('2d')!
-  const { look, mark, outro } = data.value
-  drawVignette(context, target.width, target.height, look.vignette)
+  const { outro } = data.value
+  drawVignette(context, target.width, target.height, look.value.vignette)
   const isOutro = showcase.outroAt !== null || (showcase.tab === 'brand' && showcase.brand === 'outro' && outro.isOn && !showcase.isPlaying)
   if (isOutro) drawOutro(context, target.width, target.height, outro, image.value, name.value, showcase.outroAt ?? 60, 'below')
-  else if (isVideo.value ? mark.onVideo : mark.onPictures) drawMark(context, target.width, target.height, mark, image.value, name.value, covered.value)
+  else drawMark(context, target.width, target.height, mark.value, image.value, name.value, covered.value)
   if (showcase.dark) {
     context.fillStyle = `rgb(0 0 0 / ${showcase.dark})`
     context.fillRect(0, 0, target.width, target.height)

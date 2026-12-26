@@ -46,6 +46,12 @@ export function useShowcase() {
   const logo = computed(() => (item.value || logoItem.value ? logoItem.value?.picture ?? null : lastBrand.value?.logo ?? null))
   const name = computed(() => document.value?.name.value ?? '')
 
+  /** The shot or scene that is worked on. */
+  const current = computed(() => (showcase.isVideo ? data.value.scenes.find((x) => x.id === showcase.scene) : data.value.shots.find((x) => x.id === showcase.shot)) ?? null)
+  /** The one whose look and watermark the panel shows. Null for those of all. */
+  const owner = computed(() => ((showcase.tab === 'look' || showcase.tab === 'brand') && showcase.looksAtAll ? null : current.value))
+  const look = computed(() => owner.value?.look ?? data.value.look)
+
   function remember() {
     lastBrand.value = { mark: data.value.mark, outro: data.value.outro, logo: logo.value }
     void keep(KEY, JSON.parse(JSON.stringify(lastBrand.value))).catch(() => {})
@@ -78,7 +84,7 @@ export function useShowcase() {
     void keep(QUALITY_KEY, quality).catch(() => {})
   }
 
-  return { data, logo, name, set, setLogo, setQuality }
+  return { data, logo, name, owner, look, set, setLogo, setQuality }
 }
 
 /** The quality this computer was set to, or one that fits it. */
