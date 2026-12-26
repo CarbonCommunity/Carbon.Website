@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import { Download, FolderDown, X } from '@lucide/vue'
+import { Download, FolderDown, FolderOpen, X } from '@lucide/vue'
 import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import { editorKey, type ShowcaseJob } from '../editor'
+import { desktopApp } from '../model/desktop'
 import type { FilmProgress, Loading, MadeFile } from '../render/studio'
 import { useShowcase } from './use-showcase'
 
@@ -97,11 +98,38 @@ async function run() {
   }
 }
 
-function download(file: Made) {
-  Object.assign(document.createElement('a'), { href: file.url, download: file.name }).click()
-}
 
 const mark = (files: Made[]) => (made.value = made.value.map((x) => (files.some((y) => y.url === x.url) ? { ...x, isSaved: true } : x)))
+
+const app = desktopApp()
+/** Some are in the app's Downloads folder, which it can show. */
+const canShow = ref(false)
+const isSaving = ref(false)
+
+/** Puts them into the Downloads folder, without asking anything. */
+const download = (files: Made[]) => attempt(async () => {
+  if (isSaving.value) return
+  isSaving.value = true
+  try {
+    for (const [i, file] of files.entries()) {
+      if (app) {
+        if (!(await app.saveToDownloads(file.url, file.name))) throw new Error(`Is there enough room for ${file.name} on the disk?`)
+        canShow.value = true
+      } else {
+        // Browsers drop some of many at once.
+        if (i) await new Promise((resolve) => setTimeout(resolve, 300))
+        Object.assign(document.createElement('a'), { href: file.url, download: file.name }).click()
+      }
+      mark([file])
+    }
+    note.value = app ? `${files.length > 1 ? `${files.length} pictures are` : isVideo ? 'The video is' : 'The picture is'} in your Downloads folder.` : files.length > 1 ? 'If your browser asks, allow it to download several files.' : ''
+  } finally {
+    isSaving.value = false
+  }
+})
+
+/** Whether people can pick where a file goes. */
+const canPick = 'showSaveFilePicker' in window
 
 async function write(target: FileTarget, file: Made) {
   const stream = await target.createWritable()
@@ -120,22 +148,17 @@ async function attempt(run: () => Promise<void>) {
 
 const save = (file: Made) => attempt(async () => {
   const pick = (window as unknown as { showSaveFilePicker?(options: object): Promise<FileTarget> }).showSaveFilePicker
-  if (pick) await write(await pick.call(window, { suggestedName: file.name, types: [{ description: isVideo ? 'Video' : 'Picture', accept: { [file.blob.type]: [`.${file.name.split('.').at(-1)}`] } }] }), file)
-  else download(file)
+  if (!pick) return
+  await write(await pick.call(window, { suggestedName: file.name, types: [{ description: isVideo ? 'Video' : 'Picture', accept: { [file.blob.type]: [`.${file.name.split('.').at(-1)}`] } }] }), file)
   mark([file])
 })
 
 const saveAll = () => attempt(async () => {
   const pick = (window as unknown as { showDirectoryPicker?(options: object): Promise<FolderTarget> }).showDirectoryPicker
-  if (pick) {
-    const folder = await pick.call(window, { mode: 'readwrite' })
-    for (const file of made.value) await write(await folder.getFileHandle(await freeIn(folder, file.name), { create: true }), file)
-    note.value = 'All of them are in the folder.'
-  } else for (const file of made.value) {
-    download(file)
-    // Browsers drop some of many at once.
-    await new Promise((resolve) => setTimeout(resolve, 300))
-  }
+  if (!pick) return
+  const folder = await pick.call(window, { mode: 'readwrite' })
+  for (const file of made.value) await write(await folder.getFileHandle(await freeIn(folder, file.name), { create: true }), file)
+  note.value = 'All of them are in the folder.'
   mark(made.value)
 })
 
@@ -190,14 +213,24 @@ onBeforeUnmount(() => {
         <li v-for="x in made" :key="x.url">
           <a :href="x.url" target="_blank" title="Look at it in full size"><img :src="x.url" :alt="x.name" /></a>
           <p><b>{{ x.name }}</b><small>{{ sizeOfFile(x) }}</small></p>
-          <button type="button" class="button" @click="save(x)"><Download :size="14" /> {{ x.isSaved ? 'Saved' : 'Save' }}</button>
+          <span class="ways">
+            <button v-if="canPick" type="button" class="button" title="Pick where it goes" @click="save(x)">Save as…</button>
+            <button type="button" class="button" :class="{ main: made.length === 1 }" title="Into your Downloads folder" :disabled="isSaving" @click="download([x])"><Download :size="14" /> {{ x.isSaved ? 'Saved' : 'Download' }}</button>
+          </span>
         </li>
       </ul>
       <p v-if="made.some((x) => x.isReduced)" class="reduced">There wasn’t enough memory for all of it in this quality, so things far away are simpler.</p>
-      <footer v-if="made.length">
-        <p>{{ note || (isVideo ? sizeOfFile(made[0]) : '') }}</p>
-        <button v-if="isVideo" type="button" class="button main" @click="save(made[0])"><Download :size="14" /> {{ made[0].isSaved ? 'Save again' : 'Save the video' }}</button>
-        <button v-else-if="made.length > 1" type="button" class="button main" @click="saveAll"><FolderDown :size="14" /> Save all to a folder</button>
+      <footer v-if="made.length && (isVideo || made.length > 1 || note)">
+        <p role="status">{{ note || (isVideo ? sizeOfFile(made[0]) : '') }}</p>
+        <button v-if="canShow" type="button" class="button" @click="app?.showDownload()"><FolderOpen :size="14" /> Show it</button>
+        <template v-if="isVideo">
+          <button v-if="canPick" type="button" class="button" title="Pick where it goes" @click="save(made[0])">Save as…</button>
+          <button type="button" class="button main" title="Into your Downloads folder" :disabled="isSaving" @click="download(made)"><Download :size="14" /> {{ made[0].isSaved ? 'Download again' : 'Download' }}</button>
+        </template>
+        <template v-else-if="made.length > 1">
+          <button v-if="canPick" type="button" class="button" title="Pick a folder for them" @click="saveAll"><FolderDown :size="14" /> Save to a folder…</button>
+          <button type="button" class="button main" title="Into your Downloads folder" :disabled="isSaving" @click="download(made)"><Download :size="14" /> Download all {{ made.length }}</button>
+        </template>
       </footer>
     </template>
   </dialog>
@@ -334,6 +367,11 @@ ul {
   padding: 2px 12px 12px;
   overflow-y: auto;
   list-style: none;
+}
+
+.ways {
+  display: flex;
+  gap: 4px;
 }
 
 ul.one {

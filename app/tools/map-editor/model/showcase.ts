@@ -1,11 +1,12 @@
 import type { Vec3 } from '../format/world-file'
 import { isPicture } from './logic'
 
-/** Where the camera is and what it looks at, in the map's space, and the degrees from the bottom of the picture to its top. */
+/** Where the camera is and what it looks at, in the map's space, the degrees from the bottom of the picture to its top, and those it leans to the right. */
 export interface CameraView {
   position: Vec3
   target: Vec3
   fov: number
+  roll: number
 }
 
 /** A view that is kept for a picture. */
@@ -143,6 +144,7 @@ export const sizeOf = (sizes: PictureSize[], id: string) => sizes.find((x) => x.
 
 export const CORNERS: Corner[] = ['top left', 'top right', 'bottom left', 'bottom right', 'middle']
 export const DISTANCE = { least: 1, most: 1000 }
+export const ROLL = { least: -90, most: 90 }
 export const FOV = { least: 10, most: 100, usual: 50 }
 export const SECONDS = { least: 1, most: 30, usual: 5 }
 
@@ -171,7 +173,7 @@ export function freeName(list: { name: string }[], word: string) {
 export const lengthOf = ({ scenes, outro }: Pick<ShowcaseData, 'scenes' | 'outro'>) => scenes.reduce((sum, x) => sum + x.seconds, 0) + (outro.isOn ? outro.seconds : 0)
 
 const round = (value: number, by: number) => Math.round(value * by) / by
-const roundView = <T extends CameraView>(view: T): T => ({ ...view, position: view.position.map((x) => round(x, 1000)) as Vec3, target: view.target.map((x) => round(x, 1000)) as Vec3, fov: round(view.fov, 100) })
+const roundView = <T extends CameraView>(view: T): T => ({ ...view, position: view.position.map((x) => round(x, 1000)) as Vec3, target: view.target.map((x) => round(x, 1000)) as Vec3, fov: round(view.fov, 100), roll: round(view.roll, 100) })
 
 export function showcaseFile({ shots, scenes, pictures, video, look, mark, outro }: Showcase): ShowcaseFile {
   return { shots: shots.map(roundView), scenes: scenes.map((x) => ({ ...x, keys: x.keys.map(roundView) })), pictures, video, look, mark, outro }
@@ -185,7 +187,7 @@ const thumbOf = (x: unknown) => (typeof x === 'string' && /^data:image\/jpeg;bas
 const oneOf = <T>(x: unknown, all: readonly T[], otherwise: T) => (all.includes(x as T) ? (x as T) : otherwise)
 const colorOf = (x: unknown, otherwise: string) => (typeof x === 'string' && /^#[\da-f]{6}$/i.test(x) ? x : otherwise)
 const yesOr = (x: unknown, otherwise: boolean) => (typeof x === 'boolean' ? x : otherwise)
-const viewOf = (x: any): CameraView[] => (isPlace(x.position) && isPlace(x.target) ? [{ position: x.position, target: x.target, fov: number(x.fov, FOV.least, FOV.most, FOV.usual) }] : [])
+const viewOf = (x: any): CameraView[] => (isPlace(x.position) && isPlace(x.target) ? [{ position: x.position, target: x.target, fov: number(x.fov, FOV.least, FOV.most, FOV.usual), roll: number(x.roll, ROLL.least, ROLL.most, 0) }] : [])
 
 /** Reads what a map file says, which anybody may have written. */
 export function readShowcase(file: unknown): { data: ShowcaseData; logo: string | null } | null {

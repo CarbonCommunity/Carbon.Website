@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { app, dialog, ipcMain, Menu, protocol, session } from 'electron'
+import { startDownloads } from './downloads'
 import { ORIGIN, serveFiles } from './files'
 import { startMapMaker, stopMaking } from './map-maker'
 import { startMapTest, stop as stopMapTest } from './map-test'
@@ -50,6 +51,7 @@ function start() {
   own.on('file-system-access-restricted', (_event, { origin }, answer) => answer(isOurs(origin) ? 'allow' : 'deny'))
 
   startScreens(own)
+  startDownloads(own)
 
   const editor = () => windowOf('map-editor')
   startWindows({

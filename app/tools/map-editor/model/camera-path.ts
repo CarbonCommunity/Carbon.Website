@@ -1,29 +1,29 @@
 import type { Vec3 } from '../format/world-file'
 import type { CameraView, Scene } from './showcase'
 
-/** What the camera does at a keyframe, as numbers that can be blended: its place, where it looks (radians), how far that is and its angle, both as logarithms. */
-type Pose = [x: number, y: number, z: number, yaw: number, pitch: number, far: number, fov: number]
+/** What the camera does at a keyframe, as numbers that can be blended: its place, where it looks (radians), how far that is and its angle, both as logarithms, and how it leans (radians). */
+type Pose = [x: number, y: number, z: number, yaw: number, pitch: number, far: number, fov: number, roll: number]
 
 const TURN = Math.PI * 2
 /** The part of a scene it takes to get going, and to stop. */
 const RAMP = 0.3
 
-function poseOf({ position, target, fov }: CameraView): Pose {
+function poseOf({ position, target, fov, roll }: CameraView): Pose {
   const [x, y, z] = target.map((v, i) => v - position[i])
   const far = Math.max(0.01, Math.hypot(x, y, z))
-  return [...position, Math.atan2(x, z), Math.asin(Math.max(-1, Math.min(1, y / far))), Math.log(far), Math.log(fov)]
+  return [...position, Math.atan2(x, z), Math.asin(Math.max(-1, Math.min(1, y / far))), Math.log(far), Math.log(fov), (roll * Math.PI) / 180]
 }
 
-function viewOf([x, y, z, yaw, pitch, far, fov]: Pose): CameraView {
+function viewOf([x, y, z, yaw, pitch, far, fov, roll]: Pose): CameraView {
   const away = Math.exp(far)
   const flat = Math.cos(pitch) * away
-  return { position: [x, y, z], target: [x + Math.sin(yaw) * flat, y + Math.sin(pitch) * away, z + Math.cos(yaw) * flat], fov: Math.exp(fov) }
+  return { position: [x, y, z], target: [x + Math.sin(yaw) * flat, y + Math.sin(pitch) * away, z + Math.cos(yaw) * flat], fov: Math.exp(fov), roll: (roll * 180) / Math.PI }
 }
 
 /** How much of a move it is from one to the other: how far it goes for what it looks at, and how far it turns. */
 function moveOf(a: Pose, b: Pose) {
   const way = Math.hypot(b[0] - a[0], b[1] - a[1], b[2] - a[2]) / Math.exp((a[5] + b[5]) / 2)
-  return way + Math.hypot((b[3] - a[3]) * Math.cos((a[4] + b[4]) / 2), b[4] - a[4]) + Math.abs(b[6] - a[6])
+  return way + Math.hypot((b[3] - a[3]) * Math.cos((a[4] + b[4]) / 2), b[4] - a[4]) + Math.abs(b[6] - a[6]) + Math.abs(b[7] - a[7])
 }
 
 /** Gets going evenly, keeps its speed, and stops the same way. */
@@ -79,7 +79,7 @@ export const MOVES: { id: Move; name: string; about: string }[] = [
 
 /** Keyframes for a move that has to do with what is in view right now. `heightAt`: of the ground or the sea. */
 export function keysOf(move: Move, view: CameraView, heightAt: (x: number, z: number) => number): CameraView[] {
-  const { position, fov } = view
+  const { position, fov, roll } = view
   const way = view.target.map((x, i) => x - position[i])
   const length = Math.hypot(...way) || 1
   // Into the sky, there is no telling how far away it looks.
@@ -87,7 +87,7 @@ export function keysOf(move: Move, view: CameraView, heightAt: (x: number, z: nu
   const target = position.map((x, i) => x + (way[i] / length) * far) as Vec3
   /** Never into the ground, nor right above it unless it is there already. */
   const above = ([x, y, z]: Vec3): Vec3 => [x, Math.max(y, heightAt(x, z) + Math.min(3, Math.max(1, position[1] - heightAt(position[0], position[2])))), z]
-  const from = (at: Vec3, to = target): CameraView => ({ position: above(at), target: to, fov })
+  const from = (at: Vec3, to = target): CameraView => ({ position: above(at), target: to, fov, roll })
   const turned = (angle: number, [x, y, z]: Vec3, [cx, , cz]: Vec3): Vec3 => {
     const [dx, dz] = [x - cx, z - cz]
     return [cx + dx * Math.cos(angle) + dz * Math.sin(angle), y, cz - dx * Math.sin(angle) + dz * Math.cos(angle)]
@@ -96,7 +96,7 @@ export function keysOf(move: Move, view: CameraView, heightAt: (x: number, z: nu
   const here = from(position)
   if (move === 'in') return [from(away(0.55, 0.12)), here]
   if (move === 'out') return [here, from(away(0.9, 0.3))]
-  if (move === 'pan') return [-1, 1].map((side) => ({ position, target: turned(side * 0.35, target, position), fov }))
+  if (move === 'pan') return [-1, 1].map((side) => ({ position, target: turned(side * 0.35, target, position), fov, roll }))
   if (move === 'rise') return [from([position[0], position[1] - Math.max(4, Math.min(far * 0.45, (position[1] - heightAt(position[0], position[2])) * 0.75)), position[2]]), here]
   return [-1, -0.5, 0, 0.5, 1].map((part) => from(turned((part * Math.PI) / 4, position, target)))
 }

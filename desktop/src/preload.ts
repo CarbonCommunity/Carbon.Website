@@ -37,6 +37,12 @@ const desktop: DesktopApp = {
   cancelSignIn: () => ipcRenderer.send('steam-cancel'),
   confirmSteam: (state) => ipcRenderer.invoke('steam-confirm', state),
   steamName: (id) => ipcRenderer.invoke('steam-name', id),
+  saveToDownloads: async (url, name) => {
+    await ipcRenderer.invoke('expect-download', url)
+    Object.assign(document.createElement('a'), { href: url, download: name }).click()
+    return ipcRenderer.invoke('downloaded', url)
+  },
+  showDownload: () => ipcRenderer.send('show-download'),
   setProgress: (part) => ipcRenderer.send('progress', part),
   test: {
     onChange: (listener) => {

@@ -5,7 +5,7 @@ import { editorKey } from '../editor'
 import { makeLogo } from '../model/brand'
 import { keysOf, type Move, MOVES } from '../model/camera-path'
 import { urlOf } from '../model/pictures'
-import { CORNERS, DISTANCE, FOV, freeName, type Keyframe, lengthOf, nextId, PICTURE_SIZES, type Scene, SECONDS, shapeOf, SHAPES, type Shot, type ShowcaseData, sizeIn, sizeOf, VIDEO_SIZES } from '../model/showcase'
+import { CORNERS, DISTANCE, FOV, freeName, type Keyframe, lengthOf, nextId, PICTURE_SIZES, ROLL, type Scene, SECONDS, shapeOf, SHAPES, type Shot, type ShowcaseData, sizeIn, sizeOf, VIDEO_SIZES } from '../model/showcase'
 import RangeField from './RangeField.vue'
 import { askQuality, QUALITIES, useShowcase } from './use-showcase'
 
@@ -182,6 +182,7 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
 
     <section v-if="showcase.tab === 'pictures' || showcase.tab === 'video'">
       <RangeField :model-value="showcase.fov" label="Field of view" :min="FOV.least" :max="FOV.most" unit="°" @update:model-value="(value) => (showcase.fov = value)" />
+      <RangeField :model-value="showcase.roll" label="Tilt" :min="ROLL.least" :max="ROLL.most" unit="°" @update:model-value="(value) => (showcase.roll = value)" />
       <RangeField v-model="view.hour" label="Time of day" :min="0" :max="24" :step="0.25" is-clock />
     </section>
 

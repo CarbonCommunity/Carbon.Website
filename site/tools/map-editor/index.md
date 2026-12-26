@@ -76,9 +76,9 @@ Open **Showcase** on the left, or press Y. The bright frame is what the picture 
 
 **Pictures**
 
-1. Move the camera, set the time of day and the field of view, and press **Keep this view**. Do that for every picture you want.
+1. Move the camera, set the time of day, the field of view and the **tilt**, and press **Keep this view**. Do that for every picture you want.
 2. Pick a size, up to 4K, or a square or upright one, and PNG or JPG.
-3. Press **Make the picture**, look at the result and save it.
+3. Press **Make the picture**, look at the result and press **Download**. With several, **Download all** puts all of them into your Downloads folder at once.
 
 **Video**
 

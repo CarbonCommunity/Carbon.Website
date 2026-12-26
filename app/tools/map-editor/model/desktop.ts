@@ -155,6 +155,10 @@ export interface DesktopApp {
   postpone(): void
   /** Called for maps opened from outside, by a double click or from the list of the taskbar. Also for one that came before this was called. */
   onOpen(listener: (id: string, name: string) => void): void
+  /** Puts a file the page made (a blob's address) into the Downloads folder without asking. Gives whether it is there. */
+  saveToDownloads(url: string, name: string): Promise<boolean>
+  /** Shows the last one of those in its folder. */
+  showDownload(): void
   /** Puts a file on the list of the taskbar. */
   noteFile(file: File): void
   /** Opens Steam in the user's browser and waits for its answer. Asking again ends the wait before. */

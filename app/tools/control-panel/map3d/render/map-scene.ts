@@ -106,6 +106,8 @@ export interface FilmView {
   target: [number, number, number]
   /** Degrees from the bottom of the picture to its top. */
   fov: number
+  /** Degrees the camera leans to the right. */
+  roll?: number
 }
 
 /** For loading in a frame that nobody waits for (ms). */
@@ -1357,8 +1359,17 @@ export class MapScene {
   /** Moves the camera instead of people, to show them a move. */
   ride: ((dt: number) => void) | null = null
 
+  private roll = 0
+  private readonly level = new THREE.Quaternion()
+
+  /** Leans the camera to the right, by degrees. What moves it goes on as if it were level. */
+  setRoll(roll: number) {
+    if (!this.isFilming) this.roll = roll
+  }
+
   /** Puts the camera somewhere, with nothing that eases or holds it. */
-  look({ position, target, fov }: FilmView) {
+  look({ position, target, fov, roll = 0 }: FilmView) {
+    this.roll = roll
     this.camera.position.set(...position)
     this.controls.target.set(...target)
     this.camera.fov = fov
@@ -1370,7 +1381,7 @@ export class MapScene {
 
   isFilming = false
   private filmTime = 0
-  private filmed: { settings: ViewerSettings; position: THREE.Vector3; target: THREE.Vector3; occludes: boolean; showsWater: boolean } | null = null
+  private filmed: { settings: ViewerSettings; position: THREE.Vector3; target: THREE.Vector3; occludes: boolean; showsWater: boolean; roll: number } | null = null
 
   /**
    * From here on only `film` draws, in this size and with these settings, however long it takes. What is on the screen
@@ -1379,7 +1390,7 @@ export class MapScene {
   beginFilming(width: number, height: number, settings: ViewerSettings) {
     this.setWalking(false)
     this.halt()
-    this.filmed = { settings: this.settings, position: this.camera.position.clone(), target: this.controls.target.clone(), occludes: this.occlusion.isOn, showsWater: this.showsWater }
+    this.filmed = { settings: this.settings, position: this.camera.position.clone(), target: this.controls.target.clone(), occludes: this.occlusion.isOn, showsWater: this.showsWater, roll: this.roll }
     this.isFilming = true
     this.filmTime = this.timer.getElapsed()
     // It answers a few frames late, which would show in the first ones of a scene.
@@ -1407,12 +1418,13 @@ export class MapScene {
     const shadows = way.reduce((most, { position: [x, y, z] }) => Math.max(most, Math.hypot(x - focus.x, y - focus.y, z - focus.z) * 0.9), STAGE_SHADOWS)
     const camera = new THREE.PerspectiveCamera()
     const step = Math.ceil(way.length / STAGE_VIEWS)
-    const views = way.filter((_, i) => i % step === 0 || i === way.length - 1).map(({ position, target, fov }) => {
+    const views = way.filter((_, i) => i % step === 0 || i === way.length - 1).map(({ position, target, fov, roll = 0 }) => {
       // A little wider, for what is between two of them.
       Object.assign(camera, { fov: Math.min(150, fov * 1.15), aspect: this.camera.aspect * 1.1, near: 0.1, far: this.settings.viewDistance * 2 })
       camera.updateProjectionMatrix()
       camera.position.set(...position)
       camera.lookAt(...target)
+      camera.rotateZ(-roll * THREE.MathUtils.DEG2RAD)
       camera.updateMatrixWorld()
       return new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(MIRROR))
     })
@@ -1438,13 +1450,14 @@ export class MapScene {
   /** Blurs the next pictures as a camera would, until it is null again. `way` is where it is at the beginning and the end of taking one. */
   setBlur(look: (Omit<LensLook, 'way'> & { way: [FilmView, FilmView] | null }) | null) {
     this.lensLook = look && { ...look, way: look.way && this.lensWay }
-    look?.way?.forEach(({ position, target, fov }, i) => {
+    look?.way?.forEach(({ position, target, fov, roll = 0 }, i) => {
       const camera = this.lensCamera
       const { aspect, near, far } = this.camera
       Object.assign(camera, { fov, aspect, near, far })
       camera.updateProjectionMatrix()
       camera.position.set(...position)
       camera.lookAt(...target)
+      camera.rotateZ(-roll * THREE.MathUtils.DEG2RAD)
       camera.updateMatrixWorld()
       this.lensWay[i].multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     })
@@ -1455,7 +1468,7 @@ export class MapScene {
     this.isBlind = isBlind
     this.look(view)
     this.filmTime += seconds
-    this.draw(seconds, this.filmTime, performance.now(), 0)
+    this.drawLeaning(seconds, this.filmTime, performance.now(), 0)
   }
 
   /** Nothing is on its way that would still change the picture. */
@@ -1473,7 +1486,7 @@ export class MapScene {
     this.showsWater = filmed.showsWater
     this.setStage(null, filmed.settings)
     this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
-    this.look({ position: filmed.position.toArray(), target: filmed.target.toArray(), fov: this.lens ?? this.flyFov })
+    this.look({ position: filmed.position.toArray(), target: filmed.target.toArray(), fov: this.lens ?? this.flyFov, roll: filmed.roll })
     this.controls.update()
     this.isResized = true
     this.pacer.wake()
@@ -1502,8 +1515,17 @@ export class MapScene {
     this.lastFrame = frameStart
     this.timer.update(now)
     const dt = Math.min(0.1, this.timer.getDelta())
-    this.draw(dt, this.timer.getElapsed(), frameStart, interval)
+    this.drawLeaning(dt, this.timer.getElapsed(), frameStart, interval)
   }
+
+  /** Only the picture leans. After it the camera is level again, for everything that turns and moves it. */
+  private drawLeaning(dt: number, time: number, frameStart: number, interval: number) {
+    this.isLeaning = false
+    this.draw(dt, time, frameStart, interval)
+    if (this.isLeaning) this.camera.quaternion.copy(this.level)
+  }
+
+  private isLeaning = false
 
   private draw(dt: number, time: number, frameStart: number, interval: number) {
     const { isFilming } = this
@@ -1525,6 +1547,11 @@ export class MapScene {
         this.leftFrom.camera.copy(this.camera.position)
         this.leftFrom.isNew = false
       }
+    }
+    if (this.roll && !this.walking) {
+      this.level.copy(this.camera.quaternion)
+      this.camera.rotateZ(-this.roll * THREE.MathUtils.DEG2RAD)
+      this.isLeaning = true
     }
     this.camera.updateMatrixWorld()
     const move = this.walking ? this.walker.movement(this.walkInput, this.eye) : null

@@ -129,6 +129,9 @@ export class Studio {
       // Going to other settings shows those instead.
       watch([() => showcase.tab, () => showcase.brand], this.stop)
       watch([tool, () => showcase.frame, () => showcase.look], () => this.setLook(null))
+      watch([tool, () => showcase.roll], () => {
+        if (!this.isPlaying) scene.setRoll(tool.value === 'showcase' ? showcase.roll : 0)
+      })
       watch([tool, () => showcase.fov, () => showcase.frame], () => {
         if (tool.value !== 'showcase') this.stop()
         if (!this.isPlaying) scene.setLens(tool.value === 'showcase' ? this.widened(showcase.fov) : null)
@@ -159,16 +162,16 @@ export class Studio {
   /** Where the camera is right now. */
   get here(): CameraView {
     const { camera, controls } = this.scene
-    return { position: flipped(camera.position.toArray()), target: flipped(controls.target.toArray()), fov: this.editor.showcase.fov }
+    return { position: flipped(camera.position.toArray()), target: flipped(controls.target.toArray()), fov: this.editor.showcase.fov, roll: this.editor.showcase.roll }
   }
 
   /** The height of the land or the sea. */
   heightAt = (x: number, z: number) => this.scene.field?.surfaceAt(x, z) ?? 0
 
   /** Flies there. */
-  go({ position, target, fov }: CameraView, hour: number) {
+  go({ position, target, fov, roll }: CameraView, hour: number) {
     this.stop()
-    Object.assign(this.editor.showcase, { fov })
+    Object.assign(this.editor.showcase, { fov, roll })
     this.editor.view.hour = hour
     this.navigation.goTo({ position: flipped(position), target: flipped(target) })
   }
@@ -224,9 +227,10 @@ export class Studio {
       if (showcase.look) this.setLook(wayAt(parts[i].path, at, parts[i].seconds, showcase.look, showcase.fps))
       if (view.hour !== parts[i].hour) view.hour = parts[i].hour
       showcase.fov = here.fov
+      showcase.roll = here.roll
       showcase.dark = join === 'fade' ? darkness(at, parts[i].seconds, i === parts.length - 1 && rest > 0) : 0
       showcase.outroAt = rest && second > all ? second - all : null
-      this.scene.look({ position: flipped(here.position), target: flipped(here.target), fov: this.widened(here.fov) })
+      this.scene.look({ position: flipped(here.position), target: flipped(here.target), fov: this.widened(here.fov), roll: here.roll })
       if (second > all + rest) this.stop()
       second += dt
     }
@@ -244,7 +248,10 @@ export class Studio {
     showcase.outroAt = null
     showcase.dark = 0
     showcase.fov = Math.min(FOV.most, Math.max(FOV.least, showcase.fov))
-    this.scene.setLens(this.editor.tool.value === 'showcase' ? this.widened(showcase.fov) : null)
+    showcase.roll = Math.round(showcase.roll)
+    const isShown = this.editor.tool.value === 'showcase'
+    this.scene.setLens(isShown ? this.widened(showcase.fov) : null)
+    this.scene.setRoll(isShown ? showcase.roll : 0)
   }
 
   // ---------- Files ----------
@@ -368,7 +375,7 @@ function canvasOf(width: number, height: number) {
   return { canvas, context: canvas.getContext('2d', { alpha: false })! }
 }
 
-const filmView = ({ position, target, fov }: CameraView): FilmView => ({ position: flipped(position), target: flipped(target), fov })
+const filmView = ({ position, target, fov, roll }: CameraView): FilmView => ({ position: flipped(position), target: flipped(target), fov, roll })
 
 /** Takes its time with every picture. */
 class FilmCamera {
