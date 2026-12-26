@@ -7,7 +7,7 @@ import { CLOUD_NOISE, drawNoise } from './noise-texture'
 import type { VolumetricInput } from './post-processing'
 import type { ShadowView } from './prop-renderer'
 import type { MovingShadows } from './moving-shadows'
-import { SHADOW_RATIO, useShadowTiles } from './shadow-tiles'
+import { FILM_COLUMNS, FILM_SPAN, SHADOW_RATIO, type ShadowTiles, useShadowTiles } from './shadow-tiles'
 import type { WaterLighting } from './water-renderer'
 import type { Stage } from './stage'
 
@@ -25,6 +25,13 @@ const SHADOW_RADII = [140, 200, 300, 450, 700, 1000]
 const SHADOW_MAP = 4096
 /** How far shadows reach along the light, both ways (m): with a low sun, ground at the edge of them is that far off. */
 const SHADOW_REACH = 6000
+/** In pictures and videos they reach across the whole map (m), and are drawn in this many pixels for each size, or as many as the graphics card can. */
+const FILM_RADIUS = 8000
+const FILM_REACH = 11_000
+const FILM_MAP = 4096
+/** With this view (degrees) the finest ones are around a place this far in front of the camera (m). A longer lens looks farther away. */
+const FILM_AHEAD = 14
+const FILM_FOV = 50
 /** The box moves along once the camera's focus is this far off its middle (part of its size). */
 const SHADOW_SLACK = 0.06
 /** While content comes in, its shadows follow this often (ms). */
@@ -368,9 +375,8 @@ void main() {
     // Drawn only when something about it changed (see updateShadow), and otherwise kept.
     this.sun.shadow.autoUpdate = false
     this.sun.castShadow = true
-    this.movingShadows = useShadowTiles(renderer, this.sun)
-    // With depth reversed, up is towards the light.
-    this.shadowLift = (renderer.capabilities.reversedDepthBuffer ? 1 : -1) / cam.far
+    this.shadowTiles = useShadowTiles(renderer, this.sun)
+    this.movingShadows = this.shadowTiles.moving
     this.apply()
   }
 
@@ -736,7 +742,10 @@ void main() {
   /** 0 while they have to be drawn whatever is still the same. */
   private shadowRadiusDrawn = 0
   /** A metre towards the light, as depth. */
-  private readonly shadowLift: number
+  private get shadowLift() {
+    return (this.renderer.capabilities.reversedDepthBuffer ? 1 : -1) / this.sun.shadow.camera.far
+  }
+
   private shadowTime = -Infinity
   private shadowDrawn = -Infinity
   /** The ground has another shape than the shadows there are. */
@@ -746,6 +755,7 @@ void main() {
   private frameAt = 0
   /** Those of what walks and swings, drawn on top of the ones that stay. */
   readonly movingShadows: MovingShadows
+  readonly shadowTiles: ShadowTiles
 
   /** Something came or went right in front of people: its shadow can't wait. */
   redrawShadows() {
@@ -760,22 +770,31 @@ void main() {
 
   /** Shadows are drawn around the same place for a whole move of the camera while there is one. */
   stage: Stage | null = null
+  /** Where the light comes from (Unity space). */
+  get lightDirection() {
+    return this.lighting.sunDirection
+  }
+
+  /** How much larger or smaller than usual shadows in pictures and videos are. */
+  filmScale = 1
 
   /**
    * Shadows of a world that stands still only change when the sun does, when content comes in, or when the
    * box they are drawn in moves along with the camera. Returns that box when they have to be drawn again,
    * and null when the ones there are still right.
    */
-  updateShadow(target: THREE.Vector3, camera: THREE.Vector3, version: number): ShadowView | null {
+  updateShadow(target: THREE.Vector3, camera: THREE.Vector3, version: number, fov = FILM_FOV): ShadowView | null {
     if (!this.hasShadows) {
       return null
     }
+    if (this.stage) return this.updateFilmShadow(target, camera, version, fov)
+    if (this.isFilm) this.setFilm(null)
     const view = this.shadowView
-    const focus = this.stage?.focus ?? target
+    const focus = target
     const wanted = camera.distanceTo(focus) * 0.9
     const fits = (radius: number) => SHADOW_RADII.find((r) => r >= radius) ?? SHADOW_RADII[SHADOW_RADII.length - 1]
     // Some room before it gets smaller again, so zooming around one size doesn't switch back and forth.
-    const radius = this.stage ? fits(this.stage.shadows) : fits(wanted) > view.radius || fits(wanted * 1.25) < view.radius ? fits(wanted) : view.radius
+    const radius = fits(wanted) > view.radius || fits(wanted * 1.25) < view.radius ? fits(wanted) : view.radius
     const direction = unityToThree(this.lighting.sunDirection, this.tmp).normalize()
     const now = performance.now()
     this.frameTime += (Math.min(200, now - this.frameAt) - this.frameTime) * 0.1
@@ -809,6 +828,54 @@ void main() {
       shadow.normalBias = 0.01 + fine * 2
       shadow.bias = this.shadowLift * (0.02 + fine * 2)
     }
+    return this.placeShadow(focus, camera, direction, radius, texel, SHADOW_REACH)
+  }
+
+  private isFilm = false
+
+  private setFilm(size: number | null) {
+    this.isFilm = size !== null
+    this.shadowTiles.setFilm(size)
+    const { camera } = this.sun.shadow
+    camera.far = (this.isFilm ? FILM_REACH : SHADOW_REACH) * 2
+    // Anything else than what it was, so it is set up again.
+    camera.right = 0
+    this.shadowRadiusDrawn = 0
+  }
+
+  /** Around what the camera sees, from the finest right in front of it to the other end of the map. */
+  private updateFilmShadow(target: THREE.Vector3, camera: THREE.Vector3, version: number, fov: number): ShadowView | null {
+    const { shadow } = this.sun
+    const size = Math.floor(Math.min(FILM_MAP * this.filmScale, this.renderer.capabilities.maxTextureSize / FILM_COLUMNS) / 256) * 256
+    if (!this.isFilm || shadow.mapSize.x !== size) this.setFilm(size)
+    const now = performance.now()
+    const direction = unityToThree(this.lighting.sunDirection, this.tmp).normalize()
+    const lens = Math.tan((FILM_FOV * THREE.MathUtils.DEG2RAD) / 2) / Math.tan((fov * THREE.MathUtils.DEG2RAD) / 2)
+    const focus = this.filmFocus.subVectors(target, camera).setLength(FILM_AHEAD * lens).add(camera)
+    const texel = (FILM_RADIUS * 2) / size
+    const hasNews = (version !== this.shadowVersion || this.isLandNew) && now - this.shadowTime > SHADOW_NEWS
+    const isRight = this.shadowRadiusDrawn === FILM_RADIUS && this.shadowCenter.distanceTo(focus) < texel / 2 && this.shadowSun.dot(direction) > 0.999998
+    if (isRight && !hasNews) return null
+    this.shadowVersion = version
+    this.shadowTime = now
+    this.shadowView.isKept = false
+    this.shadowSun.copy(direction)
+    this.shadowCenter.copy(focus)
+    const cam = shadow.camera
+    cam.left = cam.bottom = -FILM_RADIUS
+    cam.right = cam.top = FILM_RADIUS
+    cam.updateProjectionMatrix()
+    // For the finest: wider ones have as much more as their pixels are larger. The ground is at a sharper angle to a low sun.
+    const fine = texel / FILM_SPAN
+    shadow.normalBias = 0.005 + fine * 2
+    shadow.bias = this.shadowLift * fine * THREE.MathUtils.clamp(1.4 / Math.max(0.1, direction.y), 2, 4)
+    return this.placeShadow(focus, camera, direction, FILM_RADIUS, texel, FILM_REACH)
+  }
+
+  private readonly filmFocus = new THREE.Vector3()
+
+  private placeShadow(focus: THREE.Vector3, camera: THREE.Vector3, direction: THREE.Vector3, radius: number, texel: number, reach: number) {
+    const view = this.shadowView
     // On the shadow map's own grid, so shadows don't shimmer as the box moves.
     this.lightView.lookAt(direction, ORIGIN, UP)
     this.lightViewInverse.copy(this.lightView).invert()
@@ -817,7 +884,7 @@ void main() {
     center.y = Math.round(center.y / texel) * texel
     center.applyMatrix4(this.lightView)
     this.sun.target.position.copy(center)
-    this.sun.position.copy(center).addScaledVector(direction, SHADOW_REACH)
+    this.sun.position.copy(center).addScaledVector(direction, reach)
     this.sun.target.updateMatrixWorld()
     this.drawShadows()
 

@@ -131,6 +131,9 @@ export interface ShadowView {
   camera: THREE.Vector3
   /** The shadows there are still right, unless something else casts them now. */
   isKept: boolean
+  /** For pictures and videos: what is this close is in finer shadows already, and nothing with a smaller radius can be seen in these (m). */
+  inner?: number
+  least?: number
 }
 
 /**
@@ -1557,6 +1560,10 @@ export class PropRenderer {
     const { x: cx, y: cy, z: cz } = view.camera
     const stretch = this.stretch
     const box = radius * Math.SQRT2
+    const inner = (view.inner ?? 0) * 0.78
+    const least = view.least ?? 0
+    // There nothing is left out for being small or far away.
+    const size = view.least ? 0 : SHADOW_SIZE
     /** How far a sphere's middle is from the line the box is built around. */
     const aside = (x: number, y: number, z: number) => {
       const dx = x - center.x
@@ -1566,11 +1573,12 @@ export class PropRenderer {
       return Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along))
     }
     for (const o of this.ownerList) {
-      if (aside(o.x, o.y, o.z) > box + o.radius) {
+      const off = aside(o.x, o.y, o.z)
+      if (off > box + o.radius || off + o.radius < inner || o.reach < least) {
         continue
       }
       const near = Math.max(0, this.away(o.x, o.y, o.z, cx, cy, cz) - o.radius)
-      if (o.reach < near * SHADOW_SIZE || this.bandDistance(o, near, cx, cy, cz) > o.maxBand * stretch) {
+      if (o.reach < near * size || this.bandDistance(o, near, cx, cy, cz) > o.maxBand * stretch) {
         continue
       }
       for (const segment of o.segments) {
@@ -1589,7 +1597,11 @@ export class PropRenderer {
         for (let i = 0; i < segment.count; i++) {
           const r = spheres[i * 4 + 3]
           const d = this.away(centers[i * 3], centers[i * 3 + 1], centers[i * 3 + 2], cx, cy, cz)
-          if (d >= end || d < start || r < (d - r) * SHADOW_SIZE || aside(spheres[i * 4], spheres[i * 4 + 1], spheres[i * 4 + 2]) > box + r) {
+          if (d >= end || d < start || r < least || r < (d - r) * size) {
+            continue
+          }
+          const off = aside(spheres[i * 4], spheres[i * 4 + 1], spheres[i * 4 + 2])
+          if (off > box + r || off + r < inner) {
             continue
           }
           if (wholes) {
@@ -1603,7 +1615,7 @@ export class PropRenderer {
         }
       }
       for (const s of o.statics) {
-        if (s.caster && !s.isBuried && s.uploaded && s.radius >= (s.cell.frame === this.frame ? s.cell.distance : near) * SHADOW_SIZE && this.isStaticInRange(s, cx, cy, cz)) {
+        if (s.caster && !s.isBuried && s.uploaded && s.radius >= least && s.radius >= (s.cell.frame === this.frame ? s.cell.distance : near) * size && this.isStaticInRange(s, cx, cy, cz)) {
           this.castingStatics.push(s)
         }
       }

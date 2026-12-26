@@ -556,7 +556,7 @@ export class PathRenderer {
     let count = 0
     for (const chunk of this.chunks) {
       const range = chunk.shown >= 0 ? chunk.ranges[chunk.shown] : null
-      if (!range || (isShadow && (!chunk.style.castShadow || this.away(chunk, this.camera) - chunk.radius > SHADOW_REACH * this.settings.detail))) continue
+      if (!range || (isShadow && (!chunk.style.castShadow || (!this.stage && this.away(chunk, this.camera) - chunk.radius > SHADOW_REACH * this.settings.detail)))) continue
       this.sphere.center.copy(chunk.origin)
       // Snapped to the ground it can be a little lower or higher than its path.
       this.sphere.radius = chunk.radius + 4

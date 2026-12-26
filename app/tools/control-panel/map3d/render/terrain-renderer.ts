@@ -99,6 +99,8 @@ export interface TerrainOverlay {
 /** Quads per side of what the ground casts its shadow with, and how much wider than the shadows' box it is. */
 const CASTER_QUADS = 384
 const CASTER_WIDE = 1.6
+/** The same for the whole map, in pictures and videos. */
+const WHOLE_QUADS = 768
 
 /**
  * The ground as something that casts: hills shade what is behind them, and no sun reaches tunnels through it.
@@ -106,14 +108,22 @@ const CASTER_WIDE = 1.6
  */
 export class TerrainCaster {
   readonly mesh: THREE.Mesh
+  /** All of the map, for hills far outside of the shadows' box. Made when it's needed. */
+  private whole: THREE.Mesh | null = null
   private readonly box = { value: new THREE.Vector4() }
+  private readonly wholeBox = { value: new THREE.Vector4() }
 
-  constructor(uniforms: Record<string, THREE.IUniform>) {
-    const n = CASTER_QUADS
+  constructor(private readonly uniforms: Record<string, THREE.IUniform>) {
+    this.mesh = this.make(CASTER_QUADS, this.box)
+    this.mesh.visible = false
+  }
+
+  private make(n: number, box: { value: THREE.Vector4 }) {
+    const { uniforms } = this
     const geometry = new THREE.PlaneGeometry(1, 1, n, n)
     const depth = new THREE.MeshDepthMaterial({ side: THREE.DoubleSide })
     depth.onBeforeCompile = (shader) => {
-      Object.assign(shader.uniforms, uniforms, { casterBox: this.box })
+      Object.assign(shader.uniforms, uniforms, { casterBox: box })
       shader.vertexShader = shader.vertexShader
         .replace('#include <common>', `#include <common>\n${TERRAIN_GLSL}\nuniform vec4 casterBox; // x, z, size, how much lower\nvarying vec2 vCasterUv;`)
         .replace(
@@ -129,16 +139,27 @@ if (hasHoles > 0.5 && texture2D(tAlpha, vCasterUv).r < 0.5) discard;`
       )
     }
     depth.customProgramCacheKey = () => 'terrain-caster'
-    this.mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
-    this.mesh.customDepthMaterial = depth
-    this.mesh.castShadow = true
-    this.mesh.frustumCulled = false
-    this.mesh.visible = false
-    this.mesh.name = 'Ground shadow'
+    const mesh = new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }))
+    mesh.customDepthMaterial = depth
+    mesh.castShadow = true
+    mesh.frustumCulled = false
+    mesh.name = 'Ground shadow'
+    return mesh
   }
 
-  /** Around a point (Unity space) for shadows that reach this far from it. */
-  place(x: number, z: number, radius: number) {
+  /** Around a point (Unity space) for shadows that reach this far from it, and with the rest of the map if it `isWhole`. */
+  place(x: number, z: number, radius: number, isWhole = false) {
+    if (isWhole && !this.whole) {
+      this.whole = this.make(WHOLE_QUADS, this.wholeBox)
+      this.mesh.add(this.whole)
+      this.whole.updateWorldMatrix(true, false)
+    }
+    if (this.whole) this.whole.visible = isWhole
+    if (isWhole) {
+      const { x: left, y: bottom, z: width, w: height } = this.uniforms.terrainRect.value as THREE.Vector4
+      const whole = Math.max(width, height)
+      this.wholeBox.value.set(left + width / 2, bottom + height / 2, whole, 0.5 + (whole / WHOLE_QUADS) * 0.35)
+    }
     const size = radius * 2 * CASTER_WIDE
     const cell = size / CASTER_QUADS
     // On its own grid, so its shadows don't move along.
@@ -146,9 +167,11 @@ if (hasHoles > 0.5 && texture2D(tAlpha, vCasterUv).r < 0.5) discard;`
   }
 
   dispose() {
-    this.mesh.geometry.dispose()
-    ;(this.mesh.material as THREE.Material).dispose()
-    this.mesh.customDepthMaterial?.dispose()
+    for (const mesh of [this.mesh, this.whole]) {
+      mesh?.geometry.dispose()
+      ;(mesh?.material as THREE.Material | undefined)?.dispose()
+      mesh?.customDepthMaterial?.dispose()
+    }
   }
 }
 

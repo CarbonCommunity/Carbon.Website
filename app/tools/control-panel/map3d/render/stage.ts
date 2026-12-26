@@ -1,5 +1,9 @@
 import * as THREE from 'three'
 
+/** Shadows of things out of the picture are followed this far (m), in so many steps. */
+const SHADOW_FALL = 1500
+const FALL_STEPS = 12
+
 /** So many places stand for a whole move. */
 const MOST = 16
 
@@ -14,12 +18,13 @@ export class Stage {
 
   private readonly sphere = new THREE.Sphere()
 
-  /** `path` are places along the way, close to each other, and `views` what the camera sees at some of them (Unity space). `focus` is what is looked at (three.js space), and `shadows` how far around it they reach (m). */
+  /** `path` are places along the way, close to each other, and `views` what the camera sees at some of them (Unity space). `focus` is what is looked at (three.js space), `shadows` how far around it everything counts (m), and `sun` is where the light comes from (Unity space). */
   constructor(
     path: [number, number, number][],
     readonly focus: THREE.Vector3,
     readonly shadows: number,
-    private readonly views: THREE.Frustum[]
+    private readonly views: THREE.Frustum[],
+    private readonly sun: () => THREE.Vector3
   ) {
     const step = Math.max(1, (path.length - 1) / (MOST - 1))
     for (let at = 0; at < path.length; at += step) this.places.push(...path[Math.round(at)])
@@ -53,7 +58,17 @@ export class Stage {
     const { sphere } = this
     sphere.center.addVectors(min, max).multiplyScalar(0.5)
     sphere.radius = min.distanceTo(max) / 2 + extent + 20
-    return this.views.some((x) => x.intersectsSphere(sphere))
+    if (this.views.some((x) => x.intersectsSphere(sphere))) return true
+    // Its shadow falls away from the sun, the farther the lower that is.
+    const sun = this.sun()
+    if (sun.y < 0.02) return false
+    const fall = Math.min(SHADOW_FALL, (max.y - min.y + extent) / sun.y)
+    const steps = Math.min(FALL_STEPS, Math.ceil(fall / sphere.radius))
+    for (let i = 0; i < steps; i++) {
+      sphere.center.addScaledVector(sun, -fall / steps)
+      if (this.views.some((x) => x.intersectsSphere(sphere))) return true
+    }
+    return false
   }
 
   /** The box around all of it, on the ground. */

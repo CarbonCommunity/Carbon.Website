@@ -479,6 +479,9 @@ export class MotionLayer {
     return mesh
   }
 
+  /** For pictures and videos everything in them has a shadow. */
+  isFilmed = false
+
   /** What is close enough to draw, to read or to have a shadow. */
   private choose(camera: THREE.Vector3, now: number) {
     this.near = []
@@ -510,12 +513,12 @@ export class MotionLayer {
       unit.shown = shown
       if (shown.length || (unit.lamps.length && distance < LAMP_RANGE + AHEAD)) this.near.push(unit)
       const size = unit.reach / Math.max(1, distance)
-      const casts = shown.some((x) => x.part.item.castShadows && !x.skinned) && distance < SHADOW_RANGE && size > SHADOW_LEAST
+      const casts = shown.some((x) => x.part.item.castShadows && !x.skinned) && (this.isFilmed || (distance < SHADOW_RANGE && size > SHADOW_LEAST))
       if (casts) casters.push({ unit, size })
       else this.setShadow(unit, false)
     }
     casters.sort((a, b) => b.size - a.size)
-    casters.forEach(({ unit }, i) => this.setShadow(unit, i < MOST_SHADOWS))
+    casters.forEach(({ unit }, i) => this.setShadow(unit, i < MOST_SHADOWS || this.isFilmed))
     for (const [key, batch] of this.batches) {
       if (!batch.isReady || now - batch.used < KEEP) continue
       this.batches.delete(key)

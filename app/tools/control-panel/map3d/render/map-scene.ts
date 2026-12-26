@@ -26,7 +26,7 @@ import { Player } from './player'
 import type { Movement } from './player-motion'
 import { MotionLayer } from './motion-layer'
 import { type LoadProgress, type MemoryUse, PropLoader } from './prop-loader'
-import { PropRenderer } from './prop-renderer'
+import { PropRenderer, type ShadowView } from './prop-renderer'
 import { ProgramTuning } from './program-tuning'
 import { ShaderWarmup } from './shader-warmup'
 import { SkyEnvironment } from './sky-environment'
@@ -338,6 +338,14 @@ export class MapScene {
     this.props.occlusion = this.occlusion
     this.impostors = new Impostors(this.renderer, this.shared, this.budget, this.renderOnly, (objects) => this.warmup.prepare(objects))
     this.props.setImpostors(this.impostors)
+    // In pictures and videos each size of them has its own things in it.
+    this.environment.shadowTiles.onTile = (radius, inner) => {
+      const view = this.shadowView!
+      const least = radius / this.environment.sun.shadow.mapSize.x
+      this.props.updateCasters({ ...view, radius, inner, least })
+      this.props.beginShadows()
+      this.terrain?.caster.place(view.center.x, view.center.z, radius, true)
+    }
     // What casts shadows isn't what is in view, so props are swapped for the shadow pass.
     const { shadow } = this.environment.sun
     const updateMatrices = shadow.updateMatrices.bind(shadow)
@@ -1414,6 +1422,8 @@ export class MapScene {
   setStage(way: FilmView[] | null, settings = this.settings, memory = 1) {
     const stage = way && this.stageOf(way)
     for (const part of [this.terrain, this.paths, this.grass, this.environment]) if (part) part.stage = stage
+    this.environment.filmScale = memory < 1 ? 0.75 : memory > 1 ? 1.25 : 1
+    if (this.loader?.motion) this.loader.motion.isFilmed = !!stage
     this.setSettings(settings)
     this.props.setStage(stage)
     this.loader?.setStage(stage, memory)
@@ -1434,7 +1444,7 @@ export class MapScene {
       camera.updateMatrixWorld()
       return new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(MIRROR))
     })
-    return new Stage(way.map(({ position: [x, y, z] }) => [x, y, -z]), focus, shadows, views)
+    return new Stage(way.map(({ position: [x, y, z] }) => [x, y, -z]), focus, shadows, views, () => this.environment.lightDirection)
   }
 
   /** Of the things on the map, how many came in so far and how many are still to come. */
@@ -1448,6 +1458,7 @@ export class MapScene {
   }
 
   private isBlind = false
+  private shadowView: ShadowView | null = null
 
   private lensLook: LensLook | null = null
   private readonly lensWay: [THREE.Matrix4, THREE.Matrix4] = [new THREE.Matrix4(), new THREE.Matrix4()]
@@ -1654,9 +1665,10 @@ export class MapScene {
     this.tuning.update()
     this.gpuTimer.begin()
     this.renderer.info.reset()
-    const shadowView = this.environment.updateShadow(this.walking ? this.camera.position : this.controls.target, this.camera.position, this.props.version)
+    const shadowView = this.environment.updateShadow(this.walking ? this.camera.position : this.controls.target, this.camera.position, this.props.version, this.camera.fov)
+    if (shadowView) this.shadowView = shadowView
     this.environment.movingShadows.prepare()
-    if (shadowView && (this.props.updateCasters(shadowView) || !shadowView.isKept)) {
+    if (shadowView && !this.environment.stage && (this.props.updateCasters(shadowView) || !shadowView.isKept)) {
       this.environment.drawShadows()
       this.terrain?.caster.place(shadowView.center.x, shadowView.center.z, shadowView.radius)
     }
