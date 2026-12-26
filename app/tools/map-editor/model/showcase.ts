@@ -64,9 +64,10 @@ export interface Look {
   vignette: number
   /** The part of a frame's time that it is taken for. Only in videos. */
   motion: number
-  /** How blurred things are that aren't at the distance that is sharp. */
-  depth: number
-  /** That distance is what is in the middle, or `distance` in metres. */
+  /** How blurred things are that are closer than what is sharp, and those farther away. */
+  near: number
+  far: number
+  /** What is sharp is what is in the middle, or `distance` in metres. */
   focus: 'middle' | 'distance'
   distance: number
 }
@@ -153,7 +154,7 @@ export const newShowcase = (): ShowcaseData => ({
   scenes: [],
   pictures: { size: '4k', type: 'png' },
   video: { size: 'hd', fps: 60, join: 'cut' },
-  look: { vignette: 0.2, motion: 0.3, depth: 0.3, focus: 'middle', distance: 50 },
+  look: { vignette: 0.2, motion: 0.3, near: 0.3, far: 0.3, focus: 'middle', distance: 50 },
   mark: { kind: 'none', text: '', corner: 'bottom right', size: 0.05, opacity: 0.8, onPictures: true, onVideo: true },
   outro: { isOn: true, seconds: 4, title: '', line: '', hasLogo: true, isOverScene: true, color: '#ffffff', background: '#15160f' },
 })
@@ -208,7 +209,7 @@ export function readShowcase(file: unknown): { data: ShowcaseData; logo: string 
       })),
       pictures: { size: sizeOf(PICTURE_SIZES, pictures?.size ?? usual.pictures.size).id, type: oneOf(pictures?.type, ['png', 'jpg'] as const, 'png') },
       video: { size: sizeOf(VIDEO_SIZES, video?.size).id, fps: oneOf(video?.fps, [30, 60], 60), join: oneOf(video?.join, ['cut', 'fade'] as const, 'cut') },
-      look: { vignette: number(look?.vignette, 0, 1, usual.look.vignette), motion: number(look?.motion, 0, 1, usual.look.motion), depth: number(look?.depth, 0, 1, usual.look.depth), focus: oneOf(look?.focus, ['middle', 'distance'] as const, 'middle'), distance: number(look?.distance, DISTANCE.least, DISTANCE.most, usual.look.distance) },
+      look: { vignette: number(look?.vignette, 0, 1, usual.look.vignette), motion: number(look?.motion, 0, 1, usual.look.motion), near: number(look?.near ?? look?.depth, 0, 1, usual.look.near), far: number(look?.far ?? look?.depth, 0, 1, usual.look.far), focus: oneOf(look?.focus, ['middle', 'distance'] as const, 'middle'), distance: number(look?.distance, DISTANCE.least, DISTANCE.most, usual.look.distance) },
       ...readBrand({ mark, outro }),
     },
   }

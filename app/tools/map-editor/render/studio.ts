@@ -151,7 +151,8 @@ export class Studio {
     const { look, frame } = showcase
     if (tool.value !== 'showcase' || !look) return this.scene.setBlur(null)
     this.scene.setBlur({
-      blur: look.depth * SPREAD,
+      near: look.near * SPREAD,
+      far: look.far * SPREAD,
       focus: look.focus === 'middle' ? null : look.distance,
       pull: 0.12,
       part: frame.part,
@@ -329,7 +330,7 @@ export class Studio {
           await camera.arrive(Array.from({ length: PLACES + 1 }, (_, x) => path(x / PLACES)), (loading, canvas) => onProgress({ text, part: done / all, loading, toLoad }, canvas))
           for (let frame = 0; frame < count; frame++) {
             const view = path(count > 1 ? frame / (count - 1) : 0)
-            await camera.follow(view, frame ? 1 / fps : 0, look.depth > 0 || look.motion > 0)
+            await camera.follow(view, frame ? 1 / fps : 0, look.near > 0 || look.far > 0 || look.motion > 0)
             const second = (frame / Math.max(1, count - 1)) * scene.seconds
             camera.copy(view, context, look, wayAt(path, second, scene.seconds, look, fps), frame ? 1 / fps : null)
             drawVignette(context, width, height, look.vignette)
@@ -473,7 +474,8 @@ class FilmCamera {
   /** Draws it a last time, with what blurs it, and takes the picture before the page gets to do anything else. */
   copy(view: CameraView, context: CanvasRenderingContext2D, look: Look, way: [CameraView, CameraView] | null, sinceLast: number | null) {
     const blur = {
-      blur: look.depth * SPREAD,
+      near: look.near * SPREAD,
+      far: look.far * SPREAD,
       focus: look.focus === 'middle' ? null : look.distance,
       // Right there after a cut.
       pull: sinceLast === null ? 1 : 1 - Math.exp(-sinceLast / PULL),
@@ -481,7 +483,7 @@ class FilmCamera {
       way: way && (way.map(filmView) as [FilmView, FilmView]),
     }
     // Edges between sharp and blurred things are only smooth in several pictures together.
-    const count = blur.blur || way ? (sinceLast === null && !way ? 8 : BLURRED) : 1
+    const count = blur.near || blur.far || way ? (sinceLast === null && !way ? 8 : BLURRED) : 1
     for (let i = 0; i < count; i++) {
       this.scene.setBlur(i ? { ...blur, pull: 0 } : blur)
       this.scene.film(filmView(view), 0)

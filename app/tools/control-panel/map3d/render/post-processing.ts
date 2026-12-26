@@ -806,7 +806,7 @@ export class PostProcessing {
       }
     }
 
-    const hasLens = !!look && (look.blur > 0 || !!look.way)
+    const hasLens = !!look && (look.near > 0 || look.far > 0 || !!look.way)
     if (hasLens) this.lens.prepare(this.fullWidth, this.fullHeight)
     else if (!isFilming) this.lens.rest()
     this.draw(this.composite, hasLens ? this.lens.input : null)

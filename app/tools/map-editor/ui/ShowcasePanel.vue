@@ -283,12 +283,14 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
         <p class="note">Smears what goes by fast, only in the video. 50% is what film cameras do. Play a scene to see it.</p>
       </section>
       <section>
-        <RangeField :model-value="data.look.depth" label="Depth of field" :min="0" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setLook({ depth: value }, 'depth')" />
-        <template v-if="data.look.depth">
+        <h3>Depth of field</h3>
+        <RangeField :model-value="data.look.near" label="Near blur" :min="0" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setLook({ near: value }, 'near')" />
+        <RangeField :model-value="data.look.far" label="Far blur" :min="0" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => setLook({ far: value }, 'far')" />
+        <template v-if="data.look.near || data.look.far">
           <div class="named"><span>Sharp</span><div class="segments" role="group" aria-label="What is sharp"><button type="button" title="What is in the middle of the frame. In a video it follows softly" :aria-pressed="data.look.focus === 'middle'" @click="setLook({ focus: 'middle' }, 'focus')">The middle</button><button type="button" title="Always the same distance from the camera" :aria-pressed="data.look.focus === 'distance'" @click="setLook({ focus: 'distance' }, 'focus')">A distance</button></div></div>
           <RangeField v-if="data.look.focus === 'distance'" :model-value="data.look.distance" label="Distance" :min="DISTANCE.least" :max="DISTANCE.most" unit="m" @update:model-value="(value) => setLook({ distance: value }, 'distance')" />
         </template>
-        <p class="note">Blurs what is closer or farther than that. It shows most around things close to the camera. Wide views stay sharp, or the map would look like a miniature.</p>
+        <p class="note">Near is what is closer than the sharp part, far is what is behind it. It shows most around things close to the camera. Wide views stay sharp, or the map would look like a miniature.</p>
       </section>
     </template>
 

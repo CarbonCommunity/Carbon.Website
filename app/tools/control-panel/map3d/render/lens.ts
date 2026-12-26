@@ -2,8 +2,10 @@ import * as THREE from 'three'
 
 /** What a real camera would add to the picture. */
 export interface LensLook {
-  /** How far things far behind what is sharp are spread out, as a part of the picture's height. 0 is none. */
-  blur: number
+  /** How far things right in front of the camera are spread out, as a part of the picture's height. 0 is none. */
+  near: number
+  /** The same for things far behind what is sharp. */
+  far: number
   /** What is sharp, in metres. Null for what is in the middle, found by itself. */
   focus: number | null
   /** How much of the way to the next distance it goes with this picture, 1 for all of it. */
@@ -39,7 +41,8 @@ uniform sampler2D tDepth;
 uniform vec2 unproject;
 uniform vec2 texel;
 uniform float focus;
-/** In pixels. */
+/** In pixels, of what is closer than that and what is farther, and the larger of the two. */
+uniform vec2 sizes;
 uniform float most;
 uniform float frame;
 varying vec2 vUv;
@@ -50,7 +53,7 @@ float farAt(vec2 uv) {
 float sizeAt(float far) {
   // Things a bit closer or farther are sharp too.
   float off = far > focus ? (1.0 - focus / far - 0.2) / 0.8 : (focus / far - 1.25) * 0.8;
-  return clamp(off, 0.0, 1.0) * most;
+  return clamp(off, 0.0, 1.0) * (far > focus ? sizes.y : sizes.x);
 }
 // Lights stay bright when they are spread out.
 vec3 light(vec2 uv) {
@@ -214,7 +217,7 @@ export class Lens {
   ) {
     const { unproject, texel, size } = this
     this.finder = pass(FOCUS_FRAGMENT, { tDepth: depth, unproject, reach: new THREE.Vector2() })
-    this.blur = pass(BLUR_FRAGMENT, { tInput: this.input.texture, tDepth: depth, unproject, texel, focus: 1, most: 1, frame: 0 }, { SAMPLES: 140 })
+    this.blur = pass(BLUR_FRAGMENT, { tInput: this.input.texture, tDepth: depth, unproject, texel, focus: 1, sizes: new THREE.Vector2(), most: 1, frame: 0 }, { SAMPLES: 140 })
     this.mover = pass(MOVED_FRAGMENT, { tDepth: depth, unproject, size, toStart: new THREE.Matrix4(), toEnd: new THREE.Matrix4(), reversed: 0, most: 1 })
   }
 
@@ -232,12 +235,14 @@ export class Lens {
     let from = this.input
     // Several of the same picture have other grain each, and none together.
     this.blur.uniforms.frame.value = this.motion.uniforms.frame.value = this.frame = isFilming ? (this.frame + 1) % 16 : 0
-    if (look.blur > 0) {
+    if (look.near > 0 || look.far > 0) {
       this.findFocus(look, camera, isFilming, draw)
       const u = this.blur.uniforms
       u.focus.value = this.focus
       const angle = Math.tan((camera.fov * Math.PI) / 360) * look.part
-      u.most.value = look.blur * height * look.part * Math.min(1, CLOSE / this.focus) * Math.min(1.5, USUAL_ANGLE / angle)
+      const by = height * look.part * Math.min(1, CLOSE / this.focus) * Math.min(1.5, USUAL_ANGLE / angle)
+      u.sizes.value.set(look.near, look.far).multiplyScalar(by)
+      u.most.value = Math.max(look.near, look.far) * by
       const to = look.way ? this.blurred : null
       if (to) to.setSize(width, height)
       draw(this.blur, to)
