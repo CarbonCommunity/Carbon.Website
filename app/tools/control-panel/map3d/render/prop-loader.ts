@@ -1332,6 +1332,11 @@ export class PropLoader implements PathResources {
     return this.reach < 1 || this.full || (this.used > this.memoryBudget * STAGE_FULL && this.waiting > 0)
   }
 
+  /** How many things came in so far, and how many are still to come. Null until it is known what a new scene needs. */
+  get progressOfStage() {
+    return this.isStageNew ? null : { done: this.stats.loaded, left: this.waiting + this.inFlight }
+  }
+
   /** What isn't of use for it is still there. */
   private isStageNew = false
 

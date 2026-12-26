@@ -1419,6 +1419,11 @@ export class MapScene {
     return new Stage(way.map(({ position: [x, y, z] }) => [x, y, -z]), focus, shadows, views)
   }
 
+  /** Of the things on the map, how many came in so far and how many are still to come. */
+  get load() {
+    return this.loader ? this.loader.progressOfStage : { done: 0, left: 0 }
+  }
+
   /** Not everything there is to show fits into the memory. */
   get isShortOfMemory() {
     return !!this.loader?.isShort

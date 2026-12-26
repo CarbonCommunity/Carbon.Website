@@ -31,6 +31,9 @@ const LEVELS: Record<RenderQuality, { from: number; memory: number; passes: numb
   medium: { from: 3, memory: 1, passes: 32, framePasses: 3 },
   high: { from: 0, memory: 2, passes: 48, framePasses: 3 },
 }
+/** While it loads, what is there already is drawn this often (ms), but never for more than one part in so many of the time. */
+const LOOK_EVERY = 1200
+const LOOK_SHARE = 8
 /** The way of a scene is looked at in so many places. */
 const PLACES = 240
 /** Everything in view has to be there first. After this long it goes on without (ms). */
@@ -46,9 +49,21 @@ const THUMB = 192
 
 export interface FilmProgress {
   text: string
-  /** From 0 to 1. */
+  /** How much of it is drawn, from 0 to 1. */
   part: number
+  /** While a scene is being loaded: how far that is, and in words. */
+  loading?: Loading
+  /** Scenes that still have to be loaded, with this one. */
+  toLoad: number
 }
+
+export interface Loading {
+  part: number
+  text: string
+  /** Something people should know about it. */
+  note: string
+}
+type OnLoading = (loading: Loading, canvas?: HTMLCanvasElement) => void
 
 export interface MadeFile {
   /** Not all of what the quality asks for fit into the memory. */
@@ -261,20 +276,20 @@ export class Studio {
     const { canvas, context } = canvasOf(width, height)
     await this.film(width, height, signal, async (camera) => {
       for (const [i, shot] of shots.entries()) {
-        const tell = (part: number) => onProgress({ text: shots.length > 1 ? `${shot.name}, ${i + 1} of ${shots.length}` : shot.name, part: (i + part) / shots.length })
-        tell(0)
+        const text = shots.length > 1 ? `${shot.name}, ${i + 1} of ${shots.length}` : shot.name
+        const toLoad = shots.length - i
         camera.setHour(shot.hour)
-        await camera.arrive([shot], (part) => tell(part * 0.6))
+        await camera.arrive([shot], (loading, canvas) => onProgress({ text, part: i / shots.length, loading, toLoad }, canvas))
         const { passes } = camera.level
         for (let pass = 0; pass < passes; pass++) {
           await camera.draw(shot, 0)
-          tell(0.6 + (pass / passes) * 0.4)
+          onProgress({ text, part: (i + pass / passes) / shots.length, toLoad: toLoad - 1 })
         }
         // Drawn once more, as the page did something else since.
         camera.copy(shot, context, look, null, null)
         drawVignette(context, width, height, look.vignette)
         if (mark.onPictures) drawMark(context, width, height, mark, logo, brand.name)
-        onProgress({ text: shot.name, part: (i + 1) / shots.length }, canvas)
+        onProgress({ text, part: (i + 1) / shots.length, toLoad: toLoad - 1 }, canvas)
         const type = pictures.type === 'png' ? 'image/png' : 'image/jpeg'
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.95))
         if (!blob) throw new Error('The browser couldn’t make a picture of this size.')
@@ -301,9 +316,10 @@ export class Studio {
         for (const [i, scene] of scenes.entries()) {
           const path = pathOf(scene)
           const count = Math.max(1, Math.round(scene.seconds * fps))
-          onProgress({ text: `Loading what ${scene.name} shows`, part: done / all })
+          const text = `${scene.name}, ${i + 1} of ${scenes.length}`
+          const toLoad = scenes.length - i
           camera.setHour(scene.hour)
-          await camera.arrive(Array.from({ length: PLACES + 1 }, (_, x) => path(x / PLACES)))
+          await camera.arrive(Array.from({ length: PLACES + 1 }, (_, x) => path(x / PLACES)), (loading, canvas) => onProgress({ text, part: done / all, loading, toLoad }, canvas))
           for (let frame = 0; frame < count; frame++) {
             const view = path(count > 1 ? frame / (count - 1) : 0)
             await camera.follow(view, frame ? 1 / fps : 0, look.depth > 0 || look.motion > 0)
@@ -322,7 +338,7 @@ export class Studio {
             }
             await file.add()
             isReduced = camera.isReduced
-            onProgress({ text: `${scene.name}, ${i + 1} of ${scenes.length}`, part: ++done / all }, canvas)
+            onProgress({ text, part: ++done / all, toLoad: toLoad - 1 }, canvas)
           }
         }
       })
@@ -330,7 +346,7 @@ export class Studio {
         signal.throwIfAborted()
         drawOutro(context, width, height, outro, logo, brand.name, frame / fps, last)
         await file.add()
-        onProgress({ text: 'Outro', part: Math.min(1, ++done / all) }, canvas)
+        onProgress({ text: 'Outro', part: Math.min(1, ++done / all), toLoad: 0 }, canvas)
         if (frame % 4 === 0) await breathe()
       }
       const { blob, ending } = await file.finish()
@@ -378,42 +394,65 @@ class FilmCamera {
   }
 
   /** Draws it, and lets the page do what waits, like putting in what was read. */
-  async draw(view: CameraView, seconds: number, isBlind = false) {
+  async draw(view: CameraView, seconds: number, isBlind = false, onDrawn?: (canvas: HTMLCanvasElement) => void) {
     this.scene.film(filmView(view), seconds, isBlind)
     const gl = this.scene.renderer.getContext()
     // Waits for the graphics card, or its work would pile up.
     gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixel)
     if (gl.isContextLost()) throw new Error('The graphics card gave up on it. Reload the page and try a smaller size.')
+    // It is gone after that.
+    onDrawn?.(this.scene.renderer.domElement)
     await breathe()
     this.signal.throwIfAborted()
   }
 
   /** After a cut: waits until everything is there that shows anywhere on the way, so nothing comes in later. */
-  async arrive(way: CameraView[], onPart: (part: number) => void = () => {}) {
+  async arrive(way: CameraView[], onLoading: OnLoading) {
     const view = way[0]
+    let note = ''
     // What the last scene had no room for won't fit for this one either.
     for (; ; this.quality++) {
       const isLast = this.quality === this.settings.length - 1
       this.scene.setStage(way.map(filmView), this.settings[this.quality], this.level.memory)
-      await this.settle(view, onPart, !isLast)
+      await this.settle(view, (loading, canvas) => onLoading({ ...loading, note }, canvas), !isLast)
       if (isLast || !this.scene.isShortOfMemory) break
+      note = 'Not all of it fits into the memory, so things far away get simpler.'
     }
     // They are drawn anew when something comes in, but not at once.
     this.scene.environment.redrawShadows()
     for (let pass = 0; pass < CALM; pass++) await this.draw(view, 0.05)
   }
 
-  private async settle(view: CameraView, onPart: (part: number) => void, canGiveUp: boolean) {
+  private async settle(view: CameraView, onLoading: OnLoading, canGiveUp: boolean) {
     const start = performance.now()
+    const { done: before } = this.scene.load ?? { done: 0 }
+    let part = 0
+    let next = 0
+    const tell = (canvas?: HTMLCanvasElement) => {
+      const { load } = this.scene
+      if (!load) return onLoading({ part: 0, text: 'Looking for everything in view', note: '' }, canvas)
+      const done = load.done - before
+      // More turns up on the way, but it never goes back.
+      if (load.left || part) part = Math.max(part, done / Math.max(1, done + load.left))
+      const text = load.left ? `Loading models and textures: ${done.toLocaleString('en-US')} done, ${load.left.toLocaleString('en-US')} to go` : 'Finishing textures, roads and grass'
+      onLoading({ part: load.left ? part : 1, text, note: '' }, canvas)
+    }
     let calm = 0
     let time = 0
     while (time < OPENING_MOST && (time < OPENING_LEAST || calm < CALM)) {
       // Drawing all of it for nobody to see would only hold up the loading.
-      await this.draw(view, 0.2, !this.scene.isSettled)
+      // Now and then they get to see how far it is.
+      const now = performance.now()
+      if (now >= next) {
+        await this.draw(view, 0.2, false, tell)
+        next = performance.now() + Math.max(LOOK_EVERY, (performance.now() - now) * LOOK_SHARE)
+      } else {
+        await this.draw(view, 0.2, !this.scene.isSettled)
+        tell()
+      }
       if (canGiveUp && this.scene.isShortOfMemory) return
       calm = this.scene.isSettled ? calm + 1 : 0
       time = performance.now() - start
-      onPart(1 - 1 / (1 + time / 4000))
     }
   }
 

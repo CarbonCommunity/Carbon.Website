@@ -2,7 +2,7 @@
 import { Download, FolderDown, X } from '@lucide/vue'
 import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import { editorKey, type ShowcaseJob } from '../editor'
-import type { MadeFile } from '../render/studio'
+import type { FilmProgress, Loading, MadeFile } from '../render/studio'
 import { useShowcase } from './use-showcase'
 
 /** Makes the pictures or the video, shows how far that is, and saves what came out. */
@@ -29,6 +29,10 @@ const made = shallowRef<Made[]>([])
 const text = ref('Getting ready')
 const part = ref(0)
 const left = ref('')
+const loading = shallowRef<Loading | null>(null)
+/** Since it began (s). */
+const seconds = ref(0)
+const clock = computed(() => `${Math.floor(seconds.value / 60)}:${String(seconds.value % 60).padStart(2, '0')}`)
 const isWorking = ref(true)
 const problem = ref('')
 const note = ref('')
@@ -41,18 +45,29 @@ const PREVIEW_EVERY = 120
 const title = computed(() => (isWorking.value ? (isVideo ? 'Making the video' : 'Making pictures') : problem.value ? 'That didn’t work' : isVideo ? 'The video is ready' : made.value.length === 1 ? 'The picture is ready' : `${made.value.length} pictures are ready`))
 const sizeOfFile = (x: MadeFile) => `${x.width} × ${x.height}, ${(x.blob.size / 1048576).toFixed(1)} MB`
 
-let begun = 0
+const begun = performance.now()
 let shown = 0
+/** How long loading took so far (ms), how many scenes that was for, and when this one began to. */
+let loadTime = 0
+let loads = 0
+let loadingSince = 0
 
-function tell(progress: { text: string; part: number }, canvas?: HTMLCanvasElement) {
+function tell(progress: FilmProgress, canvas?: HTMLCanvasElement) {
   const now = performance.now()
   text.value = progress.text
   part.value = editor.showcase.part = progress.part
-  begun ||= now
-  // The first seconds say little about the rest.
-  const time = (now - begun) / 1000
-  if (time > 8 && progress.part > 0.03) {
-    const rest = (time / progress.part) * (1 - progress.part)
+  seconds.value = Math.floor((now - begun) / 1000)
+  loading.value = progress.loading ?? null
+  if (progress.loading) loadingSince ||= now
+  else if (loadingSince) {
+    loadTime += now - loadingSince
+    loads++
+    loadingSince = 0
+  }
+  // The first seconds say little about the rest. Loading and drawing don't take the same time.
+  const time = (now - begun - loadTime) / 1000
+  if (!progress.loading && time > 3 && progress.part > 0.03) {
+    const rest = (time / progress.part) * (1 - progress.part) + (loads ? (progress.toLoad * loadTime) / loads / 1000 : 0)
     left.value = rest < 60 ? 'Less than a minute left' : `About ${Math.round(rest / 60) === 1 ? 'a minute' : `${Math.round(rest / 60)} minutes`} left`
   }
   if (!canvas || !preview.value || now - shown < PREVIEW_EVERY) return
@@ -155,9 +170,16 @@ onBeforeUnmount(() => {
       <button v-if="!isWorking" type="button" class="icon" aria-label="Close" @click="close"><X :size="15" /></button>
     </header>
     <div v-if="isWorking" class="work">
-      <canvas ref="preview" :width="PREVIEW" height="360" aria-hidden="true" />
+      <div class="view">
+        <canvas ref="preview" :width="PREVIEW" height="360" aria-hidden="true" />
+        <div v-if="loading" class="loading">
+          <p>{{ loading.text }}</p>
+          <div class="bar" role="progressbar" aria-label="Loading" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(loading.part * 100)"><i :style="{ width: `${loading.part * 100}%` }" /></div>
+          <p v-if="loading.note">{{ loading.note }}</p>
+        </div>
+      </div>
       <div class="bar" role="progressbar" :aria-label="title" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="Math.round(part * 100)"><i :style="{ width: `${part * 100}%` }" /></div>
-      <footer><p>{{ text }}<small v-if="left">{{ left }}</small></p><button type="button" class="button" @click="stop.abort()">Stop</button></footer>
+      <footer><p>{{ loading ? `Getting ${text} ready` : text }}<small>{{ clock }}</small><small v-if="left">{{ left }}</small></p><button type="button" class="button" @click="stop.abort()">Stop</button></footer>
     </div>
     <template v-else>
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
@@ -229,6 +251,20 @@ video {
   object-fit: contain;
 }
 
+.view {
+  position: relative;
+}
+
+.loading {
+  position: absolute;
+  inset: auto 0 0;
+  display: grid;
+  gap: 6px;
+  padding: 9px 12px;
+  background: rgb(12 13 9 / 0.82);
+  font-variant-numeric: tabular-nums;
+}
+
 .bar {
   height: 4px;
   background: var(--well);
@@ -253,6 +289,7 @@ footer p {
 }
 
 footer small {
+  font-variant-numeric: tabular-nums;
   margin-left: 10px;
   color: var(--faint);
   font-size: 12px;
