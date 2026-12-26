@@ -13,7 +13,7 @@ const props = defineProps<{ group: AccountGroup | null; accounts: Account[]; ava
 const emit = defineEmits<{ saved: []; close: [] }>()
 const { session } = usePanel()
 
-/** The owner can do everything anyway, and the ones with a password can't be in a group. */
+/** The owner can do everything anyway, and the ones with a password can't be in a group (@temporary passwords). */
 const staff = computed(() => props.accounts.filter((x) => x.steamId && !x.isOwner))
 
 const name = ref(props.group?.name ?? '')

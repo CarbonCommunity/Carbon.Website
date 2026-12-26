@@ -24,8 +24,9 @@ const warnings = computed(() => warningsFor(props.saved))
         <span class="command"><code>c.webpanel.setrelay</code><CopyButton text="c.webpanel.setrelay" /></span>
       </li>
       <li>The ID is the same as the one you typed.</li>
-      <li v-if="usesPassword(saved)">The password is the one in <code>carbon/config.webpanel.json</code>. Upper and lower case count. If the owner moved your account to Steam, turn the password off and sign in with that.</li>
-      <li v-else>Carbon is up to date. Older ones only take a password, which you can enter below the address.</li>
+      <!-- @temporary passwords: this one, and what the next one says about older versions. -->
+      <li v-if="usesPassword(saved)">Passwords are deprecated and go away with the wipe update. Until then, it is the one in <code>carbon/config.webpanel.json</code>. Upper and lower case count. If the owner moved your account to Steam, turn the password off and sign in with that.</li>
+      <li v-else>The server knows <code>c.webpanel.setowner</code>. If it doesn’t, it only takes a password for now, which you can enter below the address.</li>
       <li>The server can open connections to <code>panel.carbon-relay.workers.dev</code> on port 443.</li>
       <li>Carbon is new enough to have the relay. If it doesn’t know the command above, update it.</li>
     </ol>
@@ -39,8 +40,9 @@ const warnings = computed(() => warningsFor(props.saved))
         <span class="command"><code>c.webpanel.setport {{ port ?? '28507' }}</code><CopyButton :text="`c.webpanel.setport ${port ?? '28507'}`" /></span>
       </li>
       <li>The port is open for TCP in the firewall and at your host.</li>
-      <li v-if="usesPassword(saved)">The password is the one in <code>carbon/config.webpanel.json</code>. Upper and lower case count. If the owner moved your account to Steam, turn the password off and sign in with that.</li>
-      <li v-else>Carbon is up to date. Older ones only take a password, which you can enter below the address.</li>
+      <!-- @temporary passwords: this one, and what the next one says about older versions. -->
+      <li v-if="usesPassword(saved)">Passwords are deprecated and go away with the wipe update. Until then, it is the one in <code>carbon/config.webpanel.json</code>. Upper and lower case count. If the owner moved your account to Steam, turn the password off and sign in with that.</li>
+      <li v-else>The server knows <code>c.webpanel.setowner</code>. If it doesn’t, it only takes a password for now, which you can enter below the address.</li>
     </ol>
     <ol v-else>
       <li>The server starts with <code>+rcon.web 1</code> and a <code>+rcon.password</code>.</li>

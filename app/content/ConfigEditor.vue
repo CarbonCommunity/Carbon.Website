@@ -56,7 +56,7 @@ const changes = computed(() => {
 const lines = computed(() => (file.value ? jsonLines(withoutOxide(values.value), withoutOxide(file.value.default)) : []))
 const text = computed(() => lines.value.map((x) => x.text).join('\n'))
 
-/** Carbon makes up a password only when there is no file yet. */
+/** @temporary passwords, see app/tools/server/PASSWORDS.md. Carbon makes up a password only when there is no file yet. */
 const lacksPassword = computed(() => props.source === 'webpanel' && ((values.value.WebAccounts ?? []) as JsonObject[]).some((x) => !x.Password))
 
 /** Pasting this over a module that is on would switch it off. */
@@ -134,7 +134,7 @@ function readPasted() {
           <button type="button" class="button small primary" @click="copy"><Check v-if="isCopied" :size="15" /><Copy v-else :size="15" /> {{ isCopied ? 'Copied' : 'Copy file' }}</button>
         </div>
         <pre tabindex="0" :aria-label="`The finished ${file.path}`"><code><span v-for="(line, index) in lines" :key="index" class="line" :class="{ changed: line.isChanged }">{{ line.text }}</span></code></pre>
-        <p v-if="lacksPassword" class="next warning">An account without a password can’t connect. Fill one in, or start from your own file.</p>
+        <p v-if="lacksPassword" class="next warning">An account without a password can’t connect. Passwords are deprecated and go away with the wipe update. If your server knows <code>c.webpanel.setowner</code>, give people a Steam ID under <code>Accounts</code> instead.</p>
         <p v-if="turnsOff" class="next warning">With this file the module is off. To use the module, switch on <code>Enabled</code>.</p>
         <p class="next">
           Save it as <code>{{ file.path }}</code

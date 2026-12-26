@@ -12,7 +12,7 @@ const props = defineProps<{ account: Account | null; known: Account[]; groups: A
 const emit = defineEmits<{ saved: []; close: [] }>()
 const { session } = usePanel()
 
-/** It still has a password, and a Steam ID takes its place. */
+/** @temporary passwords: it still has a password, and a Steam ID takes its place. */
 const isReplacing = props.account !== null && !props.account.steamId
 
 const steamText = ref(props.account?.steamId ?? '')

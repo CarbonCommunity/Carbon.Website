@@ -5,6 +5,7 @@ import { RELAY } from './relay-address'
 
 const REASONS: Record<number, string> = {
   4000: 'The server ended the connection. Its Carbon may be a different version than this page expects.',
+  // @temporary passwords: this one, 4030 and NEEDS_STEAM.
   4003: 'The password is wrong.',
   4004: 'The server isn’t connected to the relay. It may be off, or the relay isn’t turned on there.',
   4008: 'The relay ended the connection because it got too many messages.',

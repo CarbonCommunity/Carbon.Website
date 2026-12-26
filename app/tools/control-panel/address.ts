@@ -4,7 +4,7 @@ import type { SavedServer } from '../server/servers'
 
 export type Target = Pick<SavedServer, 'Address' | 'Password' | 'Secure' | 'Bridge' | 'Relay'>
 
-/** Bridge only with an account from before signing in with Steam. */
+/** @temporary passwords: Bridge only with an account from before signing in with Steam. */
 export const usesPassword = (target: Target) => !target.Bridge || target.Password !== ''
 
 export const usesRelay = (target: Target) => target.Bridge && target.Relay

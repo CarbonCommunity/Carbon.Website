@@ -37,6 +37,7 @@ function connect() {
 
 function keep(link?: ServerLink) {
   connection.value = null
+  // @temporary passwords
   if (link instanceof BridgeConnection && link.isPasswordObsolete) target.value.Password = ''
   // RCON's password stays behind when someone changes their mind.
   const entry = add({ ...target.value }, link)

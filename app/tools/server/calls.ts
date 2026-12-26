@@ -50,7 +50,7 @@ export const accountPermissions = (server: ServerConnection) => server.call('Acc
 
 /** Someone who can sign in. Only the owner sees these. */
 export interface Account {
-  /** Empty for accounts from before Steam, which have a password. */
+  /** @temporary passwords: empty for accounts from before Steam, which have a password. */
   steamId: string
   name: string
   isOwner: boolean
@@ -108,7 +108,7 @@ async function changeAccount(answer: Promise<string>) {
   const problem = await answer
   if (problem) throw new Error(problem)
 }
-/** One that had a password, by its name, can be replaced. The password stops working then. */
+/** @temporary passwords: one that had a password, by its name, can be replaced. The password stops working then. */
 export const saveAccount = (server: ServerConnection, account: Pick<Account, 'steamId' | 'name' | 'permissions'>, available: Permission[], replaces?: string) =>
   changeAccount(
     server.call('SaveAccount', (r) => r.string(), (w) => {

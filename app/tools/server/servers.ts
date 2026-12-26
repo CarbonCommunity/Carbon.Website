@@ -179,6 +179,7 @@ function attach(entry: ServerEntry, connection: ServerLink) {
     watch(
       connection.state,
       ({ status }) => {
+        // @temporary passwords
         if (connection.isPasswordObsolete) entry.saved.Password = ''
         if (status === 'online' && connection.serverId) entry.saved.ServerId = connection.serverId
       },

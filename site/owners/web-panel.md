@@ -31,6 +31,10 @@ Connected to the relay. ID for the Control Panel: jzw253uuo3lcnehkxh5jg32d4domst
 [Sign in with Steam](/steam) on this site. **Add a server** in the Control Panel then has the whole command with your Steam ID in it.
 :::
 
+::: warning The server doesn't know `c.webpanel.setowner`?
+Then its version of Carbon still uses passwords. They work for now, but are deprecated and go away with the wipe update. See [Servers that still use passwords](#servers-that-still-use-passwords).
+:::
+
 ## Connect
 
 Open the [Control Panel](/tools/control-panel/), add a server and enter the ID. Then press **Sign in with Steam**. The window that opens says [what your Steam ID is used for](/steam), and goes on to Steam.
@@ -83,7 +87,7 @@ In the Control Panel, choose **Direct**. What the address is depends on where yo
 
 The first time you connect, the panel shows the server's ID. If you're on a network you don't trust, check that it's the one from the console.
 
-What you do is encrypted here as well, the same way as through the relay. Someone in between can't read it, change it or act as you. The exception is an account that still [has a password](#accounts-that-still-have-a-password).
+What you do is encrypted here as well, the same way as through the relay. Someone in between can't read it, change it or act as you. The exception is a server that [still uses passwords](#servers-that-still-use-passwords).
 
 ::: warning Browsers don't know that
 The address still starts with `ws://`, and a browser refuses to open one of those from a page on `https://`, like this site, unless the server is on your own computer. The ways below get around that.
@@ -122,6 +126,42 @@ Then connect to `panel.example.com` with **Connect with wss** on. Raise `MaxConn
 Use the relay if you can. Without it, ask your host for an extra TCP port and use it in `c.webpanel.setport`. The address is a `ws://` one, so your browser blocks it from this site.
 
 It does work from a copy of this site on your own computer. It is [open source](https://github.com/CarbonCommunity/Carbon.Documentation): with [Node.js](https://nodejs.org) installed, download it, run `npm install` and `npm run dev`, and open the Control Panel at the address it prints.
+
+## Servers that still use passwords
+
+::: warning Passwords are deprecated
+They go away with the wipe update. From then on Carbon has none, and everyone signs in with Steam. The Control Panel keeps taking passwords until servers had time to update.
+:::
+
+This is for servers that don't know `c.webpanel.setowner`. They have no relay and no signing in with Steam yet, only a port and passwords.
+
+### Connect with a password
+
+1. Give the panel a port and turn it on:
+
+```console
+c.webpanel.setport 28507
+c.webpanel.setenabled true
+```
+
+2. Open `carbon/config.webpanel.json`. Under `WebAccounts` is an account called `owner`, with a password that Carbon made up.
+3. In the Control Panel, add a server and choose **Direct**. Enter the address, turn on **Use a password instead of Steam** and enter the password.
+
+What the address is, and how to get around the browser refusing it, is under [Connect without the relay](#connect-without-the-relay).
+
+For more people, add more accounts to `WebAccounts`, each with its own `Password` and `Permissions`. Then run `c.webpanel.loadcfg`.
+
+::: warning The password isn't encrypted
+Whoever can listen in between can read it and use it from then on. [SSH](#you-can-log-in-with-ssh) or [a domain with a certificate](#you-have-a-domain) prevents that.
+:::
+
+### When you update to a Carbon without passwords
+
+The update deletes everything under `WebAccounts`, and the console lists the names once. **Write down before you update what each account may do.** Then:
+
+1. Run `c.webpanel.setowner` with your Steam ID.
+2. Open the server in the Control Panel and sign in with Steam. The password you saved for it in your browser is forgotten by itself.
+3. Open **Accounts** and add everyone again with their Steam ID.
 
 ## Give each person their own account
 
@@ -175,24 +215,6 @@ Then load the file. This disconnects everyone for a moment:
 ```console
 c.webpanel.loadcfg
 ```
-
-### Accounts that still have a password
-
-Accounts used to have a password each. They're under `WebAccounts` in the config file, and they keep working after you update. Nothing in there changes by itself. To move to Steam:
-
-1. Run `c.webpanel.setowner` with your Steam ID and sign in with Steam. If your browser has the server in its list with a password, open its settings there and turn **Use a password instead of Steam** off first.
-2. Open **Accounts**. The ones with a password have their own list at the end. Choose **Add Steam ID** for each. The rights stay, and that password stops working. Remove the one that was your own.
-3. Once nobody needs them, turn passwords off:
-
-```console
-c.webpanel.setpasswords false
-```
-
-::: warning A password without the relay isn't encrypted
-Whoever can listen in between can read it and use it from then on. Move those accounts first.
-:::
-
-Passwords will go away in a later version, so give new people a Steam ID.
 
 ### Rights that amount to full control
 

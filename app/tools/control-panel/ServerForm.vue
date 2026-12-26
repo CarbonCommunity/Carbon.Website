@@ -8,7 +8,7 @@ const model = defineModel<Target & { AutoConnect: boolean }>({ required: true })
 /** Set where the page already asks if it goes through the relay. */
 defineProps<{ isReachPicked?: boolean }>()
 const isVisible = ref(false)
-/** Only accounts from before signing in with Steam have one on Bridge, so it's out of the way there. */
+/** @temporary passwords: only accounts from before signing in with Steam have one on Bridge, so it's out of the way there. */
 const hasPassword = ref(model.value.Bridge && model.value.Password !== '')
 
 function togglePassword() {
@@ -34,7 +34,7 @@ const warnings = computed(() => warningsFor(model.value))
     </label>
     <label v-if="model.Bridge" class="check"
       ><input type="checkbox" :checked="hasPassword" @change="togglePassword" />
-      <span>Use a password instead of Steam<small>For accounts that still have one, and for servers with an older Carbon.</small></span></label
+      <span>Use a password instead of Steam <span class="tag warn">Deprecated</span><small>For servers that don’t know <code>c.webpanel.setowner</code> yet. Passwords go away with the wipe update.</small></span></label
     >
     <div v-if="!model.Bridge || hasPassword" class="labeled">
       <label for="server-password">{{ model.Bridge ? 'Password' : 'WebRCON password' }}</label>

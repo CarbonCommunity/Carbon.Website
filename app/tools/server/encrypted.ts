@@ -11,6 +11,7 @@ import type { SocketLike } from './link'
  *    A message that was changed, added, repeated or left out ends the connection.
  * 4. From then on it is a normal Bridge connection. Version 1 is for passwords, only through the relay, and sends it first.
  */
+/** @temporary passwords, see PASSWORDS.md. */
 const PASSWORD_VERSION = 1
 const VERSION = 2
 const KEY = 65

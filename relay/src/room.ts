@@ -10,7 +10,7 @@ import { isServer } from './identity'
  *   1 byte   OPEN, DATA, CLOSE or READY
  *   4 bytes  number of the panel, little-endian
  *   the rest OPEN: the panel's IP address. DATA: the message. CLOSE: from the server, 2 bytes close code.
- *            READY: from the server, once the panel's password was right.
+ *            READY: from the server, once the panel's password was right (@temporary passwords, see app/tools/server/PASSWORDS.md).
  */
 const OPEN = 1
 const DATA = 2

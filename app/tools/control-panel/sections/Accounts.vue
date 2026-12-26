@@ -57,6 +57,7 @@ const groupSort = useSort<AccountGroup, 'name' | 'members' | 'rights'>({
 })
 const people = computed(() => peopleSort.apply(rows.value.filter((x) => x.account.steamId)))
 /** From before Steam. They have no groups and no browsers. */
+/** @temporary passwords, see PASSWORDS.md beside the code of the connections. */
 const withPassword = computed(() => oldSort.apply(rows.value.filter((x) => !x.account.steamId)))
 const summaryOf = (rights: AccountPermissions) => (countOf(rights) >= available.value.length ? 'Every right' : `${countOf(rights)} of ${available.value.length} rights`)
 const detailOf = (rights: AccountPermissions) => (countOf(rights) < available.value.length ? areasOf(rights).join(', ') : '')
@@ -185,8 +186,8 @@ function saved() {
         <header>
           <KeyRound class="kind" :size="20" aria-hidden="true" />
           <div>
-            <h3 id="accounts-old">Old accounts with a password <span class="count numbers">{{ withPassword.length }}</span></h3>
-            <p class="small-text">From before signing in with Steam. A password works until you add a Steam ID or turn passwords off.</p>
+            <h3 id="accounts-old">Old accounts with a password <span class="count numbers">{{ withPassword.length }}</span> <span class="tag warn">Deprecated</span></h3>
+            <p class="small-text">Passwords go away with the wipe update, and these people can’t get in after that. Add their Steam IDs before. Each password stops working as soon as you do.</p>
           </div>
         </header>
         <div class="table old" role="table" aria-labelledby="accounts-old">

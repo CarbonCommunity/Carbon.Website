@@ -1645,7 +1645,7 @@
 	{
 		"name": "c.webpanel.setpasswords",
 		"kind": "console",
-		"help": "Should accounts from before signing in with Steam still get into the WebControlPanel with their password",
+		"help": "Deprecated, goes away with the wipe update. Should accounts from before signing in with Steam still get into the WebControlPanel with their password",
 		"file": "src/Carbon.Components/Carbon.Common/src/Carbon/CorePlugin/Core.Commands.WebPanel.cs",
 		"line": 41,
 		"auth": 2,

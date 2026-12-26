@@ -117,13 +117,13 @@
 	{
 		"key": "AllowPasswords",
 		"type": "bool",
-		"summary": "If the accounts in WebAccounts can connect with their password. Turn it off once everyone signs in with Steam.",
+		"summary": "Deprecated, goes away with the wipe update. If the accounts in WebAccounts can connect with their password. Turn it off once everyone signs in with Steam.",
 		"default": true
 	},
 	{
 		"key": "WebAccounts",
 		"type": "PasswordAccount[]",
-		"summary": "Accounts from before signing in with Steam. The password alone decides which one you get.",
+		"summary": "Deprecated, goes away with the wipe update. Accounts from before signing in with Steam. The password alone decides which one you get.",
 		"default": []
 	}
 ]

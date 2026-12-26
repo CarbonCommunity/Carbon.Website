@@ -7,7 +7,7 @@ import { requestForServer, steamIdIn } from './steam'
 import type { Reader, SignedIn, Writer } from './types'
 
 const LOGIN_VERSION = 1
-/** How the relay says that no password works on the server anymore. */
+/** @temporary passwords. How the relay says that no password works on the server anymore. */
 export const NEEDS_STEAM = 4010
 
 /** Of the codes a direct connection closes with. */
@@ -29,16 +29,18 @@ const readResult = (r: Reader) => ({ result: RESULTS[r.int32()] ?? 'invalid', st
 
 /**
  * Carbon's own panel connection: binary messages, every feature. The server's WebControlPanel.Login.cs describes how signing in works.
- * Accounts from before that, and older servers, take a password in the address. This still can too.
+ * @temporary passwords: accounts from before that, and older servers, take a password in the address, and this still can. See PASSWORDS.md
+ * for when that goes.
  */
 export class BridgeConnection extends SocketLink {
   readonly kind = 'bridge'
   readonly account = shallowRef<SignedIn | null>(null)
   /** Made from the server's key. Known once it proved that it has the key. */
   serverId = ''
-  /** The server turned out not to use its password anymore. */
+  /** @temporary passwords. The server turned out not to use its password anymore. */
   isPasswordObsolete = false
 
+  /** @temporary passwords */
   private password: string
   /** What Steam gave, for the next time it connects. It only works once. */
   private steamAnswer = ''
