@@ -45,6 +45,7 @@ import { fieldOf, GroundLayer, placeOf } from './ground-layer'
 import { Dots, type Line, Lines } from './lines'
 import { GrowthLayer } from './growth-layer'
 import { SpawnLayer } from './spawn-layer'
+import { Studio } from './studio'
 import { ObjectLayer } from './object-layer'
 import { GroundOverlay } from './overlay'
 import { Readout } from './readout'
@@ -127,6 +128,7 @@ export class EditorView {
   private readonly raycaster = new THREE.Raycaster()
   private readonly looking = new THREE.Vector3()
   private readonly navigation: Navigation
+  private readonly studio: Studio
   private placed: number[] = []
   private readonly frame: HTMLDivElement
   private document: MapDocument | null = null
@@ -199,7 +201,6 @@ export class EditorView {
     this.hoverMark = this.outlines.add('#ffffff', 1.5)
     this.copyMark = this.outlines.add('#7fd0ee', 1.5)
     this.picks = this.outlines.add(PICKED)
-    this.scene.onDrawn = this.outlines.draw
     this.scene.onWalkChange = this.onWalk
     this.scene.onNoclipChange = (isOn) => events.onNoclip(isOn)
     this.scene.player.onState = (state) => events.onPlayer(state)
@@ -207,8 +208,14 @@ export class EditorView {
     this.probe = new DepthProbe(this.scene)
     this.scene.surfaceAt = (at) => this.probe.surfaceAt(at)
     const { controls, renderer, camera } = this.scene
-    this.navigation = new Navigation(this.scene, { middle: () => this.middle(), altClick: (event) => this.pickUp(event), rightClick: (event) => void (event.shiftKey ? this.listUnder(event) : this.openMenu(event)) })
+    this.navigation = new Navigation(this.scene, { middle: () => this.middle(), altClick: (event) => this.pickUp(event), rightClick: (event) => void (this.isShowcase ? null : event.shiftKey ? this.listUnder(event) : this.openMenu(event)) })
     this.navigation.onPace = events.onPace
+    this.studio = new Studio(this.scene, this.navigation, editor)
+    editor.studio.value = this.studio
+    this.scene.onDrawn = () => {
+      this.studio.drawn()
+      this.outlines.draw()
+    }
     this.scope.run(() => watch(() => flySettings(editor.graphics), (value) => this.navigation.setFlySettings(value), { immediate: true }))
     const canvas = renderer.domElement
     canvas.setAttribute('aria-label', 'The map. Alt and the left button go around the selection, the right button looks around, the middle one moves the view and the wheel zooms.')
@@ -304,9 +311,10 @@ export class EditorView {
     // How much room each needs, before the brush asks.
     watch([() => editor.place.mix.map((x) => x.path), () => editor.place.isScatter, editor.client], ([paths, isScatter]) => isScatter && void editor.readShapes(paths.filter(Boolean)))
     watch(() => [editor.view.zones, editor.view.zoneRange], () => this.showZones())
-    watch(() => editor.view.growth, (isShown) => this.growth?.show(isShown))
+    watch(() => editor.view.growth || this.isShowcase, (isShown) => this.growth?.show(isShown))
     watch(() => editor.view.spawns, () => this.showSpawns())
-    watch(() => editor.view.water, (isShown) => (this.scene.showsWater = isShown), { immediate: true })
+    watch(() => editor.view.water || this.isShowcase, (isShown) => (this.scene.showsWater = isShown), { immediate: true })
+    watch(() => this.isShowcase, () => this.tidy())
     watch([editor.tool, () => editor.logic.tab, () => editor.logic.key, () => editor.view.zones], () => (this.zones.isDirty = true))
     watch(() => editor.logic.isDrawing, () => this.zones.cancel())
     watchEffect(() => {
@@ -321,8 +329,8 @@ export class EditorView {
     })
     watchEffect(() => {
       const size = editor.document.value?.size ?? 0
-      this.overlay.lines.draw(size, editor.view.grid && size ? gridOf(size).square : 0, editor.view.contours)
-      this.scene.setMarkersEnabled(editor.view.labels && !this.isWalking)
+      this.overlay.lines.draw(size, editor.view.grid && size && !this.isShowcase ? gridOf(size).square : 0, editor.view.contours && !this.isShowcase)
+      this.scene.setMarkersEnabled(editor.view.labels && !this.isWalking && !this.isShowcase)
     })
     watch(editor.client, () => this.seats.clear(), { flush: 'sync' })
     watch([editor.selected, editor.client], ([selected]) => this.readSeats(selected))
@@ -377,7 +385,7 @@ export class EditorView {
     this.showsMarks.value = false
     this.objects = new ObjectLayer(document, this.scene, this.editor.prefabs, this.editor.skins, () => this.shapes)
     this.objects.showZonesOf(this.editor.selection.value)
-    this.showZones()
+    this.tidy()
     this.stopListening = document.listen({ onItems: (change) => this.onItems(change), onGrid: (name, rect) => {
       this.ground?.change(name, rect)
       this.trialState = this.paintedState = ''
@@ -476,7 +484,7 @@ export class EditorView {
   private async startGrowth(client: AssetClient, objects: ObjectLayer, isCurrent: () => boolean) {
     const growth = new GrowthLayer(this.document!, this.scene.field!, (x, z) => this.scene.loader!.cellOf(x, z), (path, cell) => objects.spoil(path, cell))
     this.growth = objects.growth = growth
-    growth.show(this.editor.view.growth)
+    growth.show(this.editor.view.growth || this.isShowcase)
     const rules = await client.growth().catch(() => [])
     if (isCurrent() && this.growth === growth) growth.setRules(rules)
   }
@@ -713,22 +721,33 @@ export class EditorView {
 
   private showZones() {
     const { zones, zoneRange } = this.editor.view
-    this.objects?.setZonesShown(zones, zoneRange >= FAR_ZONES ? Infinity : zoneRange, !this.isWalking)
+    this.objects?.setZonesShown(zones && !this.isShowcase, zoneRange >= FAR_ZONES ? Infinity : zoneRange, !this.isWalking && !this.isShowcase)
   }
 
   private readonly onWalk = (isOn: boolean) => {
     this.isOver = this.wasLocked = false
     this.editor.spot.value = null
     this.dropDoors()
-    // On foot the map looks the way it does in the game, without names and what only helps editing.
+    this.tidy()
+    this.events.onWalk(isOn)
+  }
+
+  /** Pictures of the map are set up. */
+  private get isShowcase() {
+    return this.editor.tool.value === 'showcase'
+  }
+
+  /** On foot and for pictures the map looks the way it does in the game, without names and what only helps editing. */
+  private tidy() {
+    const isOn = this.isWalking || this.isShowcase
     this.scene.setMarkersEnabled(this.editor.view.labels && !isOn)
+    this.scene.others.isHidden = this.isShowcase
     this.showZones()
     const { picks, hoverMark, copyMark, routes, sketch, wires, objects } = this
     if (isOn) for (const x of [picks, hoverMark, copyMark]) x.clear()
     for (const group of [routes.group, sketch.group, wires.group, objects?.markers]) if (group) group.visible = !isOn
     this.zones.isVisible = !isOn
     this.scene.props.version++
-    this.events.onWalk(isOn)
   }
 
   /** The browser gives the mouse back on Escape and doesn't tell of the key. */
@@ -1000,6 +1019,7 @@ export class EditorView {
   }
 
   private readonly onDouble = () => {
+    if (this.isShowcase) return
     const { route, logic } = this.editor
     if (route.isDrawing || logic.isDrawing) return this.finishDrawing()
     if (this.editor.tool.value === 'select' || this.editor.nodes.value.size) return this.editor.focusSelection()
@@ -2543,6 +2563,8 @@ export class EditorView {
     this.doors?.dispose()
     this.brushes.dispose()
     this.ground?.dispose()
+    this.studio.dispose()
+    this.editor.studio.value = null
     this.navigation.dispose()
     this.isDisposed = true
     this.scope.stop()

@@ -71,6 +71,9 @@ export class OtherPlayers {
     private readonly shadows: () => MovingShadows
   ) {}
 
+  /** Nobody is in the pictures that are made of the map. */
+  isHidden = false
+
   /** Someone moved a moment ago. */
   get isMoving() {
     return performance.now() - this.movedAt < 500
@@ -200,12 +203,12 @@ export class OtherPlayers {
       this.follow(x, place, dt)
       const now = x.now!
       const away = Math.hypot(camera.position.x - now.x, camera.position.y - now.y - now.eyes, -camera.position.z - now.z)
-      const isDrawn = away > TOO_CLOSE && away < SEEN
+      const isDrawn = !this.isHidden && away > TOO_CLOSE && away < SEEN
       x.group.visible = isDrawn
       if (isDrawn) this.pose(x, now, away, dt, groundAt)
       else if (x.body) this.shadows().remove(x.body.whole)
       this.at.set(now.x, now.y + ABOVE, -now.z).project(camera)
-      const isInFront = this.at.x > -1 && this.at.x < 1 && this.at.y > -1 && this.at.y < 1 && away > TOO_CLOSE && this.isAhead(camera, now)
+      const isInFront = !this.isHidden && this.at.x > -1 && this.at.x < 1 && this.at.y > -1 && this.at.y < 1 && away > TOO_CLOSE && this.isAhead(camera, now)
       x.tag.hidden = !isInFront
       if (!isInFront) continue
       x.tag.style.transform = `translate(${Math.round((this.at.x * 0.5 + 0.5) * width)}px, ${Math.round((0.5 - this.at.y * 0.5) * height)}px) translate(-50%, -100%)`

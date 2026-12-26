@@ -70,6 +70,41 @@ Everyone can change everything, and Ctrl Z only takes back what you did yourself
 
 The map goes directly from your computer to theirs, so the people you share with can see your IP address, and you theirs. A small relay run by Carbon helps the computers find each other and never sees the map. To learn its own address, your browser asks a public server of Cloudflare or Google. Some company and mobile networks don't allow direct connections. Joining doesn't work there.
 
+## Make pictures and a video for a store page
+
+Open **Showcase** on the left, or press Y. The bright frame is what the picture will show. Shots, scenes, the watermark and the outro are saved in the map file, so they are there again when you or somebody else opens it. Servers ignore them.
+
+**Pictures**
+
+1. Move the camera, set the time of day and the field of view, and press **Keep this view**. Do that for every picture you want.
+2. Pick a size, up to 4K, or a square or upright one, and PNG or JPG.
+3. Press **Make the picture**, look at the result and save it.
+
+**Video**
+
+1. Look at what the scene is about, and pick a move, such as **Fly in** or **Go around**. For your own, pick **My own move**, go to the next view and add it with **+**. The camera goes through all keyframes in one smooth move.
+2. Add more scenes the same way, and put them in order. Each has its own length and time of day.
+3. Watch it with **Play all**. Then press **Make the video**. You get one MP4 file without sound, with a cut or a fade between the scenes.
+
+**Vertical videos**
+
+For TikTok, YouTube Shorts and Instagram Reels, set **Shape** to **Vertical**. The same scenes work in every shape, so you can make the wide video, switch, and make the vertical one too.
+
+- Look through the scenes again after switching. A vertical picture shows much less to the sides: go farther away, or raise the field of view, and press **Set to this view**.
+- Tall things fill it best, such as monuments, cliffs and towers. **Go around** and **Rise** suit it better than **Pan**.
+- Keep what matters inside the dashed line. The apps cover the rest with names, captions and buttons. The watermark and the outro keep clear of it by themselves. Paid ads can cover more, up to the lower third.
+- Keep it short, with scenes of 2 to 4 seconds, and begin with the best one.
+
+**Look**
+
+Set how much **vignette**, **motion blur** and **depth of field** there is, or drag them to 0% for none. Depth of field keeps what is in the middle of the frame sharp, or a distance you set. It shows around things close to the camera, and fades out in wide views, which would look like miniatures with it. Motion blur is only in videos.
+
+**Branding**
+
+Put your name or logo in a corner of the pictures and the video. The outro comes at the end of the video, with a title, a line of text and your logo. Your next map starts with the same ones.
+
+**Quality** is about your computer, not the map. **High** uses the finest models and textures of the game and a lot of memory, **Low** is for computers with little of it. In each of them, everything a scene shows is loaded before its first frame, so nothing pops in. A video takes longer to make than it plays. Open Rust's folder first, or the pictures only show the land and plain shapes.
+
 ## Show Steam skins
 
 Select one thing you placed, such as a box or a door, and type the number of a Steam skin into **Skin ID**. The map then shows that skin.

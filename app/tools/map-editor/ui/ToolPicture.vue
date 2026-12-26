@@ -26,6 +26,11 @@ defineProps<{ tool: string }>()
       <path class="road" d="M14 56 C60 56 60 32 104 34 S150 50 184 26" />
       <circle v-for="[x, y] in [[14, 56], [61, 45], [104, 34], [184, 26]]" :key="x" class="dot" :cx="x" :cy="y" r="3.5" />
     </template>
+    <template v-else-if="tool === 'showcase'">
+      <rect class="sea" width="196" height="66" />
+      <path class="land" d="M0 48 L38 22 L64 42 L104 14 L146 44 L170 30 L196 46 V66 H0Z" />
+      <g class="slide"><path class="frame" d="M34 19v-9h9M95 10h9v9M104 47v9h-9M43 56h-9v-9" /></g>
+    </template>
     <template v-else>
       <rect class="sea" width="196" height="66" />
       <path class="land" d="M72 33 q6 -17 28 -14 t28 13 q-2 15 -29 15 t-27 -14Z" />

@@ -13,6 +13,8 @@ import { EnvironmentVolumes, placeVolume } from './environment-volumes'
 import { LocalLights } from './local-lights'
 import { BURIED_RANGE, type Owner, type PendingContent, type Placement, type PropRenderer } from './prop-renderer'
 import type { ShaderWarmup } from './shader-warmup'
+import { stageMemory } from './memory-budget'
+import type { Stage } from './stage'
 import { mergedBytes, type MergeRequest, STATIC_CELL, staticCellKey } from '../../../rust-files/render/static-merge'
 import type { TerrainField } from './terrain-field'
 
@@ -29,6 +31,7 @@ const ROOM_FOR_ONE = 64 * 1024 * 1024
 const CONCURRENCY_MOST = 48
 /** More of what is loaded already has nothing to read, so many go in at a time. */
 const COPIES = 96
+const STAGE_COPIES = 1500
 /** With little of the memory budget left, fewer load at once: what is on its way isn't counted yet. */
 const CONCURRENCY_TIGHT = 2
 const TIGHT = 0.8
@@ -74,6 +77,10 @@ const UNLOAD_MARGIN = 1.5
 const UNLOAD_PAD = 100
 /** With less than this part of the memory in use it stays anyway: coming back is free then. */
 const KEEP_BELOW = 0.7
+/** For a scene of a video there may be much more to come. */
+const STAGE_KEEP_BELOW = 0.35
+/** With this much in use and more to come, it won't fit. */
+const STAGE_FULL = 0.9
 /** Off-screen content waits behind on-screen content as if it were this much farther away. */
 const OFFSCREEN_WEIGHT = 2.5
 const OFFSCREEN_PAD = 150
@@ -92,6 +99,8 @@ const EXPAND_TIME = 2
 const PLAN_BATCH = 256
 const PLAN_TIME = 1.2
 const PLAN_TIME_MOVING = 0.6
+/** The same where nobody waits for the next frame. */
+const PLAN_TIME_STAGE = 30
 /** Content is loaded for where the camera is going to be: this much later (s), but no farther ahead than this (m). */
 const AHEAD_TIME = 1.5
 const AHEAD_MOST = 220
@@ -308,6 +317,7 @@ export class PropLoader implements PathResources {
   /** Even what is right at the camera doesn't fit: nothing more loads until the camera moves. */
   private full = false
   readonly materials: MaterialFactory
+  private readonly usualBudget: number
   private cancelled = false
   progress: LoadProgress = { label: '', done: 0, total: 0, missing: 0 }
 
@@ -359,12 +369,13 @@ export class PropLoader implements PathResources {
     private readonly caps: GpuCaps,
     shared: TerrainSharedUniforms,
     private textureSize: number,
-    private readonly memoryBudget: number,
+    private memoryBudget: number,
     private readonly renderer: THREE.WebGLRenderer,
     private readonly budget: FrameBudget,
     private readonly warmup: ShaderWarmup,
     private readonly onProgress: (progress: LoadProgress) => void
   ) {
+    this.usualBudget = memoryBudget
     this.materials = new MaterialFactory((key, linear) => this.texture(key, linear), shared, true, caps.maxTextures)
   }
 
@@ -432,6 +443,7 @@ export class PropLoader implements PathResources {
 
   /** How large a texture has to be at a distance. */
   private sizeAt(distance: number) {
+    if (this.stage) return this.textureSize
     const part = distance < TEXTURE_NEAR ? 1 : distance < TEXTURE_MIDDLE ? 2 : 4
     return Math.max(Math.min(TEXTURE_LEAST, this.textureSize), this.textureSize / part)
   }
@@ -834,9 +846,9 @@ export class PropLoader implements PathResources {
     return x > min.x - reach && x < max.x + reach && z > min.z - reach && z < max.z + reach
   }
 
-  /** Something is being read or put in. */
+  /** Something is being read or put in, or about to be. */
   get isLoading() {
-    return this.inFlight > 0
+    return this.inFlight > 0 || (!!this.stage && (this.planDirty || !!this.planning || this.waiting > 0 || this.resizing > 0))
   }
 
   /** Chunks currently loaded: changes when content streams in or out. */
@@ -1302,7 +1314,43 @@ export class PropLoader implements PathResources {
     return [this.field.heightAt(x, z), this.field.heightAt(min.x, min.z), this.field.heightAt(max.x, max.z), this.field.heightAt(min.x, max.z), this.field.heightAt(max.x, min.z)].every((ground) => ground > max.y + depth)
   }
 
+  private stage: Stage | null = null
+  private readonly everSeen = new Map<Chunk, boolean>()
+
+  private isEverSeen(chunk: Chunk) {
+    let isSeen = this.everSeen.get(chunk)
+    if (isSeen === undefined) {
+      isSeen = this.stage!.sees(chunk.min, chunk.max, chunk.extent)
+      this.everSeen.set(chunk, isSeen)
+    }
+    return isSeen
+  }
+
+  /** Even with everything out that matters less, there is too little memory for all of it. */
+  get isShort() {
+    if (this.isStageNew) return false
+    return this.reach < 1 || this.full || (this.used > this.memoryBudget * STAGE_FULL && this.waiting > 0)
+  }
+
+  /** What isn't of use for it is still there. */
+  private isStageNew = false
+
+  /**
+   * What loads goes by a whole move of the camera until this is null again, and textures are full size at any distance.
+   * `memory` is how much of the usual memory it may take, and above 1 all that can be spared.
+   */
+  setStage(stage: Stage | null, memory = 1) {
+    this.stage = stage
+    this.isStageNew = !!stage
+    this.everSeen.clear()
+    this.memoryBudget = !stage ? this.usualBudget : memory > 1 ? Math.max(this.usualBudget, stageMemory()) : this.usualBudget * memory
+    // Nothing keeps sleeping.
+    this.invalidateRanges()
+    this.planTime = this.resized = -Infinity
+  }
+
   private distanceTo(chunk: Chunk, camera: THREE.Vector3) {
+    if (this.stage) return this.stage.boxDistance(chunk.min.x, chunk.min.y, chunk.min.z, chunk.max.x, chunk.max.y, chunk.max.z)
     const dx = Math.max(chunk.min.x - camera.x, 0, camera.x - chunk.max.x)
     const dy = Math.max(chunk.min.y - camera.y, 0, camera.y - chunk.max.y)
     const dz = Math.max(chunk.min.z - camera.z, 0, camera.z - chunk.max.z)
@@ -1311,6 +1359,7 @@ export class PropLoader implements PathResources {
 
   /** How far out the chunk is within the range it loads in: 0 at the camera, 1 where it starts to load. */
   private farness(chunk: Chunk, camera: THREE.Vector3) {
+    if (this.stage && chunk.template && !this.isEverSeen(chunk)) return Infinity
     const distance = this.distanceTo(chunk, camera) - LOAD_PAD
     const range = this.chunkRange(chunk)
     return range <= 0 ? Infinity : distance <= 0 ? 0 : distance / (range * LOAD_MARGIN)
@@ -1371,7 +1420,7 @@ export class PropLoader implements PathResources {
   }
 
   private stepPlan(start: number) {
-    const most = this.speed.lengthSq() > 1 ? PLAN_TIME_MOVING : PLAN_TIME
+    const most = this.stage ? PLAN_TIME_STAGE : this.speed.lengthSq() > 1 ? PLAN_TIME_MOVING : PLAN_TIME
     while (!this.planning!.next().done) {
       if (performance.now() - start > most) {
         return
@@ -1417,8 +1466,13 @@ export class PropLoader implements PathResources {
     for (const [group, near] of nearest) {
       group.nearest = near
     }
-    if (this.used > this.memoryBudget * KEEP_BELOW) yield* this.unloadFar(camera)
+    if (this.used > this.memoryBudget * (this.stage ? STAGE_KEEP_BELOW : KEEP_BELOW)) yield* this.unloadFar(camera)
     yield
+    if (this.isStageNew) {
+      this.isStageNew = false
+      this.disposeUnusedMaterials(0)
+      this.dropIdleMeshes(0)
+    }
     this.disposeUnusedMaterials(MATERIAL_GRACE, DISPOSE_MOST)
     if (now - this.resized > RESIZE_TIME) {
       this.resized = now
@@ -1504,9 +1558,9 @@ export class PropLoader implements PathResources {
     const gone = new Set<Chunk>()
     let n = 0
     for (const chunk of this.loaded.slice()) {
-      if (chunk.ready && chunk.state === 'loaded' && this.distanceTo(chunk, camera) > this.chunkRange(chunk) * UNLOAD_MARGIN + UNLOAD_PAD) {
+      if (chunk.ready && chunk.state === 'loaded' && (this.stage ? this.farness(chunk, camera) > 1 : this.distanceTo(chunk, camera) > this.chunkRange(chunk) * UNLOAD_MARGIN + UNLOAD_PAD)) {
         gone.add(chunk)
-        if (gone.size >= UNLOAD_MOST) break
+        if (gone.size >= UNLOAD_MOST && !this.stage) break
       }
       if (++n % PLAN_BATCH === 0) yield
     }
@@ -1611,7 +1665,7 @@ export class PropLoader implements PathResources {
   }
 
   private get concurrency() {
-    const room = this.memoryBudget * TIGHT - this.used
+    const room = this.memoryBudget * (this.stage ? 0.97 : TIGHT) - this.used
     return room < 0 ? CONCURRENCY_TIGHT : Math.min(CONCURRENCY_MOST, Math.max(CONCURRENCY, Math.floor(room / ROOM_FOR_ONE)))
   }
 
@@ -1627,8 +1681,8 @@ export class PropLoader implements PathResources {
       this.copies = []
       this.copyCursor = 0
     }
-    const isTight = this.used > this.memoryBudget * TIGHT
-    while (this.copying < (isTight ? CONCURRENCY : COPIES) && this.copyCursor < this.copies.length) {
+    const isTight = !this.stage && this.used > this.memoryBudget * TIGHT
+    while (this.copying < (isTight ? CONCURRENCY : this.stage ? STAGE_COPIES : COPIES) && this.copyCursor < this.copies.length) {
       const chunk = this.copies[this.copyCursor++]
       if (chunk.state === 'pending') {
         this.start(chunk, true)

@@ -1,4 +1,4 @@
-import { Brush, Cable, MousePointer2, Package, Route, Ruler, Shovel } from '@lucide/vue'
+import { Brush, Cable, Clapperboard, MousePointer2, Package, Route, Ruler, Shovel } from '@lucide/vue'
 import type { Component } from 'vue'
 import type { ToolId } from '../editor'
 import { HAS_NEXT_CARBON } from '../model/awaited'
@@ -10,6 +10,7 @@ import PathsPanel from './PathsPanel.vue'
 import PlacePanel from './PlacePanel.vue'
 import SculptPanel from './SculptPanel.vue'
 import SelectPanel from './SelectPanel.vue'
+import ShowcasePanel from './ShowcasePanel.vue'
 import type { WindowId } from './workspace'
 
 export interface Tool {
@@ -30,6 +31,7 @@ export const TOOLS: Tool[] = [
   { id: 'paths', name: 'Roads', key: 'L', about: 'Draw roads, rivers and train tracks', icon: Route, panel: PathsPanel },
   { id: 'logic', name: 'Logic', key: 'I', about: 'Ship and Bradley routes, wires, loot, shops, zones and rules', icon: Cable, panel: LogicPanel },
   { id: 'measure', name: 'Measure', key: 'D', about: 'Measure how far, how much higher and how steep', icon: Ruler, panel: MeasurePanel },
+  { id: 'showcase', name: 'Showcase', key: 'Y', about: 'Make pictures and a video of the map', icon: Clapperboard, panel: ShowcasePanel },
 ]
 
 /** The panels, as the menu and the search name them. */

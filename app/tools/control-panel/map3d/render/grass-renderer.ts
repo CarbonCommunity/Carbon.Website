@@ -4,6 +4,7 @@ import { type MeshData, packColors } from '../../../rust-files/unity/mesh'
 import { STARVE_FRAMES } from './frame-budget'
 import type { MaterialEntry } from '../../../rust-files/render/material-factory'
 import type { PathResources } from './path-renderer'
+import type { Stage } from './stage'
 import type { TerrainField } from './terrain-field'
 
 /** FoliagePlacement's range noise: one octave of simplex noise at this frequency, remapped to 0..1. */
@@ -203,6 +204,12 @@ export class GrassRenderer {
   private readonly heldMeshes: string[] = []
   private readonly heldMaterials: string[] = []
   private dirty = false
+  /** All of it around the camera is there. */
+  get isSettled() {
+    return !this.dirty && !this.isBehind
+  }
+
+  private isBehind = false
   private lastRebuild = 0
   private disposed = false
   /** Frames the cell queue has waited for budget. */
@@ -463,6 +470,9 @@ export class GrassRenderer {
 
   // --- streaming -------------------------------------------------------------------------------
 
+  /** What grows, and how dense, goes by a whole move of the camera while there is one. */
+  stage: Stage | null = null
+
   /** `timeLeft` is what is left of the frame's shared streaming budget (ms). */
   update(camera: THREE.Vector3, timeLeft: () => number) {
     if (this.disposed || this.rules.length === 0) {
@@ -484,23 +494,27 @@ export class GrassRenderer {
     const range = this.distance
     const reach = range + size * 0.75
     const field = this.field
+    const { stage } = this
+    const away = (at: THREE.Vector3) => (stage ? stage.distance(at.x, at.y, at.z) : at.distanceTo(camera))
     // Drop cells that fell out of range.
     for (const [key, cell] of this.cells) {
-      if (cell.center.distanceTo(camera) > reach + size) {
+      if (away(cell.center) > reach + size) {
         this.cells.delete(key)
         this.dirty = true
       }
     }
     const ground = field.heightAt(camera.x, camera.z)
-    if (camera.y - ground > reach) {
+    this.isBehind = false
+    if (!stage && camera.y - ground > reach) {
       return
     }
     // Cells within reach that are missing or at the wrong ring, nearest first.
     const work: { cell: Cell; level: number; d: number }[] = []
-    const cx0 = Math.floor((camera.x - reach) / size)
-    const cx1 = Math.floor((camera.x + reach) / size)
-    const cz0 = Math.floor((camera.z - reach) / size)
-    const cz1 = Math.floor((camera.z + reach) / size)
+    const { minX, maxX, minZ, maxZ } = stage?.area ?? { minX: camera.x, maxX: camera.x, minZ: camera.z, maxZ: camera.z }
+    const cx0 = Math.floor((minX - reach) / size)
+    const cx1 = Math.floor((maxX + reach) / size)
+    const cz0 = Math.floor((minZ - reach) / size)
+    const cz1 = Math.floor((maxZ + reach) / size)
     for (let cz = cz0; cz <= cz1; cz++) {
       for (let cx = cx0; cx <= cx1; cx++) {
         const key = (cx + 32768) * 65536 + (cz + 32768)
@@ -509,7 +523,7 @@ export class GrassRenderer {
         if (!cell) {
           center.y = field.heightAt(center.x, center.z)
         }
-        const d = center.distanceTo(camera)
+        const d = away(center)
         if (d > reach) {
           continue
         }
@@ -536,6 +550,7 @@ export class GrassRenderer {
       this.cells.set(item.cell.key, item.cell)
       built++
     }
+    this.isBehind = built < work.length
     this.waited = built === 0 ? this.waited + 1 : 0
   }
 

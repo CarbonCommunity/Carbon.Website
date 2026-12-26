@@ -29,6 +29,7 @@ const TOOLS: Record<ToolId, string> = {
   paths: 'Roads, rivers and tracks are lines of points. The land fits itself to them.',
   logic: 'What only Carbon servers do: ship routes, more Bradleys, wires, loot and shops.',
   measure: 'Click two places to see how far apart and how much higher they are. More clicks go on from there.',
+  showcase: 'Move until the frame shows what you want, and keep the view. The shots and scenes are saved in the map.',
 }
 
 /** Small advice that comes when it helps, once or twice, and never while someone is in the middle of something. */
@@ -173,7 +174,8 @@ export class Tips {
       else if (radius < far * 0.006) this.show({ id: 'brush-small', text: 'makes the brush larger. It is tiny from up here.', keys: ']' })
     }
     const fps = editor.stats.value?.fps ?? 60
-    this.slow = fps && fps < 24 ? this.slow + 1 : 0
+    // Making pictures takes all there is, and says nothing about how the map runs.
+    this.slow = fps && fps < 24 && !editor.showcase.job ? this.slow + 1 : 0
     if (this.slow > 4) this.show({ id: 'slow', text: 'The map runs slowly here. A lower quality helps.', run: { name: 'Open settings', act: () => this.onSettings() } })
     this.changedSince = document.isChanged.value ? this.changedSince + PACE : 0
     if (this.changedSince > 15 * 60_000) {
@@ -188,4 +190,4 @@ export class Tips {
   onSettings: () => void = () => {}
 }
 
-const LESSON_OF: Record<ToolId, string> = { select: 'select', place: 'place', sculpt: 'shape', paint: 'paint', paths: 'roads', logic: 'logic', measure: '' }
+const LESSON_OF: Record<ToolId, string> = { select: 'select', place: 'place', sculpt: 'shape', paint: 'paint', paths: 'roads', logic: 'logic', measure: '', showcase: '' }

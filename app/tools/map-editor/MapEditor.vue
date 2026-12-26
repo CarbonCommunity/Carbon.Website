@@ -72,6 +72,8 @@ import ObjectsPanel from './ui/ObjectsPanel.vue'
 import PrefabsPanel from './ui/PrefabsPanel.vue'
 import QuickPrefab from './ui/QuickPrefab.vue'
 import CompareWindow from './ui/CompareWindow.vue'
+import ShowcaseFrame from './ui/ShowcaseFrame.vue'
+import ShowcaseWindow from './ui/ShowcaseWindow.vue'
 import RulesWindow from './ui/RulesWindow.vue'
 import { showsSelected } from './ui/selected-row'
 import SharePanel from './ui/SharePanel.vue'
@@ -601,9 +603,9 @@ function goToReport(report: MapReport) {
 const onHide = () => shared.leave()
 
 /** The app asks about unsaved changes only. */
-const onLeave = (event: BeforeUnloadEvent) => shared.hasGuests.value && !desktopApp() && event.preventDefault()
+const onLeave = (event: BeforeUnloadEvent) => (shared.hasGuests.value || editor.showcase.job) && !desktopApp() && event.preventDefault()
 
-useWindow(editor, () => (isSaving.value ? savedPart.value : busy.value ? making.value?.part ?? busy.value.part : null),  openForApp)
+useWindow(editor, () => (editor.showcase.job ? editor.showcase.part : isSaving.value ? savedPart.value : busy.value ? making.value?.part ?? busy.value.part : null),  openForApp)
 
 /** A map opened outside of the page may come while another one is still being opened. */
 async function openForApp(file: FileHandle) {
@@ -809,7 +811,7 @@ function onKey(event: KeyboardEvent) {
     event.preventDefault()
     return event.repeat ? undefined : void toggleFull()
   }
-  if (!map || isStarting.value || isSearching.value || showsVersions.value || editor.skins.isBrowsing.value) return
+  if (!map || isStarting.value || isSearching.value || showsVersions.value || editor.skins.isBrowsing.value || editor.showcase.job) return
   if (!isWalking.value && !view?.isFlying && (event.key === 'F1' || (event.code === 'KeyK' && (event.ctrlKey || event.metaKey) && !event.shiftKey) || event.key === 'F6')) {
     event.preventDefault()
     event.stopImmediatePropagation()
@@ -986,7 +988,7 @@ onBeforeUnmount(() => {
 // What the app has to know before it restarts for a new version.
 defineExpose({
   hasMap: computed(() => !!document.value),
-  isFree: computed(() => !busy.value && !isSaving.value && shared.role.value === 'none'),
+  isFree: computed(() => !busy.value && !isSaving.value && !editor.showcase.job && shared.role.value === 'none'),
   isShared: computed(() => shared.role.value !== 'none'),
   /** Keeps the newest changes. Gives whether nothing is lost if the page goes now. */
   keep: async () => {
@@ -1027,6 +1029,7 @@ function toggleMenu() {
       <div ref="canvas" class="canvas" :style="isFitted ? { left: `${picture.x}px`, top: `${picture.y}px`, width: `${picture.width}px`, height: `${picture.height}px` } : undefined" />
       <p v-if="graphics !== 'fine'" class="lost" role="alert">{{ graphics === 'missing' ? 'This browser can’t draw in 3D. Turn on hardware acceleration in its settings, or try another one.' : 'The graphics card stopped drawing. Your map is still here: save it, then reload the page.' }}</p>
       <template v-if="document">
+        <ShowcaseFrame v-if="tool === 'showcase'" :picture="picture" :room="room" />
         <template v-if="!workspace.isHidden.value">
           <TopBar :workspace="workspace" :is-menu-open="isMenuOpen" :is-view-open="isViewOpen" :is-camera-open="isCameraOpen" @camera="isCameraOpen = !isCameraOpen" :is-walking="isWalking" :is-full="isFull" :is-saving="isSaving" :saved-part="savedPart" :keep-problem="keepProblem" :saved-note="savedNote" :people="shared.role.value === 'none' ? 0 : shared.people.value.length" :unread="shared.unread.value" :testing="testing" @menu="toggleMenu" @view="isViewOpen = !isViewOpen" @save="save" @search="isSearching = true" @map="toggleMap(true)" @walk="walk(!isWalking)" @full="toggleFull" />
           <ToolStrip :workspace="workspace" :bad="check.bad.value" :warnings="check.warnings.value" :reports="reports.open.value.length" @pick="pickTool" />
@@ -1079,6 +1082,7 @@ function toggleMenu() {
     <ToolTips v-if="root" :area="root" />
     <RulesWindow v-if="rulesFor" :client="editor.client.value ?? client" :is-rust="rulesFor === 'rust'" @close="rulesFor = null" />
     <CompareWindow v-if="isComparing" :path-of="(id) => editor.prefabs.pathOf(id)" @open="openCompared" @close="isComparing = false" />
+    <ShowcaseWindow v-if="document && editor.showcase.job" :job="editor.showcase.job" @close="editor.showcase.job = null" />
     <VersionsWindow v-if="showsVersions" :map="document?.id" :keep="keeping.keep" @open="openVersion" @close="showsVersions = false" />
   </div>
 </template>

@@ -16,6 +16,8 @@ const MAX_PHONE_BYTES = 384 * MB
 /** The app knows how much the computer and its graphics card have. Rust, or a server to test the map, may run beside it. */
 const MEMORY_PART = 1 / 4
 const GRAPHICS_PART = 1 / 2
+const STAGE_MEMORY_PART = 0.4
+const STAGE_GRAPHICS_PART = 0.7
 const MAX_APP_BYTES = 8192 * MB
 /** Graphics in the processor have less than this of their own, and use the computer's. */
 const OWN_GRAPHICS = 3072 * MB
@@ -53,6 +55,15 @@ function deviceBytes() {
   const memory = (navigator as Navigator & { deviceMemory?: number }).deviceMemory ?? ASSUMED_GB
   const most = matchMedia('(pointer: coarse)').matches ? MAX_PHONE_BYTES : MAX_BYTES
   return Math.min(most, memory * 1024 * MB * DEVICE_PART)
+}
+
+/** From this much on, files are made in the best quality unless people say otherwise. */
+export const MUCH_MEMORY = 8 * 1024 * MB
+
+/** While pictures for files are made nothing else has to run well, so they may use more. 0 where nobody says how much there is. */
+export function stageMemory() {
+  const known = desktopApp()?.memory
+  return known && known.graphics >= OWN_GRAPHICS ? Math.min(known.all * STAGE_MEMORY_PART, known.graphics * STAGE_GRAPHICS_PART) * read().share : 0
 }
 
 const onPageHide = () => closeMemory()

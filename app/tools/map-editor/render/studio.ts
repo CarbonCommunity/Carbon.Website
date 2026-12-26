@@ -1,0 +1,449 @@
+import * as THREE from 'three'
+import { effectScope, watch } from 'vue'
+import type { FilmView, MapScene, ViewerSettings } from '../../control-panel/map3d/render/map-scene'
+import type { Navigation } from '../../control-panel/map3d/render/navigation'
+import { QUALITY, viewerSettings } from '../../control-panel/map3d/settings'
+import { skyAt } from '../../control-panel/map3d/world/places'
+import type { Editor, RenderQuality } from '../editor'
+import type { Vec3 } from '../format/world-file'
+import { drawMark, drawOutro, drawVignette, loadLetters, logoImage } from '../model/brand'
+import { pathOf } from '../model/camera-path'
+import { type CameraView, FOV, type Join, lengthOf, type Look, PICTURE_SIZES, type Scene, type Shot, type ShowcaseData, coveredOf, sizeOf, VIDEO_SIZES } from '../model/showcase'
+import { startVideo } from './video-file'
+
+/**
+ * Better than Max: nobody waits for the next frame. The first one has the largest textures there are, and the finest model
+ * of everything taller than a dozen pixels in 4K: small things up to 500 m away, trees up to 3 km. Finer ones farther
+ * away took twice the memory a card has, for nothing anyone could see. What still needs more memory than there is gets
+ * the next one, for the whole scene.
+ */
+const BEST = [
+  { stretch: 40, textureSize: 8192, detail: 4 },
+  { stretch: 20, textureSize: 8192, detail: 3 },
+  { stretch: 12, textureSize: 4096, detail: 3 },
+  { stretch: 6, textureSize: 2048, detail: 2.4 },
+  { stretch: 2.4, textureSize: 1024, detail: 2.4 },
+  { stretch: 1.8, textureSize: 512, detail: 1.8 },
+].map((x) => ({ ...QUALITY.at(-1)!.values, environmentVolumes: true, frameGoal: 0, ...x }))
+/** Where in the list above each quality begins, how much of the usual memory it takes, and how often a picture and a frame of a video are drawn. */
+const LEVELS: Record<RenderQuality, { from: number; memory: number; passes: number; framePasses: number }> = {
+  low: { from: 4, memory: 0.5, passes: 24, framePasses: 2 },
+  medium: { from: 3, memory: 1, passes: 32, framePasses: 3 },
+  high: { from: 0, memory: 2, passes: 48, framePasses: 3 },
+}
+/** The way of a scene is looked at in so many places. */
+const PLACES = 240
+/** Everything in view has to be there first. After this long it goes on without (ms). */
+const OPENING_MOST = 240_000
+/** Light, fog and shadows follow the camera a moment later, so it always takes this long (ms). */
+const OPENING_LEAST = 1600
+/** So often in a row nothing more came in. */
+const CALM = 10
+/** The same for each frame of a video, which finds most of it there. */
+const FRAME_MOST = 1500
+const FADE = 0.45
+const THUMB = 192
+
+export interface FilmProgress {
+  text: string
+  /** From 0 to 1. */
+  part: number
+}
+
+export interface MadeFile {
+  /** Not all of what the quality asks for fit into the memory. */
+  isReduced: boolean
+  name: string
+  blob: Blob
+  width: number
+  height: number
+}
+
+/** How far all of the depth of field spreads things, as a part of the picture's height. */
+const SPREAD = 0.02
+/** So many blurred pictures make a frame of a video. */
+const BLURRED = 3
+/** How long the focus takes to follow (s). */
+const PULL = 0.35
+
+/** The places at the beginning and the end of taking one frame of a scene. */
+function wayAt(path: (part: number) => CameraView, second: number, seconds: number, { motion }: Look, fps: number): [CameraView, CameraView] | null {
+  if (!motion) return null
+  const half = motion / fps / 2
+  return [path((second - half) / seconds), path((second + half) / seconds)]
+}
+
+/** What goes on the pictures besides the map. */
+interface Brand {
+  logo: string | null
+  /** Of the map, where no other name is given. */
+  name: string
+}
+
+/** How black the picture is at a time of a scene that fades in, and out unless it goes on. */
+const darkness = (second: number, seconds: number, goesOn: boolean) => 1 - Math.max(0, Math.min(1, second / FADE, goesOn ? 1 : (seconds - second) / FADE))
+
+const flipped = ([x, y, z]: Vec3): Vec3 => [x, y, -z]
+const fileName = (...parts: string[]) => parts.map((x) => x.trim().replace(/[\\/:*?"<>|]+/g, '-')).filter(Boolean).join(' - ') || 'map'
+
+/** The next turn of the page, also while it is in the background, where timers only come once a second. */
+const channel = typeof MessageChannel === 'undefined' ? null : new MessageChannel()
+const waiting: (() => void)[] = []
+if (channel) channel.port1.onmessage = () => waiting.shift()?.()
+const breathe = () => new Promise<void>((resolve) => (waiting.push(resolve), channel!.port2.postMessage(0)))
+
+/** The camera for pictures and videos of the map: where it is now, what a move looks like, and the files. */
+export class Studio {
+  private readonly scope = effectScope()
+  private onDrawn: (() => void) | null = null
+  private isPlaying = false
+
+  constructor(
+    private readonly scene: MapScene,
+    private readonly navigation: Navigation,
+    private readonly editor: Editor
+  ) {
+    const { showcase, tool } = editor
+    this.scope.run(() => {
+      let hour: number | null = null
+      // The time of day is a part of each shot. What was set for editing comes back after.
+      watch(tool, (value) => {
+        if (value === 'showcase') hour = editor.view.hour
+        else if (hour !== null) [editor.view.hour, hour] = [hour, null]
+      }, { immediate: true })
+      // Going to other settings shows those instead.
+      watch([() => showcase.tab, () => showcase.brand], this.stop)
+      watch([tool, () => showcase.frame, () => showcase.look], () => this.setLook(null))
+      watch([tool, () => showcase.fov, () => showcase.frame], () => {
+        if (tool.value !== 'showcase') this.stop()
+        if (!this.isPlaying) scene.setLens(tool.value === 'showcase' ? this.widened(showcase.fov) : null)
+      })
+    })
+  }
+
+  /** The angle of the whole canvas, so that this one is what the frame in it shows. */
+  private widened(fov: number) {
+    const { part } = this.editor.showcase.frame
+    return 2 * THREE.MathUtils.RAD2DEG * Math.atan(Math.tan((fov * THREE.MathUtils.DEG2RAD) / 2) / part)
+  }
+
+  /** Shows the blur in the view. The frame is only a part of that. */
+  private setLook(way: [CameraView, CameraView] | null) {
+    const { showcase, tool } = this.editor
+    const { look, frame } = showcase
+    if (tool.value !== 'showcase' || !look) return this.scene.setBlur(null)
+    this.scene.setBlur({
+      blur: look.depth * SPREAD,
+      focus: look.focus === 'middle' ? null : look.distance,
+      pull: 0.12,
+      part: frame.part,
+      way: way && (way.map((x) => ({ ...filmView(x), fov: this.widened(x.fov) })) as [FilmView, FilmView]),
+    })
+  }
+
+  /** Where the camera is right now. */
+  get here(): CameraView {
+    const { camera, controls } = this.scene
+    return { position: flipped(camera.position.toArray()), target: flipped(controls.target.toArray()), fov: this.editor.showcase.fov }
+  }
+
+  /** The height of the land or the sea. */
+  heightAt = (x: number, z: number) => this.scene.field?.surfaceAt(x, z) ?? 0
+
+  /** Flies there. */
+  go({ position, target, fov }: CameraView, hour: number) {
+    this.stop()
+    Object.assign(this.editor.showcase, { fov })
+    this.editor.view.hour = hour
+    this.navigation.goTo({ position: flipped(position), target: flipped(target) })
+  }
+
+  /** Call when a frame is on the canvas. */
+  drawn() {
+    this.onDrawn?.()
+    this.onDrawn = null
+  }
+
+  /** What is in the frame right now, small. Empty when nothing is drawn. */
+  snap(): Promise<string> {
+    const { frame, size } = this.editor.showcase
+    return new Promise((resolve) => {
+      const timer = setTimeout(() => ((this.onDrawn = null), resolve('')), 1000)
+      this.onDrawn = () => {
+        clearTimeout(timer)
+        const from = this.scene.renderer.domElement
+        const aspect = size.width / size.height
+        const height = from.height * frame.part
+        const width = height * aspect
+        const canvas = document.createElement('canvas')
+        canvas.width = Math.round(aspect > 1 ? THUMB : THUMB * aspect)
+        canvas.height = Math.round(canvas.width / aspect)
+        const context = canvas.getContext('2d')!
+        context.imageSmoothingQuality = 'high'
+        context.drawImage(from, (from.width - width) / 2, (from.height - height) / 2, width, height, 0, 0, canvas.width, canvas.height)
+        resolve(canvas.toDataURL('image/jpeg', 0.72))
+      }
+    })
+  }
+
+  // ---------- Watching a move ----------
+
+  /** Shows scenes one after the other, with `rest` seconds more at the end for the outro. */
+  play(scenes: Scene[], join: Join = 'cut', rest = 0) {
+    this.stop()
+    const { showcase, view } = this.editor
+    const parts = scenes.filter((x) => x.keys.length).map((x) => ({ ...x, path: pathOf(x) }))
+    if (!parts.length) return
+    const all = parts.reduce((sum, x) => sum + x.seconds, 0)
+    let second = 0
+    this.scene.halt()
+    showcase.isPlaying = this.isPlaying = true
+    const canvas = this.scene.renderer.domElement
+    canvas.addEventListener('pointerdown', this.stop, true)
+    canvas.addEventListener('wheel', this.stop, true)
+    this.scene.ride = (dt) => {
+      let at = Math.min(second, all)
+      let i = 0
+      while (i < parts.length - 1 && at >= parts[i].seconds) at -= parts[i++].seconds
+      const here = parts[i].path(at / parts[i].seconds)
+      if (showcase.look) this.setLook(wayAt(parts[i].path, at, parts[i].seconds, showcase.look, showcase.fps))
+      if (view.hour !== parts[i].hour) view.hour = parts[i].hour
+      showcase.fov = here.fov
+      showcase.dark = join === 'fade' ? darkness(at, parts[i].seconds, i === parts.length - 1 && rest > 0) : 0
+      showcase.outroAt = rest && second > all ? second - all : null
+      this.scene.look({ position: flipped(here.position), target: flipped(here.target), fov: this.widened(here.fov) })
+      if (second > all + rest) this.stop()
+      second += dt
+    }
+  }
+
+  readonly stop = () => {
+    if (!this.isPlaying) return
+    const { showcase } = this.editor
+    const canvas = this.scene.renderer.domElement
+    canvas.removeEventListener('pointerdown', this.stop, true)
+    canvas.removeEventListener('wheel', this.stop, true)
+    this.scene.ride = null
+    this.setLook(null)
+    this.isPlaying = showcase.isPlaying = false
+    showcase.outroAt = null
+    showcase.dark = 0
+    showcase.fov = Math.min(FOV.most, Math.max(FOV.least, showcase.fov))
+    this.scene.setLens(this.editor.tool.value === 'showcase' ? this.widened(showcase.fov) : null)
+  }
+
+  // ---------- Files ----------
+
+  /** Has the scene draw for a file, and puts everything back after. */
+  private async film<T>(width: number, height: number, signal: AbortSignal, run: (camera: FilmCamera) => Promise<T>): Promise<T> {
+    const { scene, editor } = this
+    this.stop()
+    const most = scene.renderer.capabilities.maxTextureSize
+    if (Math.max(width, height) > most) throw new Error('The graphics card can’t draw pictures that large.')
+    const settings = BEST.map((x) => ({ ...viewerSettings({ ...editor.graphics, fog: editor.view.fog }), ...x }))
+    scene.beginFilming(width, height, settings[LEVELS[editor.showcase.quality].from])
+    try {
+      return await run(new FilmCamera(scene, signal, settings, LEVELS[editor.showcase.quality]))
+    } finally {
+      if (!scene.renderer.getContext().isContextLost()) {
+        scene.endFilming()
+        this.setLook(null)
+        const { sun, moon } = skyAt(editor.view.hour)
+        scene.setTime(sun, moon, editor.view.hour)
+      }
+    }
+  }
+
+  async pictures(shots: Shot[], { pictures, look, mark }: ShowcaseData, brand: Brand, signal: AbortSignal, onProgress: (progress: FilmProgress, canvas?: HTMLCanvasElement) => void, onMade: (file: MadeFile) => void) {
+    const { width, height } = sizeOf(PICTURE_SIZES, pictures.size)
+    await loadLetters(mark.text, brand.name)
+    const logo = await logoImage(brand.logo)
+    const { canvas, context } = canvasOf(width, height)
+    await this.film(width, height, signal, async (camera) => {
+      for (const [i, shot] of shots.entries()) {
+        const tell = (part: number) => onProgress({ text: shots.length > 1 ? `${shot.name}, ${i + 1} of ${shots.length}` : shot.name, part: (i + part) / shots.length })
+        tell(0)
+        camera.setHour(shot.hour)
+        await camera.arrive([shot], (part) => tell(part * 0.6))
+        const { passes } = camera.level
+        for (let pass = 0; pass < passes; pass++) {
+          await camera.draw(shot, 0)
+          tell(0.6 + (pass / passes) * 0.4)
+        }
+        // Drawn once more, as the page did something else since.
+        camera.copy(shot, context, look, null, null)
+        drawVignette(context, width, height, look.vignette)
+        if (mark.onPictures) drawMark(context, width, height, mark, logo, brand.name)
+        onProgress({ text: shot.name, part: (i + 1) / shots.length }, canvas)
+        const type = pictures.type === 'png' ? 'image/png' : 'image/jpeg'
+        const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.95))
+        if (!blob) throw new Error('The browser couldn’t make a picture of this size.')
+        onMade({ name: `${fileName(brand.name, shot.name)}.${pictures.type}`, blob, width, height, isReduced: camera.isReduced })
+      }
+    })
+  }
+
+  async video(data: ShowcaseData, brand: Brand, signal: AbortSignal, onProgress: (progress: FilmProgress, canvas?: HTMLCanvasElement) => void): Promise<MadeFile> {
+    const { width, height } = sizeOf(VIDEO_SIZES, data.video.size)
+    const { fps, join } = data.video
+    const { look, mark, outro } = data
+    await loadLetters(mark.text, outro.title, outro.line, brand.name)
+    const scenes = data.scenes.filter((x) => x.keys.length)
+    const all = Math.round(lengthOf({ scenes, outro }) * fps)
+    const logo = await logoImage(brand.logo)
+    const { canvas, context } = canvasOf(width, height)
+    const file = await startVideo(canvas, fps)
+    let done = 0
+    let last: HTMLCanvasElement | null = null
+    let isReduced = false
+    try {
+      if (scenes.length) await this.film(width, height, signal, async (camera) => {
+        for (const [i, scene] of scenes.entries()) {
+          const path = pathOf(scene)
+          const count = Math.max(1, Math.round(scene.seconds * fps))
+          onProgress({ text: `Loading what ${scene.name} shows`, part: done / all })
+          camera.setHour(scene.hour)
+          await camera.arrive(Array.from({ length: PLACES + 1 }, (_, x) => path(x / PLACES)))
+          for (let frame = 0; frame < count; frame++) {
+            const view = path(count > 1 ? frame / (count - 1) : 0)
+            await camera.follow(view, frame ? 1 / fps : 0, look.depth > 0 || look.motion > 0)
+            const second = (frame / Math.max(1, count - 1)) * scene.seconds
+            camera.copy(view, context, look, wayAt(path, second, scene.seconds, look, fps), frame ? 1 / fps : null)
+            drawVignette(context, width, height, look.vignette)
+            const isEnd = i === scenes.length - 1 && frame === count - 1
+            if (isEnd && outro.isOn) (last = canvasOf(width, height).canvas).getContext('2d')!.drawImage(canvas, 0, 0)
+            if (mark.onVideo) drawMark(context, width, height, mark, logo, brand.name, coveredOf({ width, height }))
+            if (join === 'fade') {
+              const dark = darkness(frame / fps, scene.seconds, i === scenes.length - 1 && outro.isOn)
+              if (dark) {
+                context.fillStyle = `rgb(0 0 0 / ${dark})`
+                context.fillRect(0, 0, width, height)
+              }
+            }
+            await file.add()
+            isReduced = camera.isReduced
+            onProgress({ text: `${scene.name}, ${i + 1} of ${scenes.length}`, part: ++done / all }, canvas)
+          }
+        }
+      })
+      if (outro.isOn) for (let frame = 0; frame < Math.round(outro.seconds * fps); frame++) {
+        signal.throwIfAborted()
+        drawOutro(context, width, height, outro, logo, brand.name, frame / fps, last)
+        await file.add()
+        onProgress({ text: 'Outro', part: Math.min(1, ++done / all) }, canvas)
+        if (frame % 4 === 0) await breathe()
+      }
+      const { blob, ending } = await file.finish()
+      return { name: `${fileName(brand.name)}.${ending}`, blob, width, height, isReduced }
+    } catch (ex) {
+      await file.cancel().catch(() => {})
+      throw ex
+    }
+  }
+
+  dispose() {
+    this.stop()
+    this.scope.stop()
+  }
+}
+
+function canvasOf(width: number, height: number) {
+  const canvas = Object.assign(document.createElement('canvas'), { width, height })
+  return { canvas, context: canvas.getContext('2d', { alpha: false })! }
+}
+
+const filmView = ({ position, target, fov }: CameraView): FilmView => ({ position: flipped(position), target: flipped(target), fov })
+
+/** Takes its time with every picture. */
+class FilmCamera {
+  private readonly pixel = new Uint8Array(4)
+  private quality: number
+
+  constructor(
+    private readonly scene: MapScene,
+    private readonly signal: AbortSignal,
+    private readonly settings: ViewerSettings[],
+    readonly level: (typeof LEVELS)[RenderQuality]
+  ) {
+    this.quality = level.from
+  }
+
+  get isReduced() {
+    return this.quality > this.level.from
+  }
+
+  setHour(hour: number) {
+    const { sun, moon } = skyAt(hour)
+    this.scene.setTime(sun, moon, hour)
+  }
+
+  /** Draws it, and lets the page do what waits, like putting in what was read. */
+  async draw(view: CameraView, seconds: number, isBlind = false) {
+    this.scene.film(filmView(view), seconds, isBlind)
+    const gl = this.scene.renderer.getContext()
+    // Waits for the graphics card, or its work would pile up.
+    gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, this.pixel)
+    if (gl.isContextLost()) throw new Error('The graphics card gave up on it. Reload the page and try a smaller size.')
+    await breathe()
+    this.signal.throwIfAborted()
+  }
+
+  /** After a cut: waits until everything is there that shows anywhere on the way, so nothing comes in later. */
+  async arrive(way: CameraView[], onPart: (part: number) => void = () => {}) {
+    const view = way[0]
+    // What the last scene had no room for won't fit for this one either.
+    for (; ; this.quality++) {
+      const isLast = this.quality === this.settings.length - 1
+      this.scene.setStage(way.map(filmView), this.settings[this.quality], this.level.memory)
+      await this.settle(view, onPart, !isLast)
+      if (isLast || !this.scene.isShortOfMemory) break
+    }
+    // They are drawn anew when something comes in, but not at once.
+    this.scene.environment.redrawShadows()
+    for (let pass = 0; pass < CALM; pass++) await this.draw(view, 0.05)
+  }
+
+  private async settle(view: CameraView, onPart: (part: number) => void, canGiveUp: boolean) {
+    const start = performance.now()
+    let calm = 0
+    let time = 0
+    while (time < OPENING_MOST && (time < OPENING_LEAST || calm < CALM)) {
+      // Drawing all of it for nobody to see would only hold up the loading.
+      await this.draw(view, 0.2, !this.scene.isSettled)
+      if (canGiveUp && this.scene.isShortOfMemory) return
+      calm = this.scene.isSettled ? calm + 1 : 0
+      time = performance.now() - start
+      onPart(1 - 1 / (1 + time / 4000))
+    }
+  }
+
+  /** The next frame of a move. With `isBlurred`, `copy` draws it several times itself. */
+  async follow(view: CameraView, seconds: number, isBlurred: boolean) {
+    const start = performance.now()
+    await this.draw(view, seconds)
+    for (let pass = 2; pass < this.level.framePasses - (isBlurred ? BLURRED - 1 : 0) || (!this.scene.isSettled && performance.now() - start < FRAME_MOST); pass++) await this.draw(view, 0)
+  }
+
+  /** Draws it a last time, with what blurs it, and takes the picture before the page gets to do anything else. */
+  copy(view: CameraView, context: CanvasRenderingContext2D, look: Look, way: [CameraView, CameraView] | null, sinceLast: number | null) {
+    const blur = {
+      blur: look.depth * SPREAD,
+      focus: look.focus === 'middle' ? null : look.distance,
+      // Right there after a cut.
+      pull: sinceLast === null ? 1 : 1 - Math.exp(-sinceLast / PULL),
+      part: 1,
+      way: way && (way.map(filmView) as [FilmView, FilmView]),
+    }
+    // Edges between sharp and blurred things are only smooth in several pictures together.
+    const count = blur.blur || way ? (sinceLast === null && !way ? 8 : BLURRED) : 1
+    for (let i = 0; i < count; i++) {
+      this.scene.setBlur(i ? { ...blur, pull: 0 } : blur)
+      this.scene.film(filmView(view), 0)
+      context.globalAlpha = 1 / (i + 1)
+      context.drawImage(this.scene.renderer.domElement, 0, 0)
+    }
+    context.globalAlpha = 1
+    this.scene.setBlur(null)
+  }
+}
+

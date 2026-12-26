@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { GROUND_LAYERS_GLSL } from '../../../rust-files/render/material-factory'
 import type { SplatType } from '../world/map-data'
 import type { TerrainField } from './terrain-field'
+import type { Stage } from './stage'
 
 /** Quads per side of one terrain patch; every quadtree node draws one patch. */
 const PATCH = 32
@@ -379,6 +380,9 @@ export class TerrainRenderer {
     }
   }
 
+  /** Patches go by a whole move of the camera while there is one. */
+  stage: Stage | null = null
+
   /**
    * Picks the patches to draw for this camera. `cameraUnity` is the camera position in Unity space
    * (the scene root mirrors Z), `viewProjection` maps Unity space to clip space.
@@ -402,7 +406,8 @@ export class TerrainRenderer {
       if (!this.frustum.intersectsBox(this.box)) {
         return
       }
-      const distance = this.box.distanceToPoint(cameraUnity)
+      const { min: low, max: high } = this.box
+      const distance = this.stage ? this.stage.boxDistance(low.x, low.y, low.z, high.x, high.y, high.z) : this.box.distanceToPoint(cameraUnity)
       if (node.level < this.maxLevel && distance < node.size * SPLIT_FACTOR) {
         const half = node.size / 2
         for (let dz = 0; dz < 2; dz++) {

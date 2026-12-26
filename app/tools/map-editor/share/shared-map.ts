@@ -74,7 +74,7 @@ const cleanAbout = (about: Partial<About> | undefined, id: number): Person => ({
 
 /** What there can only be one of. */
 function slotOf(item: LogicItem) {
-  if (item.kind === 'rules' || item.kind === 'cargo') return [item.kind]
+  if (item.kind === 'rules' || item.kind === 'cargo' || item.kind === 'showcase' || item.kind === 'logo') return [item.kind]
   if (item.kind === 'options') return [`options ${item.object}`]
   return item.kind === 'wire' ? [`from ${item.from} ${item.output}`, `to ${item.to} ${item.input}`] : []
 }

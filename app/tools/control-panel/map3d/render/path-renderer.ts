@@ -7,6 +7,7 @@ import { type GeometryPool, PooledDraw, type PooledBuffers, type PooledRange } f
 import type { MaterialEntry } from '../../../rust-files/render/material-factory'
 import type { TerrainField } from './terrain-field'
 import type { SolidMesh } from './collision-world'
+import type { Stage } from './stage'
 
 /** PathList.CreateMeshTemplates: one mesh object per this many segments. */
 const SEGMENTS_PER_CHUNK = 5
@@ -21,6 +22,8 @@ export interface PathSettings {
   detail: number
   maxDistance: number
   shadows: boolean
+  /** Detail levels switch this many times as far away, instead of what goes with `detail`. */
+  stretch?: number
 }
 
 /** Resource holds shared with the prop streamer, so path meshes reuse its caches. */
@@ -455,10 +458,17 @@ export class PathRenderer {
     return { positions, normals, uvs, uv1s: uvs, colors, indices }
   }
 
+  /** The detail goes by a whole move of the camera while there is one. */
+  stage: Stage | null = null
+
+  private away({ origin }: Chunk, camera: THREE.Vector3) {
+    return this.stage ? this.stage.distance(origin.x, origin.y, origin.z) : origin.distanceTo(camera)
+  }
+
   private wantedLod(chunk: Chunk, camera: THREE.Vector3): number {
-    const distance = Math.max(0, chunk.origin.distanceTo(camera) - chunk.radius)
+    const distance = Math.max(0, this.away(chunk, camera) - chunk.radius)
     const lods = chunk.style.lodMax
-    const detail = this.settings.detail
+    const detail = this.settings.stretch ?? this.settings.detail
     for (let i = 0; i < lods.length; i++) {
       const max = lods[i] === Infinity ? this.settings.maxDistance : Math.min(lods[i] * detail, this.settings.maxDistance)
       if (distance < max && chunk.template.meshes[i]) {
@@ -546,7 +556,7 @@ export class PathRenderer {
     let count = 0
     for (const chunk of this.chunks) {
       const range = chunk.shown >= 0 ? chunk.ranges[chunk.shown] : null
-      if (!range || (isShadow && (!chunk.style.castShadow || chunk.origin.distanceTo(this.camera) - chunk.radius > SHADOW_REACH * this.settings.detail))) continue
+      if (!range || (isShadow && (!chunk.style.castShadow || this.away(chunk, this.camera) - chunk.radius > SHADOW_REACH * this.settings.detail))) continue
       this.sphere.center.copy(chunk.origin)
       // Snapped to the ground it can be a little lower or higher than its path.
       this.sphere.radius = chunk.radius + 4
@@ -572,6 +582,10 @@ export class PathRenderer {
       draw.mesh.visible = draw.count > 0
       if (caster) caster.mesh.visible = false
     }
+  }
+
+  get isSettled() {
+    return this.queue.length === 0
   }
 
   /** `timeLeft` is what is left of the frame's shared streaming budget (ms), and `frustum` what the camera sees, in Unity space. */

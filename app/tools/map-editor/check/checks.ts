@@ -272,7 +272,7 @@ function checkLogic({ document, onFinding }: CheckSource) {
       if (gaps.length) onFinding({ id: `bradley-${item.key}`, level: 'warn', title: `${item.name} has points far apart`, text: 'Bradley drives straight from one to the next, whatever is in the way. Put one at least every 80 m.', places: gaps })
     }
   }
-  if (document.logic.size) onFinding({ id: 'carbon', level: 'info', title: 'Some of it needs Carbon', text: 'Ship routes, patrols, wires, loot, shops and rules only work on a server with Carbon. Others load the rest of the map.' })
+  if (items.some((x) => x.kind !== 'showcase' && x.kind !== 'logo')) onFinding({ id: 'carbon', level: 'info', title: 'Some of it needs Carbon', text: 'Ship routes, patrols, wires, loot, shops and rules only work on a server with Carbon. Others load the rest of the map.' })
 }
 
 async function checkMonuments({ document, prefabs, client, breathe, onFinding, onPart }: CheckSource) {

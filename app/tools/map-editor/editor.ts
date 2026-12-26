@@ -17,6 +17,7 @@ import type { MapObject } from './model/objects'
 import { categoryOf, isUseful } from './model/kinds'
 import { Prefabs, readableName } from './model/prefabs'
 import type { RouteKind } from './model/routes'
+import { FOV, type Look, type Shot } from './model/showcase'
 import { Skins } from './model/skins'
 import { areaOf, outlineOf, type ZoneShape } from './model/zones'
 import { noteUsed } from './model/favourites'
@@ -27,12 +28,13 @@ import type { Brush, Limits } from './terrain/brush'
 import type { PaintLayer } from './terrain/paint'
 import type { Fill, SculptMode } from './terrain/sculpt'
 import { Stamps } from './model/stamps'
+import type { Studio } from './render/studio'
 import { Commands } from './ui/commands'
 import type { LandParts } from './terrain/monument-land'
 import { spawnedIn, type SpawnedPart } from './model/spawned'
 import { MONUMENT, type MonumentSeat } from './terrain/monument-seat'
 
-export type ToolId = 'select' | 'place' | 'sculpt' | 'paint' | 'paths' | 'logic' | 'measure'
+export type ToolId = 'select' | 'place' | 'sculpt' | 'paint' | 'paths' | 'logic' | 'measure' | 'showcase'
 export type LogicTab = 'cargo' | 'bradley' | 'wires' | 'loot' | 'shops' | 'npcs' | 'zones' | 'rules'
 
 export interface Spot {
@@ -49,6 +51,11 @@ export interface MixItem {
 }
 /** What is placed: a prefab of the game, or one of someone's own. */
 type Placeable = Pick<MixItem, 'path' | 'custom' | 'category'>
+
+export type RenderQuality = 'low' | 'medium' | 'high'
+
+/** Pictures of these views, or the video. */
+export type ShowcaseJob = { kind: 'pictures'; shots: Shot[] } | { kind: 'video' }
 
 /** The menu of the right mouse button, in pixels of the page, and what it was opened on. */
 export interface MapMenu {
@@ -139,6 +146,24 @@ export class Editor {
   readonly logic = reactive({ tab: 'cargo' as LogicTab, key: null as number | null, isDrawing: false, /** Whether the route that was just drawn ended where it began. */ isLoop: false, points: 0, object: null as number | null, from: null as { object: number; output: number } | null, color: 'Yellow' as WireColor })
   /** The shape zones are drawn in, and what they start with. */
   readonly zones = reactive({ shape: 'sphere' as ZoneShape, preset: 'safe' })
+  /** The camera for pictures and videos. `frame.part` is how much of the height of the canvas the picture gets, and `size` how large the file will be. */
+  readonly showcase = shallowReactive({ tab: 'pictures' as 'pictures' | 'video' | 'look' | 'brand', shot: null as number | null, scene: null as number | null, fov: FOV.usual, frame: { part: 1 }, size: { width: 1920, height: 1080 }, isPlaying: false,
+    /** Which part of the brand is worked on. */
+    brand: 'mark' as 'mark' | 'outro',
+    /** How far into the outro what plays is (s), and how black a fade makes it. */
+    outroAt: null as number | null, dark: 0,
+    /** What blurs the picture, as the map says, and how many frames a second its video has. */
+    look: null as Look | null,
+    fps: 60,
+    /** Shows what apps cover of a vertical video. */
+    hasGuide: true,
+    /** How good files are made. It is about this computer, so it isn't kept in the map. */
+    quality: 'medium' as RenderQuality,
+    /** What is being made into files, and how much of that is done. */
+    job: null as ShowcaseJob | null, part: 0,
+  })
+  /** Set by the view. */
+  readonly studio = shallowRef<Studio | null>(null)
   readonly view = reactive({ grid: false, contours: false, wireless: false, labels: true, growth: true, spawns: false, zones: false, zoneRange: 600, hour: 11, fog: true, water: true })
   /** Shared with the 3D map, but for the fog. */
   readonly graphics = loadSettings()

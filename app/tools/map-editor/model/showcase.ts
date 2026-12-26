@@ -1,0 +1,224 @@
+import type { Vec3 } from '../format/world-file'
+import { isPicture } from './logic'
+
+/** Where the camera is and what it looks at, in the map's space, and the degrees from the bottom of the picture to its top. */
+export interface CameraView {
+  position: Vec3
+  target: Vec3
+  fov: number
+}
+
+/** A view that is kept for a picture. */
+export interface Shot extends CameraView {
+  id: number
+  name: string
+  hour: number
+  /** What it looks like, small, as an address with the picture in it. */
+  thumb: string
+}
+
+export interface Keyframe extends CameraView {
+  thumb: string
+}
+
+/** One camera move of the video, from its first keyframe to its last. */
+export interface Scene {
+  id: number
+  name: string
+  hour: number
+  seconds: number
+  /** Starts and stops softly. */
+  isEased: boolean
+  keys: Keyframe[]
+}
+
+export type Corner = 'top left' | 'top right' | 'bottom left' | 'bottom right' | 'middle'
+export type Join = 'cut' | 'fade'
+
+export interface Watermark {
+  kind: 'none' | 'text' | 'logo'
+  text: string
+  corner: Corner
+  /** Its height or width, as a part of the picture. */
+  size: number
+  opacity: number
+  onPictures: boolean
+  onVideo: boolean
+}
+
+export interface Outro {
+  isOn: boolean
+  seconds: number
+  title: string
+  line: string
+  hasLogo: boolean
+  /** Over the end of the last scene, darkened, instead of a plain colour. */
+  isOverScene: boolean
+  color: string
+  background: string
+}
+
+/** What a real camera adds. Each is from 0, none of it, to 1. */
+export interface Look {
+  vignette: number
+  /** The part of a frame's time that it is taken for. Only in videos. */
+  motion: number
+  /** How blurred things are that aren't at the distance that is sharp. */
+  depth: number
+  /** That distance is what is in the middle, or `distance` in metres. */
+  focus: 'middle' | 'distance'
+  distance: number
+}
+
+/** Everything for the pictures and the video of a map. There is one in a map, and only the editor reads it. */
+export interface ShowcaseData {
+  shots: Shot[]
+  scenes: Scene[]
+  pictures: { size: string; type: 'png' | 'jpg' }
+  video: { size: string; fps: number; join: Join }
+  look: Look
+  mark: Watermark
+  outro: Outro
+}
+export type Showcase = { key: number; kind: 'showcase' } & ShowcaseData
+/** By itself, so it isn't sent to others and kept again with every small change. */
+export interface ShowcaseLogo {
+  key: number
+  kind: 'logo'
+  /** A PNG as base64. */
+  picture: string
+}
+export type ShowcaseFile = ShowcaseData & { logo?: string }
+
+export interface PictureSize {
+  id: string
+  name: string
+  width: number
+  height: number
+}
+
+export const PICTURE_SIZES: PictureSize[] = [
+  { id: 'hd', name: 'Full HD', width: 1920, height: 1080 },
+  { id: 'qhd', name: '1440p', width: 2560, height: 1440 },
+  { id: '4k', name: '4K', width: 3840, height: 2160 },
+  { id: 'square', name: 'Square', width: 2048, height: 2048 },
+  { id: 'portrait', name: 'Portrait', width: 1440, height: 2560 },
+]
+export const VIDEO_SIZES: PictureSize[] = [
+  { id: 'hd', name: 'Full HD', width: 1920, height: 1080 },
+  { id: 'qhd', name: '1440p', width: 2560, height: 1440 },
+  { id: '4k', name: '4K', width: 3840, height: 2160 },
+  { id: 'portrait', name: 'Full HD', width: 1080, height: 1920 },
+  { id: 'portrait-qhd', name: '1440p', width: 1440, height: 2560 },
+  { id: 'portrait-4k', name: '4K', width: 2160, height: 3840 },
+  { id: 'square', name: 'Full HD', width: 1080, height: 1080 },
+  { id: 'square-4k', name: '4K', width: 2160, height: 2160 },
+]
+
+export type Shape = 'wide' | 'vertical' | 'square'
+export const SHAPES: { id: Shape; name: string; about: string }[] = [
+  { id: 'wide', name: 'Wide', about: 'For store pages and YouTube' },
+  { id: 'vertical', name: 'Vertical', about: 'For phones: TikTok, YouTube Shorts and Instagram Reels' },
+  { id: 'square', name: 'Square', about: 'For posts between others' },
+]
+export const shapeOf = ({ width, height }: { width: number; height: number }): Shape => (width > height ? 'wide' : width < height ? 'vertical' : 'square')
+/** The one of another shape that is as detailed, or the closest to it. */
+export function sizeIn(shape: Shape, id: string) {
+  const { width, height } = sizeOf(VIDEO_SIZES, id)
+  const off = (x: PictureSize) => Math.abs(Math.min(x.width, x.height) - Math.min(width, height))
+  return VIDEO_SIZES.filter((x) => shapeOf(x) === shape).reduce((best, x) => (off(x) < off(best) ? x : best))
+}
+
+/** Parts of the picture along its edges. */
+export interface Edges {
+  top: number
+  right: number
+  bottom: number
+  left: number
+}
+/** What apps for vertical videos cover with names, buttons and captions. The most of TikTok, YouTube Shorts and Instagram Reels each. */
+const COVERED: Edges = { top: 0.11, right: 0.112, bottom: 0.17, left: 0.056 }
+export const coveredOf = (size: { width: number; height: number }) => (shapeOf(size) === 'vertical' ? COVERED : null)
+export const sizeOf = (sizes: PictureSize[], id: string) => sizes.find((x) => x.id === id) ?? sizes[0]
+
+export const CORNERS: Corner[] = ['top left', 'top right', 'bottom left', 'bottom right', 'middle']
+export const DISTANCE = { least: 1, most: 1000 }
+export const FOV = { least: 10, most: 100, usual: 50 }
+export const SECONDS = { least: 1, most: 30, usual: 5 }
+
+export const newShowcase = (): ShowcaseData => ({
+  shots: [],
+  scenes: [],
+  pictures: { size: '4k', type: 'png' },
+  video: { size: 'hd', fps: 60, join: 'cut' },
+  look: { vignette: 0.2, motion: 0.3, depth: 0.3, focus: 'middle', distance: 50 },
+  mark: { kind: 'none', text: '', corner: 'bottom right', size: 0.05, opacity: 0.8, onPictures: true, onVideo: true },
+  outro: { isOn: true, seconds: 4, title: '', line: '', hasLogo: true, isOverScene: true, color: '#ffffff', background: '#15160f' },
+})
+
+export const showcaseIn = (items: Iterable<{ kind: string }>) => [...items].find((x): x is Showcase => x.kind === 'showcase') ?? null
+export const logoIn = (items: Iterable<{ kind: string }>) => [...items].find((x): x is ShowcaseLogo => x.kind === 'logo') ?? null
+
+export const nextId = (list: { id: number }[]) => list.reduce((most, x) => Math.max(most, x.id), 0) + 1
+/** "Shot 3", or the next one that isn't taken. */
+export function freeName(list: { name: string }[], word: string) {
+  let number = list.length + 1
+  while (list.some((x) => x.name === `${word} ${number}`)) number++
+  return `${word} ${number}`
+}
+
+/** How long the whole video takes (s). */
+export const lengthOf = ({ scenes, outro }: Pick<ShowcaseData, 'scenes' | 'outro'>) => scenes.reduce((sum, x) => sum + x.seconds, 0) + (outro.isOn ? outro.seconds : 0)
+
+const round = (value: number, by: number) => Math.round(value * by) / by
+const roundView = <T extends CameraView>(view: T): T => ({ ...view, position: view.position.map((x) => round(x, 1000)) as Vec3, target: view.target.map((x) => round(x, 1000)) as Vec3, fov: round(view.fov, 100) })
+
+export function showcaseFile({ shots, scenes, pictures, video, look, mark, outro }: Showcase): ShowcaseFile {
+  return { shots: shots.map(roundView), scenes: scenes.map((x) => ({ ...x, keys: x.keys.map(roundView) })), pictures, video, look, mark, outro }
+}
+
+const isPlace = (x: unknown): x is Vec3 => Array.isArray(x) && x.length === 3 && x.every(Number.isFinite)
+const number = (x: unknown, least: number, most: number, otherwise: number) => (typeof x === 'number' && Number.isFinite(x) ? Math.min(most, Math.max(least, x)) : otherwise)
+const text = (x: unknown, most = 200) => (typeof x === 'string' ? x.slice(0, most) : '')
+const listOf = (x: unknown): any[] => (Array.isArray(x) ? x.filter((y) => y && typeof y === 'object') : [])
+const thumbOf = (x: unknown) => (typeof x === 'string' && /^data:image\/jpeg;base64,[\w+/]+=*$/.test(x) ? x : '')
+const oneOf = <T>(x: unknown, all: readonly T[], otherwise: T) => (all.includes(x as T) ? (x as T) : otherwise)
+const colorOf = (x: unknown, otherwise: string) => (typeof x === 'string' && /^#[\da-f]{6}$/i.test(x) ? x : otherwise)
+const yesOr = (x: unknown, otherwise: boolean) => (typeof x === 'boolean' ? x : otherwise)
+const viewOf = (x: any): CameraView[] => (isPlace(x.position) && isPlace(x.target) ? [{ position: x.position, target: x.target, fov: number(x.fov, FOV.least, FOV.most, FOV.usual) }] : [])
+
+/** Reads what a map file says, which anybody may have written. */
+export function readShowcase(file: unknown): { data: ShowcaseData; logo: string | null } | null {
+  if (!file || typeof file !== 'object') return null
+  const { shots, scenes, pictures = {}, video = {}, look, mark = {}, outro = {}, logo } = file as Record<string, any>
+  const usual = newShowcase()
+  return {
+    logo: isPicture(logo) ? logo : null,
+    data: {
+      shots: listOf(shots).flatMap((x) => viewOf(x).map((view, i) => ({ ...view, id: i, name: text(x.name, 60), hour: number(x.hour, 0, 24, 11), thumb: thumbOf(x.thumb) }))).map((x, i) => ({ ...x, id: i + 1 })),
+      scenes: listOf(scenes).map((x, i) => ({
+        id: i + 1,
+        name: text(x.name, 60),
+        hour: number(x.hour, 0, 24, 11),
+        seconds: number(x.seconds, SECONDS.least, SECONDS.most, SECONDS.usual),
+        isEased: yesOr(x.isEased, true),
+        keys: listOf(x.keys).flatMap((key) => viewOf(key).map((view) => ({ ...view, thumb: thumbOf(key.thumb) }))),
+      })),
+      pictures: { size: sizeOf(PICTURE_SIZES, pictures?.size ?? usual.pictures.size).id, type: oneOf(pictures?.type, ['png', 'jpg'] as const, 'png') },
+      video: { size: sizeOf(VIDEO_SIZES, video?.size).id, fps: oneOf(video?.fps, [30, 60], 60), join: oneOf(video?.join, ['cut', 'fade'] as const, 'cut') },
+      look: { vignette: number(look?.vignette, 0, 1, usual.look.vignette), motion: number(look?.motion, 0, 1, usual.look.motion), depth: number(look?.depth, 0, 1, usual.look.depth), focus: oneOf(look?.focus, ['middle', 'distance'] as const, 'middle'), distance: number(look?.distance, DISTANCE.least, DISTANCE.most, usual.look.distance) },
+      ...readBrand({ mark, outro }),
+    },
+  }
+}
+
+/** The same for what was kept in the browser. */
+export function readBrand(brand: any): Pick<ShowcaseData, 'mark' | 'outro'> {
+  const { mark: usualMark, outro: usualOutro } = newShowcase()
+  const mark = brand?.mark ?? {}
+  const outro = brand?.outro ?? {}
+  return {
+    mark: { kind: oneOf(mark.kind, ['none', 'text', 'logo'] as const, 'none'), text: text(mark.text), corner: oneOf(mark.corner, CORNERS, usualMark.corner), size: number(mark.size, 0.01, 0.5, usualMark.size), opacity: number(mark.opacity, 0.05, 1, usualMark.opacity), onPictures: yesOr(mark.onPictures, true), onVideo: yesOr(mark.onVideo, true) },
+    outro: { isOn: yesOr(outro.isOn, true), seconds: number(outro.seconds, 1, 15, usualOutro.seconds), title: text(outro.title), line: text(outro.line), hasLogo: yesOr(outro.hasLogo, true), isOverScene: yesOr(outro.isOverScene, true), color: colorOf(outro.color, usualOutro.color), background: colorOf(outro.background, usualOutro.background) },
+  }
+}

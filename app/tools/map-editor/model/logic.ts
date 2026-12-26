@@ -1,4 +1,5 @@
 import type { Vec3 } from '../format/world-file'
+import { type Showcase, type ShowcaseFile, type ShowcaseLogo, readShowcase, showcaseFile } from './showcase'
 import { type MapZone, type ZoneFile, zoneFile, zoneItem } from './zones'
 
 /**
@@ -193,7 +194,7 @@ export interface NpcRoute {
   isLoop: boolean
 }
 
-export type LogicItem = NpcProfile | NpcRoute | CargoPath | BradleyPath | Connection | ObjectOptions | LootProfile | Shop | MapZone | ({ key: number; kind: 'rules' } & MapRules)
+export type LogicItem = NpcProfile | NpcRoute | CargoPath | BradleyPath | Connection | ObjectOptions | LootProfile | Shop | MapZone | Showcase | ShowcaseLogo | ({ key: number; kind: 'rules' } & MapRules)
 
 interface ObjectRef {
   /** Its place in the file's list. */
@@ -219,6 +220,8 @@ export interface LogicFile {
   zones?: ZoneFile[]
   /** Only for the editor: which objects belong together. */
   groups?: number[][]
+  /** Only for the editor: camera views for pictures and a video of the map, and what is written on them. */
+  showcase?: ShowcaseFile
   /** The objects whose scale someone chose. Carbon tells players the size of those the server spawns. */
   scaled?: number[]
 }
@@ -278,6 +281,7 @@ export function logicFile(items: Iterable<LogicItem>, objects: Placed[]): LogicF
   }
   const file: LogicFile = { version: LOGIC_VERSION, rules: { ...RULES } }
   const { list, placesOf } = pictureList()
+  let logo: string | undefined
   const needs = (version: number) => (file.version = Math.max(file.version, version))
   for (const item of items) {
     if (item.kind === 'cargo') {
@@ -308,6 +312,10 @@ export function logicFile(items: Iterable<LogicItem>, objects: Placed[]): LogicF
       if (item.nodes.length < 2) continue
       needs(NPCS_VERSION)
       ;(file.routes ??= []).push({ name: item.name, loop: item.isLoop, nodes: roundAll(item.nodes) })
+    } else if (item.kind === 'showcase') {
+      file.showcase = showcaseFile(item)
+    } else if (item.kind === 'logo') {
+      logo = item.picture
     } else {
       const entity = ref(item.object)
       const { isInvincible, isLocked, isOn, isPowered, code, skin, pictures, respawnMinutes, loot, shop, device, health, npc, route } = item
@@ -317,6 +325,7 @@ export function logicFile(items: Iterable<LogicItem>, objects: Placed[]): LogicF
       if (entity && Object.values(options).some((x) => x !== undefined)) (file.entities ??= []).push({ entity, ...options })
     }
   }
+  if (file.showcase && logo) file.showcase.logo = logo
   if (list.length) file.pictures = list
   const groups = new Map<number, number[]>()
   objects.forEach((x, i) => {
@@ -353,5 +362,8 @@ export function logicItems(file: LogicFile, keys: number[], nextKey: () => numbe
   for (const x of file.npcs ?? []) items.push({ ...x, outfit: x.outfit ?? [], weapon: x.weapon ?? 0, damage: x.damage ?? 1, spread: x.spread ?? 1, key: nextKey(), kind: 'npc' })
   for (const x of file.routes ?? []) items.push({ key: nextKey(), kind: 'route', name: x.name, isLoop: x.loop, nodes: x.nodes })
   for (const x of file.zones ?? []) items.push(zoneItem(x, nextKey()))
+  const showcase = readShowcase(file.showcase)
+  if (showcase) items.push({ ...showcase.data, key: nextKey(), kind: 'showcase' })
+  if (showcase?.logo) items.push({ key: nextKey(), kind: 'logo', picture: showcase.logo })
   return items
 }

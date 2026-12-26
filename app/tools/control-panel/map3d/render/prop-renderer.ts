@@ -7,12 +7,15 @@ import { type GeometryPool, PooledDraw, type PooledRange } from './geometry-pool
 import type { Impostor, ImpostorPart, Impostors } from './impostors'
 import type { Occlusion } from './occlusion'
 import { indexLods, isStandIn, type LodBand, lodBand, type LodState } from './prop-lod'
+import type { Stage } from './stage'
 
 /**
  * Merged geometry is uploaded to the GPU at most this many bytes per frame, ahead of being shown:
  * a big monument's buffers otherwise all upload in the frame it first appears.
  */
 const UPLOAD_BYTES_PER_FRAME = 3 * 1024 * 1024
+/** The same where nobody waits for the next frame. */
+const UPLOAD_BYTES_PATIENT = 64 * 1024 * 1024
 /** Less while the camera moves, as every frame counts then. */
 const UPLOAD_BYTES_MOVING = 1024 * 1024
 /** Objects smaller than this part of their distance cast no shadow: it would be a pixel or two. */
@@ -74,6 +77,8 @@ export interface PropSettings {
   detailFactor: number
   maxDistance: number
   shadows: boolean
+  /** Detail levels switch this many times as far away, instead of what goes with `detailFactor`. */
+  stretch?: number
 }
 
 /** Closer than this (m) everything draws, however little it shows. */
@@ -597,7 +602,7 @@ export class PropRenderer {
 
   /** What the switch distances of detail levels are multiplied by. */
   private get stretch() {
-    return Math.max(0.5, this.settings.detailFactor / DETAIL_UNIT)
+    return this.settings.stretch ?? Math.max(0.5, this.settings.detailFactor / DETAIL_UNIT)
   }
 
   /**
@@ -1170,6 +1175,26 @@ export class PropRenderer {
     } else if (this.pick(camera, position, isMoving)) this.sift()
   }
 
+  private stage: Stage | null = null
+
+  /** What draws, and in which detail, goes by a whole move of the camera until this is null again. */
+  setStage(stage: Stage | null) {
+    this.stage = stage
+    this.pickAnew()
+  }
+
+  private away(x: number, y: number, z: number, cx: number, cy: number, cz: number) {
+    return this.stage ? this.stage.distance(x, y, z) : Math.hypot(x - cx, y - cy, z - cz)
+  }
+
+  /** Nobody waits for the next frame, so everything is found right away instead of over several. */
+  isPatient = false
+
+  /** Everything that came in so far is being drawn. */
+  get isSettled() {
+    return !this.dirty && !this.picking && this.uploadQueue.length === 0
+  }
+
   /** What is in reach has to be found again before anything is drawn. */
   private pickAnew() {
     this.inReach.position.x = Infinity
@@ -1188,7 +1213,7 @@ export class PropRenderer {
    */
   private pick(camera: THREE.PerspectiveCamera, position: THREE.Vector3, isMoving = false) {
     if (this.uploadQueue.length > 0) {
-      this.stepUploads(isMoving ? UPLOAD_BYTES_MOVING : UPLOAD_BYTES_PER_FRAME)
+      this.stepUploads(this.isPatient ? UPLOAD_BYTES_PATIENT : isMoving ? UPLOAD_BYTES_MOVING : UPLOAD_BYTES_PER_FRAME)
       this.dirty = true
     }
     camera.getWorldDirection(this.forward)
@@ -1197,7 +1222,7 @@ export class PropRenderer {
     const used = this.used(this.inReach, position, zoom)
     const isUrgent = used >= 1
     // What came in shows a moment later, a few at a time.
-    if (!this.picking && (used > PICK_AHEAD || (this.dirty && now - this.lastNews >= NEWS_INTERVAL))) {
+    if (!this.picking && (used > PICK_AHEAD || (this.dirty && (this.isPatient || now - this.lastNews >= NEWS_INTERVAL)))) {
       this.lastNews = now
       this.picking = this.gather(camera, position, zoom)
     }
@@ -1205,7 +1230,7 @@ export class PropRenderer {
     // One that was begun somewhere else is of no use.
     if (isUrgent && this.used(this.nextReach, position, zoom) > PICK_AHEAD) this.picking = this.gather(camera, position, zoom)
     while (!this.picking.next().done) {
-      if (!isUrgent && performance.now() - now > PICK_TIME) return false
+      if (!isUrgent && !this.isPatient && performance.now() - now > PICK_TIME) return false
     }
     this.picking = null
     const last = this.inReach
@@ -1257,7 +1282,7 @@ export class PropRenderer {
       }
       const o = ownerList[i]
       if (o.isGone) continue
-      const near = Math.hypot(o.x - cx, o.y - cy, o.z - cz) - o.radius
+      const near = this.away(o.x, o.y, o.z, cx, cy, cz) - o.radius
       if (near > Math.min(maxDistance, o.reach * detailFactor) || this.bandDistance(o, near, cx, cy, cz) > o.maxBand * stretch || (o.isBuried && !isBelow && near > BURIED_RANGE)) {
         continue
       }
@@ -1392,9 +1417,9 @@ export class PropRenderer {
     const stretch = this.stretch
     const { band, whole, cell } = s
     if (whole) {
-      const isFar = Math.hypot(whole.x - cx, whole.y - cy, whole.z - cz) - band.standInRadius > band.standIn * stretch
+      const isFar = this.away(whole.x, whole.y, whole.z, cx, cy, cz) - band.standInRadius > band.standIn * stretch
       if (s.isStandIn) {
-        return isFar || !isWholeReady(s.owner.lod)
+        return isFar || (!this.stage && !isWholeReady(s.owner.lod))
       }
       if (isFar) {
         return false
@@ -1420,7 +1445,7 @@ export class PropRenderer {
       const dx = Math.max(cell.minX - cx, 0, cx - cell.maxX)
       const dy = Math.max(cell.minY - cy, 0, cy - cell.maxY)
       const dz = Math.max(cell.minZ - cz, 0, cz - cell.maxZ)
-      cell.distance = Math.sqrt(dx * dx + dy * dy + dz * dz)
+      cell.distance = this.stage ? this.stage.boxDistance(cell.minX, cell.minY, cell.minZ, cell.maxX, cell.maxY, cell.maxZ) : Math.sqrt(dx * dx + dy * dy + dz * dz)
     }
     return cell.distance
   }
@@ -1442,7 +1467,7 @@ export class PropRenderer {
     for (let i = 0; i < count; i++) {
       const c = i * 8
       if (!takesAll) {
-        const d = Math.hypot(centers[i * 3] - cx, centers[i * 3 + 1] - cy, centers[i * 3 + 2] - cz)
+        const d = this.away(centers[i * 3], centers[i * 3 + 1], centers[i * 3 + 2], cx, cy, cz)
         const r = Math.max(cards[c + 5], cards[c + 6])
         if (d < start || d - r > Math.min(maxDistance, r * detailFactor) || (!isWhole && this.inView(cards[c], cards[c + 1], cards[c + 2], r * 1.3) === 0)) {
           continue
@@ -1486,17 +1511,14 @@ export class PropRenderer {
       return
     }
     for (let i = 0; i < count; i++) {
-      const lx = centers[i * 3] - cx
-      const ly = centers[i * 3 + 1] - cy
-      const lz = centers[i * 3 + 2] - cz
-      const d = Math.sqrt(lx * lx + ly * ly + lz * lz)
+      const d = this.away(centers[i * 3], centers[i * 3 + 1], centers[i * 3 + 2], cx, cy, cz)
       const r = spheres[i * 4 + 3]
       if (d >= end || d < start || d - r > Math.min(maxDistance, r * detailFactor)) {
         continue
       }
       if (wholes) {
-        const isFar = Math.hypot(wholes[i * 3] - cx, wholes[i * 3 + 1] - cy, wholes[i * 3 + 2] - cz) - band.standInRadius > band.standIn * stretch
-        if (segment.isStandIn ? !isFar && isWholeReady(segment.lod) : isFar) {
+        const isFar = this.away(wholes[i * 3], wholes[i * 3 + 1], wholes[i * 3 + 2], cx, cy, cz) - band.standInRadius > band.standIn * stretch
+        if (segment.isStandIn ? !isFar && (!!this.stage || isWholeReady(segment.lod)) : isFar) {
           continue
         }
       }
@@ -1536,7 +1558,7 @@ export class PropRenderer {
       if (aside(o.x, o.y, o.z) > box + o.radius) {
         continue
       }
-      const near = Math.max(0, Math.hypot(o.x - cx, o.y - cy, o.z - cz) - o.radius)
+      const near = Math.max(0, this.away(o.x, o.y, o.z, cx, cy, cz) - o.radius)
       if (o.reach < near * SHADOW_SIZE || this.bandDistance(o, near, cx, cy, cz) > o.maxBand * stretch) {
         continue
       }
@@ -1555,13 +1577,13 @@ export class PropRenderer {
         const out = batch.reserve(segment.count, this.casterGroup)
         for (let i = 0; i < segment.count; i++) {
           const r = spheres[i * 4 + 3]
-          const d = Math.hypot(centers[i * 3] - cx, centers[i * 3 + 1] - cy, centers[i * 3 + 2] - cz)
+          const d = this.away(centers[i * 3], centers[i * 3 + 1], centers[i * 3 + 2], cx, cy, cz)
           if (d >= end || d < start || r < (d - r) * SHADOW_SIZE || aside(spheres[i * 4], spheres[i * 4 + 1], spheres[i * 4 + 2]) > box + r) {
             continue
           }
           if (wholes) {
-            const isFar = Math.hypot(wholes[i * 3] - cx, wholes[i * 3 + 1] - cy, wholes[i * 3 + 2] - cz) - band.standInRadius > band.standIn * stretch
-            if (segment.isStandIn ? !isFar && isWholeReady(segment.lod) : isFar) {
+            const isFar = this.away(wholes[i * 3], wholes[i * 3 + 1], wholes[i * 3 + 2], cx, cy, cz) - band.standInRadius > band.standIn * stretch
+            if (segment.isStandIn ? !isFar && (!!this.stage || isWholeReady(segment.lod)) : isFar) {
               continue
             }
           }

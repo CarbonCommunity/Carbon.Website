@@ -60,6 +60,7 @@
     "@fontsource-variable/jetbrains-mono": "^5.0.0",
     "@lezer/highlight": "^1.2.5",
     "@lucide/vue": "^1.0.0",
+    "mediabunny": "^1.66.8",
     "minisearch": "^7.2.0",
     "three": "^0.185.1",
     "vue": "^3.5.0"

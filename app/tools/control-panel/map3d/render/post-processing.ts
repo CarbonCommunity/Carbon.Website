@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { Lens, type LensLook } from './lens'
 import { SHADOW_TILES_GLSL } from './shadow-tiles'
 import { TemporalSmoothing } from './temporal-smoothing'
 import { EXPOSURE, type Grading, GRADING_GLSL } from './grading'
@@ -487,6 +488,7 @@ export class PostProcessing {
   /** What MapScene renders the scene into. */
   readonly sceneTarget: THREE.WebGLRenderTarget
   private readonly smoothing: TemporalSmoothing
+  private readonly lens: Lens
   private readonly fogTarget = target(1, 1)
   private readonly fogBlurTarget = target(1, 1)
   private readonly occlusionTarget = target(1, 1)
@@ -536,6 +538,7 @@ export class PostProcessing {
     this.sceneTarget = new THREE.WebGLRenderTarget(1, 1, { type: THREE.HalfFloatType, samples: 4, depthBuffer: true, depthTexture })
     this.sceneTarget.texture.generateMipmaps = false
     this.smoothing = new TemporalSmoothing(this.sceneTarget)
+    this.lens = new Lens(renderer, depthTexture)
     for (let i = 0; i < BLOOM_LEVELS; i++) {
       this.bloomDown.push(target(1, 1))
       this.bloomUp.push(target(1, 1))
@@ -706,7 +709,7 @@ export class PostProcessing {
    * Call after the scene was rendered into sceneTarget: draws the finished frame to the canvas.
    * groundHeight is the ground (or sea) right under the camera.
    */
-  render(camera: THREE.PerspectiveCamera, groundHeight: number, input: VolumetricInput) {
+  render(camera: THREE.PerspectiveCamera, groundHeight: number, input: VolumetricInput, look: LensLook | null = null, isFilming = false) {
     this.frame = (this.frame + 1) % 64
     // What shaders get as the camera's place is that of the one that draws.
     this.quadCamera.position.copy(camera.position)
@@ -803,12 +806,17 @@ export class PostProcessing {
       }
     }
 
-    this.draw(this.composite, null)
+    const hasLens = !!look && (look.blur > 0 || !!look.way)
+    if (hasLens) this.lens.prepare(this.fullWidth, this.fullHeight)
+    else if (!isFilming) this.lens.rest()
+    this.draw(this.composite, hasLens ? this.lens.input : null)
     this.smoothing.restore(camera)
+    if (hasLens) this.lens.render(look, camera, this.occlusion.uniforms.unproject.value, isFilming, (material, output) => this.draw(material, output))
   }
 
   dispose() {
     this.smoothing.dispose()
+    this.lens.dispose()
     this.sceneTarget.depthTexture?.dispose()
     this.sceneTarget.dispose()
     this.fogTarget.dispose()

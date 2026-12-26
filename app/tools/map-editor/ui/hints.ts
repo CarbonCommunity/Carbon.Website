@@ -15,6 +15,7 @@ export const useHints = (editor: Editor, isWalking: Ref<boolean>, isNoclip: Ref<
     if (!place.path && !place.custom) return [['Drag', 'a prefab from below onto the map'], ['Shift P', 'find one by its name'], look]
     return [['Click', 'to place'], ['Drag', 'to turn it'], ['Shift wheel', 'turn'], ['Ctrl wheel', 'size'], ['Esc', 'stop'], look]
   }
+  if (tool.value === 'showcase') return editor.showcase.isPlaying ? [['Click the map', 'to stop']] : [look, ['Middle button', 'move the view'], ['Wheel', 'zoom'], ['Alt drag', 'go around']]
   if (tool.value === 'measure') return editor.measured.value.length ? [['Click', 'to go on'], ['Backspace', 'one back'], ['Esc', 'clear'], look] : [['Click', 'where to start'], look]
   const sizes: [string, string][] = [['S and move', 'size and strength'], ['Shift wheel', 'size'], look]
   if (tool.value === 'sculpt' && sculpt.mode === 'ramp') return [['Drag', 'from one end of the slope to the other'], ['Shift wheel', 'width'], look]

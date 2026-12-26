@@ -9,6 +9,7 @@ import type { ShadowView } from './prop-renderer'
 import type { MovingShadows } from './moving-shadows'
 import { SHADOW_RATIO, useShadowTiles } from './shadow-tiles'
 import type { WaterLighting } from './water-renderer'
+import type { Stage } from './stage'
 
 /** The sun at noon: sunlit dirt, sand and grass come out as bright as in the game. */
 const SUNLIGHT = 9.2
@@ -753,20 +754,24 @@ void main() {
     this.isLandNew = true
   }
 
+  /** Shadows are drawn around the same place for a whole move of the camera while there is one. */
+  stage: Stage | null = null
+
   /**
    * Shadows of a world that stands still only change when the sun does, when content comes in, or when the
    * box they are drawn in moves along with the camera. Returns that box when they have to be drawn again,
    * and null when the ones there are still right.
    */
-  updateShadow(focus: THREE.Vector3, camera: THREE.Vector3, version: number): ShadowView | null {
+  updateShadow(target: THREE.Vector3, camera: THREE.Vector3, version: number): ShadowView | null {
     if (!this.hasShadows) {
       return null
     }
     const view = this.shadowView
+    const focus = this.stage?.focus ?? target
     const wanted = camera.distanceTo(focus) * 0.9
     const fits = (radius: number) => SHADOW_RADII.find((r) => r >= radius) ?? SHADOW_RADII[SHADOW_RADII.length - 1]
     // Some room before it gets smaller again, so zooming around one size doesn't switch back and forth.
-    const radius = fits(wanted) > view.radius || fits(wanted * 1.25) < view.radius ? fits(wanted) : view.radius
+    const radius = this.stage ? fits(this.stage.shadows) : fits(wanted) > view.radius || fits(wanted * 1.25) < view.radius ? fits(wanted) : view.radius
     const direction = unityToThree(this.lighting.sunDirection, this.tmp).normalize()
     const now = performance.now()
     this.frameTime += (Math.min(200, now - this.frameAt) - this.frameTime) * 0.1

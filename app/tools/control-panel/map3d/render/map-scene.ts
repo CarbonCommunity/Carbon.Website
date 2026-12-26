@@ -32,6 +32,8 @@ import { SkyEnvironment } from './sky-environment'
 import { NO_WATER, type TerrainField } from './terrain-field'
 import { type TerrainOverlay, TerrainRenderer } from './terrain-renderer'
 import { WaterRenderer } from './water-renderer'
+import type { LensLook } from './lens'
+import { Stage } from './stage'
 
 export interface ViewerSettings {
   shadows: boolean
@@ -39,6 +41,8 @@ export interface ViewerSettings {
   /** Multiplier on object draw distances. */
   detail: number
   textureSize: number
+  /** Detail levels switch this many times as far away as in the game, instead of what goes with `detail`. */
+  stretch?: number
   viewDistance: number
   /** Bloom, colour grading and vignette. */
   postProcessing: boolean
@@ -95,6 +99,21 @@ export interface FrameStats {
   /** How high the square is that something in the background has to fill to be drawn, as a part of the picture. */
   least: number
 }
+
+/** The camera while pictures are made for a file, in three.js space. */
+export interface FilmView {
+  position: [number, number, number]
+  target: [number, number, number]
+  /** Degrees from the bottom of the picture to its top. */
+  fov: number
+}
+
+/** For loading in a frame that nobody waits for (ms). */
+const WORK_FILMING = 120
+/** Around what a scene looks at there are at least this many metres of shadows. */
+const STAGE_SHADOWS = 300
+/** What is ever in the picture is looked up at so many places of a scene. */
+const STAGE_VIEWS = 40
 
 const MIRROR = new THREE.Matrix4().makeScale(1, 1, -1)
 
@@ -564,7 +583,7 @@ export class MapScene {
     if (this.renderer.capabilities.reversedDepthBuffer) {
       this.camera.near = on ? NEAR_ON_FOOT : NEAR
     }
-    this.camera.fov = on ? this.walkSettings.walkFov : this.flyFov
+    this.camera.fov = on ? this.walkSettings.walkFov : this.lens ?? this.flyFov
     this.camera.updateProjectionMatrix()
     this.head.reset()
     const forward = this.camera.getWorldDirection(new THREE.Vector3())
@@ -690,13 +709,22 @@ export class MapScene {
 
   private flyFov = FOV
   private zoomSpeed = 1
+  private lens: number | null = null
+
+  /** Another angle of view than people have set, for as long as it isn't null. Not on foot. */
+  setLens(fov: number | null) {
+    this.lens = fov
+    if (this.walking || this.isFilming) return
+    this.camera.fov = fov ?? this.flyFov
+    this.camera.updateProjectionMatrix()
+  }
 
   /** For everything but walking. */
   setFlyView(fov: number, zoomSpeed: number) {
     this.zoomSpeed = zoomSpeed
     if (fov === this.flyFov) return
     this.flyFov = fov
-    if (this.walking) return
+    if (this.walking || this.lens !== null || this.isFilming) return
     this.camera.fov = fov
     this.camera.updateProjectionMatrix()
   }
@@ -951,6 +979,7 @@ export class MapScene {
   }
 
   private sizePicture() {
+    if (this.isFilming) return
     const { x, y } = this.canvasSize
     const { scale } = this.pacer
     this.post.setSize(Math.max(1, Math.round(x * scale)), Math.max(1, Math.round(y * scale)), x, y)
@@ -963,7 +992,7 @@ export class MapScene {
     this.environment.setShadows(settings.shadows)
     this.post.setSettings(this.postSettings(settings))
     this.environment.setFogAmount(settings.fog ?? 1)
-    this.props.setSettings({ detailFactor: 160 * settings.detail, maxDistance: settings.viewDistance, shadows: settings.shadows })
+    this.props.setSettings({ detailFactor: 160 * settings.detail, maxDistance: settings.viewDistance, shadows: settings.shadows, stretch: settings.stretch })
     this.loader?.invalidateRanges()
     this.loader?.changeTextureSize(settings.textureSize)
     this.paths?.setSettings(this.pathSettings())
@@ -975,7 +1004,7 @@ export class MapScene {
   }
 
   private pathSettings() {
-    return { detail: this.settings.detail, maxDistance: this.settings.viewDistance, shadows: this.settings.shadows }
+    return { detail: this.settings.detail, maxDistance: this.settings.viewDistance, shadows: this.settings.shadows, stretch: this.settings.stretch }
   }
 
   private grassSettings() {
@@ -1325,6 +1354,126 @@ export class MapScene {
     return { x, y: y - STANDING_EYES, z: -z, eyes: STANDING_EYES, bump: 0, yaw: Math.atan2(ahead.x, -ahead.z), pitch: Math.asin(Math.max(-1, Math.min(1, ahead.y))), vx: 0, vy: 0, vz: 0, isDucking: false, isJumping: false, airTime: 0, isOnLadder: false, isSwimming: false, isFlying: true }
   }
 
+  /** Moves the camera instead of people, to show them a move. */
+  ride: ((dt: number) => void) | null = null
+
+  /** Puts the camera somewhere, with nothing that eases or holds it. */
+  look({ position, target, fov }: FilmView) {
+    this.camera.position.set(...position)
+    this.controls.target.set(...target)
+    this.camera.fov = fov
+    this.camera.updateProjectionMatrix()
+    this.camera.lookAt(this.controls.target)
+  }
+
+  // --- pictures for a file ----------------------------------------------------------------------
+
+  isFilming = false
+  private filmTime = 0
+  private filmed: { settings: ViewerSettings; position: THREE.Vector3; target: THREE.Vector3; occludes: boolean; showsWater: boolean } | null = null
+
+  /**
+   * From here on only `film` draws, in this size and with these settings, however long it takes. What is on the screen
+   * isn't of use until `endFilming`.
+   */
+  beginFilming(width: number, height: number, settings: ViewerSettings) {
+    this.setWalking(false)
+    this.halt()
+    this.filmed = { settings: this.settings, position: this.camera.position.clone(), target: this.controls.target.clone(), occludes: this.occlusion.isOn, showsWater: this.showsWater }
+    this.isFilming = true
+    this.filmTime = this.timer.getElapsed()
+    // It answers a few frames late, which would show in the first ones of a scene.
+    this.occlusion.isOn = false
+    this.showsWater = true
+    this.setSettings(settings)
+    this.renderer.setPixelRatio(1)
+    this.renderer.setSize(width, height, false)
+    this.renderer.getDrawingBufferSize(this.canvasSize)
+    this.post.setSize(width, height, width, height)
+    this.camera.aspect = width / height
+  }
+
+  /** What the next pictures are of. Everything stays the same between them: what is there, its detail and its shadows. */
+  setStage(way: FilmView[] | null, settings = this.settings, memory = 1) {
+    const stage = way && this.stageOf(way)
+    for (const part of [this.terrain, this.paths, this.grass, this.environment]) if (part) part.stage = stage
+    this.setSettings(settings)
+    this.props.setStage(stage)
+    this.loader?.setStage(stage, memory)
+  }
+
+  private stageOf(way: FilmView[]) {
+    const focus = way.reduce((sum, { target: [x, y, z] }) => sum.add(new THREE.Vector3(x, y, z)), new THREE.Vector3()).divideScalar(way.length)
+    const shadows = way.reduce((most, { position: [x, y, z] }) => Math.max(most, Math.hypot(x - focus.x, y - focus.y, z - focus.z) * 0.9), STAGE_SHADOWS)
+    const camera = new THREE.PerspectiveCamera()
+    const step = Math.ceil(way.length / STAGE_VIEWS)
+    const views = way.filter((_, i) => i % step === 0 || i === way.length - 1).map(({ position, target, fov }) => {
+      // A little wider, for what is between two of them.
+      Object.assign(camera, { fov: Math.min(150, fov * 1.15), aspect: this.camera.aspect * 1.1, near: 0.1, far: this.settings.viewDistance * 2 })
+      camera.updateProjectionMatrix()
+      camera.position.set(...position)
+      camera.lookAt(...target)
+      camera.updateMatrixWorld()
+      return new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(MIRROR))
+    })
+    return new Stage(way.map(({ position: [x, y, z] }) => [x, y, -z]), focus, shadows, views)
+  }
+
+  /** Not everything there is to show fits into the memory. */
+  get isShortOfMemory() {
+    return !!this.loader?.isShort
+  }
+
+  private isBlind = false
+
+  private lensLook: LensLook | null = null
+  private readonly lensWay: [THREE.Matrix4, THREE.Matrix4] = [new THREE.Matrix4(), new THREE.Matrix4()]
+  private readonly lensCamera = new THREE.PerspectiveCamera()
+
+  /** Blurs the next pictures as a camera would, until it is null again. `way` is where it is at the beginning and the end of taking one. */
+  setBlur(look: (Omit<LensLook, 'way'> & { way: [FilmView, FilmView] | null }) | null) {
+    this.lensLook = look && { ...look, way: look.way && this.lensWay }
+    look?.way?.forEach(({ position, target, fov }, i) => {
+      const camera = this.lensCamera
+      const { aspect, near, far } = this.camera
+      Object.assign(camera, { fov, aspect, near, far })
+      camera.updateProjectionMatrix()
+      camera.position.set(...position)
+      camera.lookAt(...target)
+      camera.updateMatrixWorld()
+      this.lensWay[i].multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
+    })
+  }
+
+  /** Draws one picture onto the canvas, `seconds` after the last one, or with `isBlind` only goes on with loading. It's gone once the page does anything else. */
+  film(view: FilmView, seconds: number, isBlind = false) {
+    this.isBlind = isBlind
+    this.look(view)
+    this.filmTime += seconds
+    this.draw(seconds, this.filmTime, performance.now(), 0)
+  }
+
+  /** Nothing is on its way that would still change the picture. */
+  get isSettled() {
+    const { loader, paths, grass } = this
+    return !loader?.isLoading && this.budget.queued === 0 && this.props.isSettled && (paths?.isSettled ?? true) && (!this.settings.grass || (grass?.isSettled ?? true))
+  }
+
+  endFilming() {
+    const { filmed } = this
+    if (!filmed) return
+    this.filmed = null
+    this.isFilming = false
+    this.occlusion.isOn = filmed.occludes
+    this.showsWater = filmed.showsWater
+    this.setStage(null, filmed.settings)
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2))
+    this.look({ position: filmed.position.toArray(), target: filmed.target.toArray(), fov: this.lens ?? this.flyFov })
+    this.controls.update()
+    this.isResized = true
+    this.pacer.wake()
+  }
+
   /** Draws nothing while something else covers all of it. */
   isResting = false
 
@@ -1338,21 +1487,26 @@ export class MapScene {
   private frame = (now: number) => {
     if (this.disposed) return
     this.frameHandle = requestAnimationFrame(this.frame)
-    if (this.isResting) return
+    if (this.isResting || this.isFilming) return
     const frameStart = performance.now()
     if (!this.pacer.isDue(frameStart, this.isBusy(frameStart))) return
     if (this.isResized) this.resize()
     this.lastVersion = this.props.version
-    const profiler = frameProfiler
-    profiler.begin()
     const interval = this.lastFrame > 0 ? frameStart - this.lastFrame : 0
     this.worstFrame = Math.max(this.worstFrame, interval)
     this.lastFrame = frameStart
     this.timer.update(now)
     const dt = Math.min(0.1, this.timer.getDelta())
-    const time = this.timer.getElapsed()
+    this.draw(dt, this.timer.getElapsed(), frameStart, interval)
+  }
 
-    if (this.walking) {
+  private draw(dt: number, time: number, frameStart: number, interval: number) {
+    const { isFilming } = this
+    const profiler = frameProfiler
+    profiler.begin()
+    if (isFilming || this.ride) {
+      this.ride?.(dt)
+    } else if (this.walking) {
       this.walk(dt)
     } else {
       if (this.pilot) this.pilot(dt)
@@ -1389,8 +1543,9 @@ export class MapScene {
     this.terrain?.update(this.cameraUnity, this.viewProjection, reversed)
     profiler.lap('terrain')
     this.hideSurface()
-    this.props.setReach(this.pacer.reach)
-    this.props.setLeast(this.pacer.least)
+    this.props.isPatient = isFilming
+    this.props.setReach(isFilming ? 1 : this.pacer.reach)
+    this.props.setLeast(isFilming ? 0 : this.pacer.least)
     this.props.update(this.camera, this.cameraUnity, isMoving)
     profiler.lap('props')
     this.loader?.update(this.cameraUnity, this.frustum)
@@ -1418,7 +1573,7 @@ export class MapScene {
     // programs for content about to show, then new geometry, roads and grass, then textures.
     const workStart = performance.now()
     const timeLeft = () => this.budget.timeLeft()
-    this.budget.beginFrame(this.pacer.work(isMoving, !!this.loader && !this.loader.isListed))
+    this.budget.beginFrame(isFilming ? WORK_FILMING : this.pacer.work(isMoving, !!this.loader && !this.loader.isListed))
     this.budget.run(WorkPriority.Compile)
     profiler.lap('compile')
     this.budget.run(WorkPriority.Geometry)
@@ -1431,6 +1586,7 @@ export class MapScene {
     profiler.lap('textures')
     const work = performance.now() - workStart
     this.workTime += work
+    if (isFilming && this.isBlind) return profiler.end()
     const programList = this.renderer.info.programs ?? []
     const programs = programList.length
     this.tuning.update()
@@ -1461,8 +1617,8 @@ export class MapScene {
     const sceneTriangles = this.renderer.info.render.triangles
     const field = this.field
     const groundUnderCamera = field ? field.surfaceAt(this.camera.position.x, -this.camera.position.z) : this.controls.target.y
-    this.post.render(this.camera, groundUnderCamera, this.environment.volumetricInput)
-    this.onDrawn?.()
+    this.post.render(this.camera, groundUnderCamera, this.environment.volumetricInput, this.lensLook, isFilming)
+    if (!isFilming) this.onDrawn?.()
     this.gpuTimer.end()
     if (programList.length > programs) {
       // Built synchronously mid-render: name them, so a missed warm-up shows which variant it was.
@@ -1470,6 +1626,7 @@ export class MapScene {
       profiler.programs(late.length, late)
     }
     profiler.lap('render')
+    if (isFilming) return profiler.end()
     this.markers.update(this.camera, this.viewWidth, this.viewHeight, this.field)
     profiler.lap('markers')
     profiler.end()
