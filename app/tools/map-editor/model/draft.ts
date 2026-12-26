@@ -33,6 +33,12 @@ export const dropOldDraft = () => keepAll([], [HEAD, 'draft-id', ...GRID_NAMES.m
 /** The map that was open last. */
 export const lastKept = async (): Promise<Version | null> => (await keptVersions().catch(() => [])).find((x) => x.isLast) ?? null
 
+/** Every map that is kept, the way it was left, the last one first. */
+export async function keptMaps(): Promise<Version[]> {
+  const seen = new Set<string>()
+  return (await keptVersions().catch(() => [])).filter((x) => !seen.has(x.map) && seen.add(x.map))
+}
+
 export type DraftInfo = Pick<Version, 'name' | 'time' | 'size' | 'objects'> & Partial<Pick<Version, 'isChanged'>>
 
 export const draftInfo = async (): Promise<DraftInfo | null> => (await lastKept()) ?? (await kept<Old>(HEAD).catch(() => null))

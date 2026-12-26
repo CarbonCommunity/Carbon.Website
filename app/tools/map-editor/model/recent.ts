@@ -8,7 +8,7 @@ const NAME = 'carbon-map-editor-recent'
 const STORE = 'maps'
 /** What the open map looked like last. */
 const LAST = 'last'
-const MOST = 6
+const MOST = 20
 
 export interface MapHandle {
   name: string

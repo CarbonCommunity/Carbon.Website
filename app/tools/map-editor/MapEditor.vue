@@ -31,7 +31,7 @@ import GuideLayer from './guide/GuideLayer.vue'
 import { lessonFor } from './guide/lessons'
 import { desktopApp, type TestBranch } from './model/desktop'
 import { MapDocument, type MapPathItem, type SharedLists } from './model/document'
-import { dropOldDraft, lastKept, openOldDraft } from './model/draft'
+import { dropOldDraft, keptMaps, lastKept, openOldDraft } from './model/draft'
 import { onZoneKey } from './model/zone-actions'
 import { HAS_NEXT_CARBON } from './model/awaited'
 import { customPrefabs, readCustomPrefabs } from './model/custom-prefabs'
@@ -41,7 +41,7 @@ import { plan, readPlans } from './model/plans'
 import { makeWithRust } from './model/rust-maker'
 import { useKeptViews } from './model/kept-views'
 import { itemNames } from './model/prefabs'
-import { keepLastLand, keepLastPicture, type MapHandle, rememberMap } from './model/recent'
+import { keepLastLand, keepLastPicture, type MapHandle, recentMaps, rememberMap } from './model/recent'
 import type { MapReport } from '../server/calls'
 import { nextMapName } from './model/next-name'
 import { keepTools, loadSession, restoreSession } from './model/session'
@@ -509,12 +509,33 @@ const resume = () => mayLeave() && attempt('Reading the map', async () => {
   } else throw new Error('The map kept in this browser can’t be read anymore.')
 })
 
-/** The start page of the app leads to the last map with `#last`. It's taken out of the address, so the next time counts again. */
+/** Opens one of the maps the start page of the app lists. */
+const openListed = (kind: string, id: string) => {
+  if (kind === 'kept') return mayLeave() && attempt('Reading the map', async () => {
+    const version = (await keptMaps()).find((x) => x.map === id)
+    if (!version) throw new Error('The map kept on this computer isn’t there anymore.')
+    await reopenKept(version)
+  })
+  return attempt('Reading the map', async () => {
+    const map = (await recentMaps()).find((x) => x.key === id)
+    if (!map) throw new Error('The map isn’t in the list anymore.')
+    if ((await map.handle.requestPermission?.({ mode: 'read' }).catch(() => null)) === 'denied') throw new Error('The editor wasn’t allowed to read the file.')
+    const file = await map.handle.getFile().catch((ex) => {
+      throw ex instanceof DOMException && ex.name === 'NotFoundError' ? new Error(`${map.handle.name} isn’t where it was. It was moved, renamed or deleted.`) : ex
+    })
+    // Once this one is done.
+    setTimeout(() => void open(file, false, map.handle))
+  })
+}
+
+/** The start page of the app leads to the last map with `#last`, and to others with `#kept=` and `#recent=`. It's taken out of the address, so the next time counts again. */
 async function takeLast() {
-  if (location.hash !== '#last') return
+  const [, kind, id] = /^#(last|kept|recent)(?:=(.+))?$/.exec(location.hash) ?? []
+  if (!kind) return
   history.replaceState(history.state, '', location.pathname + location.search)
   while (busy.value) await new Promise((resolve) => setTimeout(resolve, 100))
-  if (document.value) isStarting.value = false
+  if (id) void openListed(kind, decodeURIComponent(id))
+  else if (document.value) isStarting.value = false
   else void resume()
 }
 

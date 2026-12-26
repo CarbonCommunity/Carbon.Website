@@ -20,8 +20,9 @@ export interface AppMap {
   name: string
   /** The folder it is in. */
   folder: string
-  /** When the file was written last (ms). */
+  /** When the file was written last, and when it was opened or saved in the app last (ms). */
   time: number
+  used: number
 }
 
 /** Why the app shouldn't restart now. Files: some are changed and not saved on the server. */

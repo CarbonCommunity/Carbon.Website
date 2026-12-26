@@ -6,8 +6,7 @@ import { tools } from '@/nav'
 import { hashOf, slugOf } from '@/tools/control-panel/route'
 import { factsOf } from '@/tools/control-panel/server-text'
 import { savedLayouts } from '@/tools/layout-designer/state/layouts'
-import type { AppMap } from '@/tools/map-editor/model/desktop'
-import { type DraftInfo, draftInfo } from '@/tools/map-editor/model/draft'
+import { draftInfo, keptMaps } from '@/tools/map-editor/model/draft'
 import { lastPicture, loadLastPicture, recentMaps } from '@/tools/map-editor/model/recent'
 import FolderManager from '@/tools/rust-files/FolderManager.vue'
 import { nameOf, savedServers, type ServerEntry } from '@/tools/server/servers'
@@ -20,38 +19,65 @@ const PANEL = '/tools/control-panel/'
 const DESIGNER = '/tools/layout-designer/'
 /** Tools that keep nothing to go on with. */
 const others = PAGES.filter((x) => ['asset-explorer', 'profiler', 'server-browser', 'changelog'].includes(x.id)).flatMap((x) => tools.find((y) => y.link === x.path) ?? [])
-const MOST = 6
 
-const maps = shallowRef<(AppMap & { picture?: string })[]>([])
-const draft = shallowRef<DraftInfo | null>(null)
-const draftPicture = ref('')
+interface Listed {
+  key: string
+  name: string
+  /** When somebody worked on it last. */
+  time: number
+  about: string
+  picture?: string
+  /** Where it opens, or the number of the file the app opens. */
+  link?: string
+  file?: string
+}
+const maps = shallowRef<Listed[]>([])
 const servers = shallowRef<ServerEntry[]>([])
+/** The one that was online last first. Their links go by the order they are saved in. */
+const latestServers = computed(() => [...servers.value].sort((a, b) => (b.saved.LastSeen?.at ?? 0) - (a.saved.LastSeen?.at ?? 0)))
 const layouts = shallowRef<ReturnType<typeof savedLayouts>>([])
 const isReady = ref(false)
 const problem = ref('')
-/** Saved and closed, it is in the list of files too. */
-const isDraftShown = computed(() => !!draft.value && (draft.value.isChanged !== false || !maps.value.some((x) => x.name === draft.value!.name)))
 
 let pictures: string[] = []
-/** The Map Editor keeps the pictures by the name of the file. With two of the same name, either could be meant. */
+/** Files the app knows, files the Map Editor had open, and maps it keeps by itself. The same map can be in all three. */
 async function look() {
   servers.value = savedServers()
-  layouts.value = savedLayouts().slice(0, MOST)
+  layouts.value = savedLayouts()
   // The Map Editor may have made a newer one since.
   lastPicture.value = null
-  const [files, kept, last] = await Promise.all([desktop.recentMaps(), recentMaps(), draftInfo(), loadLastPicture()])
+  const [files, recent, kept, last] = await Promise.all([desktop.recentMaps(), recentMaps(), keptMaps(), draftInfo(), loadLastPicture()])
   const old = pictures
   pictures = []
-  maps.value = files.slice(0, MOST).map((x) => {
-    const [found, ...others] = kept.filter((y) => y.handle.name.replace(/\.map$/i, '') === x.name)
-    if (!found?.picture || others.length || files.some((y) => y !== x && y.name === x.name)) return x
-    const picture = URL.createObjectURL(found.picture)
-    pictures.push(picture)
-    return { ...x, picture }
-  })
-  draft.value = last
-  draftPicture.value = lastPicture.value ? URL.createObjectURL(lastPicture.value) : ''
-  if (draftPicture.value) pictures.push(draftPicture.value)
+  const show = (picture: Blob | null | undefined) => {
+    if (!picture) return
+    const url = URL.createObjectURL(picture)
+    pictures.push(url)
+    return url
+  }
+  const plain = (name: string) => name.replace(/\.map$/i, '')
+  const list: Listed[] = []
+  if (last) list.push({ key: 'last', name: last.name || 'Unnamed map', time: last.time, about: 'Go on where you stopped,', picture: show(lastPicture.value), link: 'last' })
+  // Saved and closed, the last one is the same as its file.
+  const isListed = (name: string) => list.some((x) => x.name === name)
+  for (const x of files) {
+    if (last?.isChanged === false && x.name === last.name) continue
+    // Pictures go by the name of the file. With two of the same name, either could be meant.
+    const [found, ...others] = recent.filter((y) => plain(y.handle.name) === x.name)
+    const isSure = !others.length && !files.some((y) => y !== x && y.name === x.name)
+    list.push({ key: x.id, name: x.name, time: x.used, about: `${x.folder}, opened`, picture: isSure ? show(found?.picture) : undefined, file: x.id })
+  }
+  for (const x of recent) {
+    const name = plain(x.handle.name)
+    if (files.some((y) => y.name === name) || (last?.isChanged === false && name === last.name)) continue
+    list.push({ key: x.key, name, time: x.time, about: 'Opened', picture: show(x.picture), link: `recent=${encodeURIComponent(x.key)}` })
+  }
+  for (const x of kept) {
+    if (x.isLast && last && x.time === last.time) continue
+    const isSaved = x.isChanged === false && isListed(x.name)
+    if (!isSaved) list.push({ key: x.map, name: x.name || 'Unnamed map', time: x.time, about: 'Kept by the editor,', picture: show(x.picture), link: `kept=${encodeURIComponent(x.map)}` })
+  }
+  maps.value = list.sort((a, b) => b.time - a.time)
   isReady.value = true
   old.forEach((x) => URL.revokeObjectURL(x))
 }
@@ -103,15 +129,12 @@ onBeforeUnmount(() => {
           </div>
           <a class="button small primary" href="/tools/map-editor/">Open</a>
         </header>
-        <ul v-if="maps.length || isDraftShown" class="maps">
-          <li v-if="isDraftShown">
-            <a href="/tools/map-editor/#last"><span class="picture"><img v-if="draftPicture" :src="draftPicture" alt="" /><Mountain v-else :size="20" /></span><span class="what"><b>{{ draft!.name || 'Unnamed map' }}</b><small>Go on where you stopped, {{ since(draft!.time) }}</small></span></a>
-          </li>
-          <li v-for="x in maps" :key="x.id">
-            <button type="button" @click="desktop.openMap(x.id)">
+        <ul v-if="maps.length" class="maps">
+          <li v-for="x in maps" :key="x.key">
+            <component :is="x.link ? 'a' : 'button'" :href="x.link && `/tools/map-editor/#${x.link}`" :type="x.link ? undefined : 'button'" @click="x.file && desktop.openMap(x.file)">
               <span class="picture"><img v-if="x.picture" :src="x.picture" alt="" /><Mountain v-else :size="20" /></span>
-              <span class="what"><b>{{ x.name }}</b><small>{{ x.folder }}, saved {{ since(x.time) }}</small></span>
-            </button>
+              <span class="what"><b>{{ x.name }}</b><small>{{ x.about }} {{ since(x.time) }}</small></span>
+            </component>
           </li>
         </ul>
         <p v-else-if="isReady" class="none">Maps you work on show up here.</p>
@@ -132,7 +155,7 @@ onBeforeUnmount(() => {
           <a class="button small primary" :href="PANEL">Open</a>
         </header>
         <ul v-if="servers.length">
-          <li v-for="x in servers" :key="x.key">
+          <li v-for="x in latestServers" :key="x.key">
             <a :href="PANEL + hashOf(slugOf(x, servers))"><span class="what"><b>{{ nameOf(x) }}</b><small>{{ factsOf(x) }}</small></span></a>
           </li>
         </ul>
@@ -270,7 +293,9 @@ header p,
 ul {
   display: grid;
   gap: 1px;
+  max-height: 343px;
   padding: 0;
+  overflow-y: auto;
   list-style: none;
 }
 

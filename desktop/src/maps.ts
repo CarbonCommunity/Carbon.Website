@@ -12,10 +12,13 @@ import type { AppMap } from '../../app/tools/map-editor/model/desktop'
 interface Known {
   id: string
   path: string
+  /** When it was opened or saved last. Older lists don't have it. */
+  used?: number
 }
 
+const MOST = 20
 /** The taskbar shows ten. */
-const MOST = 10
+const MOST_IN_TASKBAR = 10
 const MAP = /\.map$/i
 const list = () => join(app.getPath('userData'), 'maps.json')
 
@@ -36,6 +39,7 @@ function load() {
 /** Moves it to the top, or puts it there. */
 function note(path: string) {
   const map = known.find((x) => x.path.toLowerCase() === path.toLowerCase()) ?? { id: randomUUID(), path }
+  map.used = Date.now()
   known = [map, ...known.filter((x) => x !== map)].slice(0, MOST)
   save()
   return map
@@ -57,7 +61,7 @@ function showInTaskbar() {
   app.setJumpList(!known.length ? [] : [{
     type: 'custom',
     name: 'Recent maps',
-    items: known.map(({ path }) => ({ type: 'task', title: basename(path).replace(MAP, ''), description: path, program: process.execPath, args: `${start}"${path}"`, iconPath: process.execPath, iconIndex: 0 })),
+    items: known.slice(0, MOST_IN_TASKBAR).map(({ path }) => ({ type: 'task', title: basename(path).replace(MAP, ''), description: path, program: process.execPath, args: `${start}"${path}"`, iconPath: process.execPath, iconIndex: 0 })),
   }])
 }
 
@@ -104,9 +108,9 @@ export function startMaps(current: () => BrowserWindow | null, open: () => void)
 
 /** For the start page. One that is gone stays known, as its disk may only be unplugged. */
 async function recent(): Promise<AppMap[]> {
-  const all = await Promise.all(known.map(async ({ id, path }) => {
+  const all = await Promise.all(known.map(async ({ id, path, used }) => {
     const file = await stat(path).catch(() => null)
-    return file && { id, name: basename(path).replace(MAP, ''), folder: basename(dirname(path)) || dirname(path), time: file.mtimeMs }
+    return file && { id, name: basename(path).replace(MAP, ''), folder: basename(dirname(path)) || dirname(path), time: file.mtimeMs, used: used ?? file.mtimeMs }
   }))
   return all.filter((x) => x !== null)
 }
