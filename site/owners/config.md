@@ -81,13 +81,14 @@ Add an entry to `Prefixes`. With this one, `!home` works like `/home`:
 
 Carbon sends usage data to Google Analytics:
 
-- The versions of Carbon and Rust, your operating system and the branch.
-- How many plugins, extensions, modules and hooks are loaded, and how much time and memory the plugins used.
-- The name, version and author of a plugin that crashes while loading or holds up the server for more than 100 ms.
-- The file path and error when Carbon's own compiler step fails on a plugin.
+- The versions of Carbon and Rust, your operating system, and which edition and branch of Carbon you use.
+- How many plugins, extensions, modules and hooks are loaded, which base classes the plugins use, how much time and memory they used, and how long the server took to start.
+- The name and version of a plugin that doesn't compile, crashes while loading, or holds up the server for more than 100 ms. With it goes the hook that was slow, or the error.
+- The error when Carbon's own compiler step fails on a plugin.
+- That the last run crashed or was killed, and how long it had been up.
 - That the profiler, the admin panel or the browser panel is used.
 
-It doesn't send the name of your server, players or Steam IDs. To opt out, set `Analytics.Enabled` to `false` and restart. The log then says:
+All of it is anonymous. Your server is only known by a random ID, which is in `carbon.id` in its identity folder. Carbon doesn't send its name, IP address, players or Steam IDs, and cuts folders and addresses out of errors. Google works out the country from the connection. To opt out, set `Analytics.Enabled` to `false` and restart. The log then says:
 
 ```console
 You have opted out from analytics data collection
