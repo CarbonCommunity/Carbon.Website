@@ -345,6 +345,8 @@ export class LandModel {
   }
 
   private paint() {
+    // Before anything is drawn: another number of pixels empties the canvas, and it would be on screen like that for a frame.
+    this.adapt()
     this.aim()
     const { renderer, camera, light } = this
     this.gauge.begin()
@@ -352,7 +354,6 @@ export class LandModel {
     renderer.clear(false, true, false)
     renderer.render(this.scene, camera)
     this.gauge.end()
-    this.adapt()
   }
 
   /** Fewer pixels on slow cards, and more again when there is room. */
@@ -364,6 +365,7 @@ export class LandModel {
       if (Math.abs(next - this.detail) < 0.03) return
       this.detail = next
       const { last } = this
+      // So that `fit` doesn't draw as well.
       this.last = 0
       this.fit()
       this.last = last
@@ -380,10 +382,10 @@ export class LandModel {
       await new Promise((resolve) => setTimeout(resolve, HURRY))
     }
     ground.update(0, this.light, true)
+    if (this.picture) this.paint()
     const out = document.createElement('canvas')
     out.width = this.canvas.width
     out.height = this.canvas.height
-    if (this.picture) this.paint()
     out.getContext('2d')!.drawImage(this.canvas, 0, 0)
     return out
   }
