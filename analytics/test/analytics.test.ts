@@ -3,7 +3,7 @@ import { generateKeyPairSync, verify } from 'node:crypto'
 import { beforeEach, test } from 'node:test'
 import worker from '../src/index.ts'
 import { ask } from '../src/google.ts'
-import { seal } from '../src/sign-in.ts'
+import { seal, SESSION_PURPOSE } from '../src/sign-in.ts'
 import { forget, LIVE, TODAY, narrow, questionsFor, readStats } from '../src/stats.ts'
 
 const ORIGIN = 'https://analytics.test'
@@ -16,7 +16,7 @@ const env: any = {
 
 const call = (path: string, init?: RequestInit) => worker.fetch(new Request(`${ORIGIN}${path}`, init) as any, env)
 const cookiesOf = (response: Response) => response.headers.getSetCookie().map((x) => x.split(';')[0]).join('; ')
-const sessionOf = async (id: string, lasts = 60) => ({ headers: { Cookie: `__Host-session=${await seal(env, 'session', { id, name: id }, lasts)}` } })
+const sessionOf = async (id: string, lasts = 60) => ({ headers: { Cookie: `__Host-session=${await seal(env, SESSION_PURPOSE, { id, name: id }, lasts)}` } })
 
 /** Stands in for Google. What `answer` returns for a question becomes its rows. */
 function google(answer: (question: any, url: string) => [string[], number[]][] | Response = () => []) {
@@ -169,23 +169,24 @@ test('only developers get the numbers', async () => {
   assert.equal((await call('/api/stats', await sessionOf(`steam:${STEAM_ID}`, -1))).status, 401)
   assert.equal((await call('/api/stats?days=8', await sessionOf(`steam:${STEAM_ID}`))).status, 400)
   const changed = (await sessionOf('steam:1')).headers.Cookie.split('.')[1]
-  const forged = `${btoa(JSON.stringify({ id: `steam:${STEAM_ID}`, purpose: 'session', until: 9e15 })).replace(/=+$/, '')}.${changed}`
+  const forged = `${btoa(JSON.stringify({ id: `steam:${STEAM_ID}`, purpose: SESSION_PURPOSE, until: 9e15 })).replace(/=+$/, '')}.${changed}`
   assert.equal((await call('/api/stats', { headers: { Cookie: `__Host-session=${forged}` } })).status, 401)
   const pending = `__Host-session=${await seal(env, 'steam', { id: `steam:${STEAM_ID}` }, 60)}`
   assert.equal((await call('/api/stats', { headers: { Cookie: pending } })).status, 401)
 })
 
-async function steamReturn(change: (answer: URLSearchParams) => void = () => {}, isValid = true) {
+const CONFIRMED = 'ns:http://specs.openid.net/auth/2.0\nis_valid:true\n'
+async function steamReturn(change: (answer: URLSearchParams) => void = () => {}, reply = CONFIRMED) {
   const started = await call('/auth/steam')
   const asked = new URL(started.headers.get('Location')!).searchParams
   const id = `https://steamcommunity.com/openid/id/${STEAM_ID}`
   const answer = new URLSearchParams({
     state: new URL(asked.get('openid.return_to')!).searchParams.get('state')!,
-    'openid.mode': 'id_res', 'openid.op_endpoint': 'https://steamcommunity.com/openid/login', 'openid.claimed_id': id, 'openid.identity': id,
+    'openid.ns': 'http://specs.openid.net/auth/2.0', 'openid.mode': 'id_res', 'openid.op_endpoint': 'https://steamcommunity.com/openid/login', 'openid.claimed_id': id, 'openid.identity': id,
     'openid.return_to': asked.get('openid.return_to')!, 'openid.signed': 'signed,op_endpoint,claimed_id,identity,return_to,response_nonce,assoc_handle',
   })
   change(answer)
-  globalThis.fetch = (async () => new Response(`ns:http://specs.openid.net/auth/2.0\nis_valid:${isValid}\n`)) as any
+  globalThis.fetch = (async () => new Response(reply)) as any
   return call(`/auth/steam/return?${answer}`, { headers: { Cookie: cookiesOf(started) } })
 }
 
@@ -197,14 +198,20 @@ test('Steam signs people in', async () => {
 })
 
 test('answers Steam did not give this site are refused', async () => {
-  for (const [change, isValid] of [
-    [() => {}, false],
-    [(x: URLSearchParams) => x.set('openid.claimed_id', `https://evil.example/openid/id/${STEAM_ID}`), true],
-    [(x: URLSearchParams) => x.set('openid.return_to', 'https://evil.example/auth/steam/return'), true],
-    [(x: URLSearchParams) => x.set('openid.signed', 'signed,op_endpoint'), true],
-    [(x: URLSearchParams) => x.set('state', 'other'), true],
+  const other = 'https://steamcommunity.com/openid/id/76561190000000002'
+  for (const [change, reply] of [
+    [() => {}, CONFIRMED.replace('true', 'false')],
+    [() => {}, 'is_valid:true\n'],
+    [(x: URLSearchParams) => x.delete('openid.ns'), CONFIRMED],
+    [(x: URLSearchParams) => (x.append('openid.claimed_id', other), x.append('openid.identity', other)), CONFIRMED],
+    [(x: URLSearchParams) => x.append('openid.return_to', 'https://evil.example/auth/steam/return'), CONFIRMED],
+    [(x: URLSearchParams) => x.append('state', 'other'), CONFIRMED],
+    [(x: URLSearchParams) => x.set('openid.claimed_id', `https://evil.example/openid/id/${STEAM_ID}`), CONFIRMED],
+    [(x: URLSearchParams) => x.set('openid.return_to', 'https://evil.example/auth/steam/return'), CONFIRMED],
+    [(x: URLSearchParams) => x.set('openid.signed', 'signed,op_endpoint'), CONFIRMED],
+    [(x: URLSearchParams) => x.set('state', 'other'), CONFIRMED],
   ] as const) {
-    const done = await steamReturn(change, isValid)
+    const done = await steamReturn(change, reply)
     assert.match(done.headers.get('Location')!, /^\/\?problem=/)
     assert.doesNotMatch(cookiesOf(done), /__Host-session/)
   }

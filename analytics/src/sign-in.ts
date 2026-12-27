@@ -2,6 +2,8 @@ import type { Env } from './env.ts'
 
 const SESSION = '__Host-session'
 const PENDING = '__Host-sign-in'
+/** What a session is signed for. Another name signs everyone out. */
+export const SESSION_PURPOSE = 'session-2'
 /** How long someone stays signed in (s). */
 const SESSION_LASTS = 14 * 24 * 60 * 60
 /** How long someone may take to sign in (s). */
@@ -62,7 +64,7 @@ function goTo(address: string, ...cookies: string[]) {
 export const hasGoogle = (env: Env) => !!env.GOOGLE_CLIENT_ID && !!env.GOOGLE_CLIENT_SECRET
 export const hasGitHub = (env: Env) => !!env.GITHUB_CLIENT_ID && !!env.GITHUB_CLIENT_SECRET
 
-export const personOf = (request: Request, env: Env) => open<Person>(env, 'session', cookieOf(request, SESSION))
+export const personOf = (request: Request, env: Env) => open<Person>(env, SESSION_PURPOSE, cookieOf(request, SESSION))
 
 /** Checked on every request, so taking someone off the list works right away. */
 export function isDeveloper(person: Person, env: Env) {
@@ -108,16 +110,20 @@ async function start(provider: string, url: URL, env: Env) {
 /** Asks Steam whether it really gave this answer, and to this site. */
 async function finishSteam(url: URL, state: string): Promise<Person | null> {
   const answer = url.searchParams
+  const names = [...answer.keys()]
+  if (new Set(names).size !== names.length) return null
   const get = (name: string) => answer.get(`openid.${name}`) ?? ''
   const id = /^https:\/\/steamcommunity\.com\/openid\/id\/(7656119\d{10})$/.exec(get('claimed_id'))?.[1]
   const signed = get('signed').split(',')
-  if (!id || get('mode') !== 'id_res' || get('op_endpoint') !== STEAM || get('identity') !== get('claimed_id')) return null
+  if (!id || get('ns') !== OPENID || get('mode') !== 'id_res' || get('op_endpoint') !== STEAM || get('identity') !== get('claimed_id')) return null
   if (get('return_to') !== `${url.origin}/auth/steam/return?state=${state}` || !STEAM_SIGNED.every((x) => signed.includes(x))) return null
 
   const question = new URLSearchParams([...answer].filter(([key]) => key.startsWith('openid.')))
   question.set('openid.mode', 'check_authentication')
   const response = await fetch(STEAM, { method: 'POST', body: question, signal: AbortSignal.timeout(10_000) })
-  if (!response.ok || !/^is_valid:true$/m.test(await response.text())) return null
+  if (!response.ok) return null
+  const lines = (await response.text()).split('\n')
+  if (!lines.includes(`ns:${OPENID}`) || !lines.includes('is_valid:true')) return null
   return { id: `steam:${id}`, name: id }
 }
 
@@ -189,5 +195,5 @@ export async function signIn(request: Request, url: URL, env: Env) {
   if (!pending || url.searchParams.get('state') !== pending.state) return goTo('/?problem=expired', clear)
   const person = await (provider === 'steam' ? finishSteam(url, pending.state) : provider === 'github' ? finishGitHub(url, env) : finishGoogle(url, pending.nonce, env)).catch(() => null)
   if (!person) return goTo('/?problem=refused', clear)
-  return goTo('/', clear, setCookie(SESSION, await seal(env, 'session', person, SESSION_LASTS), SESSION_LASTS))
+  return goTo('/', clear, setCookie(SESSION, await seal(env, SESSION_PURPOSE, person, SESSION_LASTS), SESSION_LASTS))
 }
