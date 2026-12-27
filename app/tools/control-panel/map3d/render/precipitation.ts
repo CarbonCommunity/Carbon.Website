@@ -324,13 +324,14 @@ export class Precipitation {
     }
   }
 
-  /** `wind` is where it blows (three.js's x and z), `fall` what comes down here, `air` the color of the haze and `sun` what the sun adds to it. */
-  update(camera: THREE.PerspectiveCamera, moment: number, weather: WeatherState, fall: { rain: number; snow: number }, wind: THREE.Vector2, light: { air: THREE.Color; sun: THREE.Color }, pixels: number) {
+  /** With `isStill` everything is where it always is at that moment, whatever the weather was before. `wind` is where it blows (three.js's x and z), `fall` what comes down here, `air` the color of the haze and `sun` what the sun adds to it. */
+  update(camera: THREE.PerspectiveCamera, moment: number, weather: WeatherState, fall: { rain: number; snow: number }, wind: THREE.Vector2, light: { air: THREE.Color; sun: THREE.Color }, pixels: number, isStill: boolean) {
     const { position } = camera
     const isHere = position.y < CLOUDS
     let isAny = false
-    // Going back in time takes them back the same way.
-    const passed = this.moment === null ? moment : moment - this.moment
+    // Otherwise it goes on from where it was, or all of it would jump while the wind changes.
+    const isAnew = isStill || this.moment === null
+    const passed = isAnew ? moment : moment - this.moment!
     this.moment = moment
     const drift = weather.drift
     for (const { mesh, amount, moved, falls, carried } of this.layers) {
@@ -342,6 +343,7 @@ export class Precipitation {
       const { x, y, z } = uniforms.box.value as THREE.Vector3
       moved.forEach((at, i) => {
         const far = passed * PACES[i]
+        if (isAnew) at.set(0, 0, 0)
         at.set((at.x + wind.x * drift * carried * far) % x, (at.y - falls * far) % y, (at.z + wind.y * drift * carried * far) % z)
       })
     }

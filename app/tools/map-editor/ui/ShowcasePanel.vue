@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { ArrowDown, ArrowUp, Camera, Clapperboard, Copy, ImageUp, Play, Plus, RefreshCw, Square, Trash2 } from '@lucide/vue'
-import { computed, inject, ref, useTemplateRef, watch } from 'vue'
+import { computed, inject, onUnmounted, ref, useTemplateRef, watch } from 'vue'
 import { editorKey } from '../editor'
 import { makeLogo } from '../model/brand'
 import { keysOf, type Move, MOVES } from '../model/camera-path'
@@ -168,6 +168,39 @@ const pause = (isPaused: boolean) => setStill(isPaused ? stillNow(studio.value?.
 // Also follows what is undone.
 const picked = computed(() => (showcase.isVideo ? scene.value : shot.value))
 watch(() => picked.value && JSON.stringify(picked.value.still ?? null), (still) => still && (showcase.still = JSON.parse(still)))
+// What is seen is what a picture of it gets, also after scenes with other weather were played.
+watch(() => editor.tool.value === 'showcase' && !showcase.isPlaying && picked.value && ([picked.value.hour, picked.value.weather ?? 'clear'] as const), (now, last) => {
+  if (now && String(now) !== String(last)) [view.hour, view.weather] = now
+}, { immediate: true })
+// The time of day and the weather belong to it too, wherever they were picked. While scenes play, they are those of each scene.
+watch([() => view.hour, () => view.weather], ([hour, weather]) => {
+  const { value: own } = picked
+  if (!own || editor.tool.value !== 'showcase' || showcase.isPlaying) return
+  if (own.hour === hour && (own.weather ?? 'clear') === weather) return
+  if (showcase.isVideo) setScene({ hour, weather }, 'sky')
+  else {
+    setShot({ hour, weather }, 'sky')
+    clearTimeout(thumbTimer)
+    thumbTimer = window.setTimeout(renewThumb, THUMB_AFTER, own.id, hour, weather)
+  }
+})
+
+/** By then one weather has given way to the other (ms). */
+const THUMB_AFTER = 4000
+let thumbTimer = 0
+/** The small picture of a shot shows its new weather too, if the camera is still there. */
+async function renewThumb(id: number, hour: number, weather: string) {
+  const isStill = () => {
+    const { value: own } = shot
+    const here = studio.value?.here
+    const isThere = own && here && [...own.position, ...own.target].every((x, i) => Math.abs(x - [...here.position, ...here.target][i]) < 0.5) && own.fov === here.fov && own.roll === here.roll
+    return isThere && !showcase.isVideo && !showcase.isPlaying && !showcase.job && own.id === id && own.hour === hour && (own.weather ?? 'clear') === weather
+  }
+  if (!isStill()) return
+  const thumb = await studio.value!.snap()
+  if (thumb && isStill()) setShot({ thumb }, 'sky')
+}
+onUnmounted(() => clearTimeout(thumbTimer))
 
 const playScene = () => scene.value && studio.value?.play([scene.value], data.value.look)
 const playAll = () => (showcase.isPlaying ? studio.value?.stop() : studio.value?.play(used.value, data.value.look, data.value.video.join, data.value.outro.isOn ? data.value.outro.seconds : 0))
@@ -232,7 +265,7 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
       <RangeField :model-value="showcase.roll" label="Tilt" :min="ROLL.least" :max="ROLL.most" unit="°" @update:model-value="(value) => (showcase.roll = value)" />
       <RangeField v-model="view.hour" label="Time of day" :min="0" :max="24" :step="0.25" is-clock />
       <WeatherField v-model="view.weather" />
-      <label class="check" title="Trees, plants, water, clouds, fire, smoke and windmills stand still. It is saved with the shot or scene that is picked"><input type="checkbox" :checked="!!showcase.still" :disabled="!studio" @change="pause(isOn($event))" /> Pause wind and motion</label>
+      <label class="check" title="Trees, plants, water, rain, clouds, fire, smoke and windmills stand still. It is saved with the shot or scene that is picked"><input type="checkbox" :checked="!!showcase.still" :disabled="!studio" @change="pause(isOn($event))" /> Pause wind and motion</label>
       <RangeField v-if="showcase.still" :model-value="showcase.still.at" label="Moment" :min="0" :max="STILL.seconds" :step="STILL.step" unit="s" @update:model-value="(at) => setStill({ from: showcase.still!.from, at })" />
     </section>
 

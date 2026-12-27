@@ -200,6 +200,8 @@ export class Studio {
     this.stop()
     Object.assign(this.editor.showcase, { fov, roll, still })
     Object.assign(this.editor.view, { hour, weather })
+    // As in its picture: the ground isn't still drying from what was there before.
+    this.scene.setWeather(weather, true)
     this.navigation.goTo({ position: flipped(position), target: flipped(target) })
   }
 

@@ -628,7 +628,7 @@ export class MapScene {
     const { weather, fall } = environment
     const { x, y } = this.shared.rustWind.value
     this.windWay.set(x, -y)
-    this.precipitation.update(camera, moment, weather, fall, this.windWay, environment.airLight, this.canvasSize.y)
+    this.precipitation.update(camera, moment, weather, fall, this.windWay, environment.airLight, this.canvasSize.y, !!this.still)
   }
 
   /** Has what rain lands on drawn along with the next picture, when it is elsewhere or something changed. */
