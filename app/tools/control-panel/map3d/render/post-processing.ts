@@ -44,8 +44,8 @@ const FOG_STEPS = 28
 /** How far from the camera the haze is ray marched; past this the materials' own fog carries on. */
 const FOG_RANGE = 320
 const BLOOM_LEVELS = 5
-/** The glow around what is bright, from the volume the game always has on (main_base). Its light levels are the ones after EXPOSURE. The dirt on the game's lens isn't drawn, only the quarter more light it gives. */
-const BLOOM = { strength: (2 ** (0.15 / 10) - 1) * 1.25, threshold: 1.5 / EXPOSURE, knee: 0.75 / EXPOSURE, most: 15 / EXPOSURE }
+/** The glow around what is bright, from the volume the game always has on (main_base). Its light levels are the ones after EXPOSURE. The dirt on the game's lens isn't drawn, only the quarter more light it gives. On purpose 2.5 times as strong as in the game, where it is hard to notice. */
+const BLOOM = { strength: (2 ** (0.15 / 10) - 1) * 1.25 * 2.5, threshold: 1.5 / EXPOSURE, knee: 0.75 / EXPOSURE, most: 15 / EXPOSURE }
 const OCCLUSION_SAMPLES = 10
 const CONTACT_STEPS = 9
 
