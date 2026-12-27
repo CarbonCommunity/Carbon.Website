@@ -32,8 +32,8 @@ These are saved inside the map file. A server without Carbon loads the same map 
 | Logic, **Cargo ship** | The cargo ship follows the route you drew |
 | Logic, **Bradley** | A Bradley patrols the path you drew, and a new one comes some time after it was destroyed |
 | Logic, **Wires** | Switches, doors, lights and pumps on the map are connected when the server starts |
-| Logic, **Loot** | Crates and barrels hold the items you chose, and fill up again if you want them to |
-| Logic, **Shops** | Vending machines sell what you chose, for the price you chose |
+| Logic, **Loot**, or **Holds** on a crate | Crates and barrels hold the items you chose, and fill up again if you want them to |
+| Logic, **Shops**, or **Sells** on a machine | Vending machines sell what you chose, for the price you chose |
 | Logic, **Rules** | Loot, resources, junk piles, NPCs and vehicles you placed come back after the time you set |
 | Logic, **Rules**, **Where players start** | Players start only at the spawn points you placed |
 | Properties, **On a Carbon server** | A thing can't be damaged or picked up, runs without power, starts switched on, has a code lock, or wears the Steam skin whose ID you typed |
@@ -52,6 +52,8 @@ Doors, lights, furniture and other things you place don't decay, and players can
 ## Maps made with RustEdit
 
 RustEdit keeps wires, loot, shops, NPCs and routes in the map in its own way, and only its extension for the server reads them. You can go on using it: when you move, copy or delete something here, its wires follow.
+
+Single [prefabs and monuments made with RustEdit](/tools/map-editor/#bring-prefabs-and-monuments-from-rustedit) are different: once you import one, its wires, loot and shops belong to the map and Carbon takes care of them.
 
 Maps with a password or an encryption key don't open in the Map Editor. Servers can still use them.
 

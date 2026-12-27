@@ -120,8 +120,8 @@ export function packBlock(source: Uint8Array): Uint8Array | null {
 
 const CHUNK = 1024 * 1024
 
-/** Unpacks a stream of blocks, each with how it is packed and its sizes in front. */
-export async function unpackStream(source: Uint8Array, start: number, crew: PackCrew, onProgress?: (part: number) => void): Promise<Uint8Array> {
+/** Where the blocks of a stream are, each with how it is packed and its sizes in front. */
+function blocksOf(source: Uint8Array, start: number) {
   let i = start
   const varint = () => {
     let value = 0
@@ -146,6 +146,27 @@ export async function unpackStream(source: Uint8Array, start: number, crew: Pack
     total += size
     i += packed
   }
+  return { blocks, total }
+}
+
+/** Unpacks a small stream at once, up to `most` bytes. */
+export function unpackSmall(source: Uint8Array, start = 0, most = 256 * 1024 * 1024): Uint8Array {
+  const { blocks, total } = blocksOf(source, start)
+  if (total > most) throw new Error('The file is too large.')
+  const out = new Uint8Array(total)
+  let at = 0
+  for (const { from, packed, size, isPacked } of blocks) {
+    const bytes = source.subarray(from, from + packed)
+    if (isPacked) unpackBlock(bytes, out.subarray(at, at + size), 0)
+    else out.set(bytes, at)
+    at += size
+  }
+  return out
+}
+
+/** Unpacks a stream of blocks. */
+export async function unpackStream(source: Uint8Array, start: number, crew: PackCrew, onProgress?: (part: number) => void): Promise<Uint8Array> {
+  const { blocks, total } = blocksOf(source, start)
   const out = new Uint8Array(total)
   let at = 0
   let done = 0

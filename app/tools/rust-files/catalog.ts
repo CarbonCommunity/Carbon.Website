@@ -56,6 +56,14 @@ export interface PrefabFacts {
   interface?: 'all' | 'part'
   /** Only what players can put pictures on: the size the game has them in, and how many there are. */
   pictures?: { width: number; height: number; count: number }
+  /** What it can take before it breaks. Only what can be damaged has this. */
+  health?: number
+  /** Players can put a code lock on it. */
+  takesLock?: boolean
+  /** It can be opened and closed. */
+  opens?: boolean
+  /** Players can pick it up. */
+  isPickedUp?: boolean
 }
 
 const PICTURE = /\.(png|tga|psd|jpe?g|tif|bmp|gif|exr)$/

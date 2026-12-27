@@ -7,10 +7,11 @@ import type { PrefabFacts } from '../rust-files/catalog'
 import type { AssetClient } from '../rust-files/client'
 import type { PrefabPart } from '../rust-files/parts'
 import type { SpawnRule } from '../rust-files/spawn-rules'
+import type { Stock } from '../rust-files/stock'
 import { prefabId } from '../server/protocol'
 import type { Vec3 } from './format/world-file'
 import { align, type Axis, boundsIn, distribute, lineUp, mirror, type Repeat, shuffle, type Shuffle, stack, stepped, stepsOf } from './model/arrange'
-import { type CarriedLogic, giveLogic, takeLogic } from './model/carried-logic'
+import { type CarriedLogic, giveLogic, namedIn, takeLogic } from './model/carried-logic'
 import { addCustomPrefab, type CustomPrefab } from './model/custom-prefabs'
 import type { MapDocument } from './model/document'
 import type { LogicItem, ObjectOptions, WireColor } from './model/logic'
@@ -147,7 +148,7 @@ export class Editor {
   /** How the monument that is about to be placed stands on the land. */
   readonly seat = shallowRef<MonumentSeat | null>(null)
   readonly route = reactive({ kind: 'road' as Exclude<RouteKind, 'other' | 'powerline'>, key: null as number | null, isDrawing: false, points: 0, reach: 0, shape: true, ground: true, topology: true })
-  readonly logic = reactive({ tab: 'cargo' as LogicTab, key: null as number | null, isDrawing: false, /** Whether the route that was just drawn ended where it began. */ isLoop: false, points: 0, object: null as number | null, from: null as { object: number; output: number } | null, color: 'Yellow' as WireColor })
+  readonly logic = reactive({ tab: 'cargo' as LogicTab, key: null as number | null, isDrawing: false, /** Whether the route that was just drawn ended where it began. */ isLoop: false, points: 0, object: null as number | null, from: null as { object: number; output: number; /** What it carries: electricity doesn't go into a hose. */ type: number } | null, color: 'Yellow' as WireColor })
   /** The shape zones are drawn in, and what they start with. */
   readonly zones = reactive({ shape: 'sphere' as ZoneShape, preset: 'safe' })
   /** The camera for pictures and videos. `frame.part` is how much of the height of the canvas the picture gets, and `size` how large the file will be. */
@@ -184,8 +185,8 @@ export class Editor {
   private clipboard: Copied = { objects: [], logic: [] }
   readonly canPaste = ref(false)
 
-  /** Only Carbon tells players how large some of what is selected is. */
-  readonly needsCarbonToScale = computed(() => this.selected.value.some((x) => this.prefabs.isFixed(x.prefab)))
+  /** Only Carbon tells players how large some of what is selected is. At its own size that changes nothing. */
+  readonly needsCarbonToScale = computed(() => this.selected.value.some((x) => this.prefabs.isFixed(x.prefab) && x.scale.some((v) => Math.abs(v - 1) > 1e-3)))
   readonly selected = computed<MapObject[]>(() => {
     const document = this.document.value
     if (!document) return []
@@ -230,6 +231,18 @@ export class Editor {
       else next.add(key)
     }
     this.selection.value = next
+  }
+
+  /** Just these, also when they are in groups. */
+  selectOnly(keys: Iterable<number>) {
+    this.selection.value = new Set(keys)
+  }
+
+  /** Whether one of the group this is in was picked by itself. The others are picked like that too then. */
+  isInside(key: number) {
+    const group = this.document.value?.objects.get(key)?.group
+    const { value: selected } = this.selected
+    return group !== undefined && selected.length > 0 && selected.every((x) => x.group === group) && this.withGroups([key]).size > selected.length
   }
 
   selectAll() {
@@ -401,7 +414,7 @@ export class Editor {
       for (const copy of copies) {
         const objects = this.regrouped(copy)
         document.change('objects', objects)
-        if (logic.length) document.change('logic', giveLogic(logic, clips, objects, document.nextKey))
+        if (logic.length) document.change('logic', giveLogic(logic, clips, objects, document.nextKey, []))
         made.push(...objects)
       }
     })
@@ -432,7 +445,7 @@ export class Editor {
     const made = this.regrouped(objects)
     document.edit('Duplicate', () => {
       document.change('objects', made)
-      document.change('logic', giveLogic(logic, objects.map(({ key: _, ...x }) => x), made, document.nextKey))
+      document.change('logic', giveLogic(logic, objects.map(({ key: _, ...x }) => x), made, document.nextKey, []))
     })
     this.selection.value = new Set(made.map((x) => x.key))
     return made
@@ -602,7 +615,7 @@ export class Editor {
     const objects = this.regrouped(clips.map((x) => ({ ...x, position: x.position.map((v, i) => v + move[i]) as Vec3 })))
     document.edit(name, () => {
       document.change('objects', objects)
-      document.change('logic', giveLogic(logic, clips, objects, document.nextKey))
+      document.change('logic', giveLogic(logic, clips, objects, document.nextKey, document.logic.values()))
     })
     this.selection.value = new Set(objects.map((x) => x.key))
   }
@@ -642,9 +655,10 @@ export class Editor {
     return custom.objects.map((x) => ({ key: document.nextKey(), prefab: x.prefab, category: x.category, group, isScaled: x.isScaled || base.isScaled, ...placeOfMatrix(matrixOf(this.prefabs.shown(x), own).premultiply(matrix)) }))
   }
 
-  /** The wires and settings that come with the objects of one click. */
-  logicAt(objects: MapObject[], { custom }: Placeable = this.place): LogicItem[] {
-    return custom?.logic ? giveLogic(custom.logic, custom.objects, objects, this.document.value!.nextKey) : []
+  /** The wires and settings that come with the objects of one click. `more` is what isn't in the map yet, but will be. */
+  logicAt(objects: MapObject[], { custom }: Placeable = this.place, more: LogicItem[] = []): LogicItem[] {
+    const document = this.document.value!
+    return custom?.logic ? giveLogic(custom.logic, custom.objects, objects, document.nextKey, [...document.logic.values(), ...more]) : []
   }
 
   readonly idOf = (path: string) => prefabId(path)
@@ -670,8 +684,10 @@ export class Editor {
     if (!selected.length) return
     const [x, , z] = middleOf(selected)
     const y = Math.min(...selected.map((o) => o.position[1]))
-    const logic = takeLogic(this.document.value!.logic.values(), selected.map((o) => o.key)).map((item) => (item.kind === 'wire' ? { ...item, points: item.points.map((p): Vec3 => [p[0] - x, p[1] - y, p[2] - z]) } : item))
-    const { grids, size } = this.document.value!
+    const { grids, size, logic: all } = this.document.value!
+    const own = takeLogic(all.values(), selected.map((o) => o.key))
+    const less = (p: Vec3): Vec3 => [p[0] - x, p[1] - y, p[2] - z]
+    const logic = [...own, ...namedIn(own, all.values())].map((item) => (item.kind === 'wire' ? { ...item, points: item.points.map(less) } : item.kind === 'route' ? { ...item, nodes: item.nodes.map(less) } : item))
     const land = radius ? captureLand(grids, size, [x, y, z], radius) : undefined
     addCustomPrefab({ name, logic, land, objects: selected.map((o) => ({ prefab: o.prefab, category: o.category, position: [o.position[0] - x, o.position[1] - y, o.position[2] - z], rotation: o.rotation, scale: this.prefabs.shown(o).scale, isScaled: o.isScaled })) })
   }
@@ -683,10 +699,24 @@ export class Editor {
   factsOf(path: string) {
     let facts = this.factsByPath.get(path)
     if (!facts) {
-      facts = this.client.value?.prefabFacts(path).catch(() => null) ?? Promise.resolve(null)
+      if (!this.client.value) return Promise.resolve(null)
+      facts = this.client.value.prefabFacts(path).catch(() => null)
       this.factsByPath.set(path, facts)
     }
     return facts
+  }
+
+  private readonly stockByPath = new Map<string, Promise<Stock | null>>()
+
+  /** What the game itself puts in a crate or sells at a machine. */
+  stockOf(path: string) {
+    let stock = this.stockByPath.get(path)
+    if (!stock) {
+      if (!this.client.value) return Promise.resolve(null)
+      stock = this.client.value.stock(path).catch(() => null)
+      this.stockByPath.set(path, stock)
+    }
+    return stock
   }
 
   /** Where a socket of an object is in the world. */

@@ -1,13 +1,15 @@
 <script setup lang="ts">
 import { Download, LoaderCircle, Plus, RotateCcw, Search, Trash2, Upload, X } from '@lucide/vue'
-import { computed, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
+import { computed, inject, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import type { AssetClient } from '../../rust-files/client'
 import type { WorldRules } from '../../rust-files/world-rules'
 import { downloadText } from '../../lib/download'
+import { editorKey } from '../editor'
 import { takesCustoms } from '../generate/custom-monument'
 import { countChanges, emptyPlan, EVERY_TIER, fieldOf, keysOf, PLAIN_BIOMES, PLAIN_TIERS, type PrefabChange, TIER_NAMES } from '../generate/plan'
 import { type FieldInfo, fieldsOf, RULE_GROUPS } from '../generate/rule-fields'
-import { customPrefabs, importCustomPrefab, readCustomPrefabs } from '../model/custom-prefabs'
+import { customPrefabs, readCustomPrefabs } from '../model/custom-prefabs'
+import { addPrefabFiles, PREFAB_FILES } from '../model/import-prefabs'
 import { dropPlan, keepPlan, plan, planFromFile, plans, planToFile, readPlans, usePlan } from '../model/plans'
 import { readableName } from '../model/prefabs'
 import CustomMonumentFields from './CustomMonumentFields.vue'
@@ -16,6 +18,7 @@ import LayerField from './LayerField.vue'
 /** What a new map is made by: the game's rules, what they place, and somebody's own monuments. */
 const props = defineProps<{ client: AssetClient | null; /** Rust itself makes the map, so everything counts. */ isRust: boolean }>()
 const emit = defineEmits<{ close: [] }>()
+const editor = inject(editorKey)!
 
 const window = useTemplateRef('window')
 const world = shallowRef<WorldRules | null>(null)
@@ -168,16 +171,19 @@ const isResetting = ref(false)
 
 async function read() {
   problem.value = ''
-  for (const file of input.value?.files ?? []) {
-    try {
-      const text = await file.text()
-      if (/"carbon-map-prefab"/.test(text.slice(0, 200))) importCustomPrefab(text)
-      else planFromFile(text)
-    } catch (ex) {
-      problem.value = (ex as Error).message
-    }
-  }
+  const files = [...(input.value?.files ?? [])]
   input.value!.value = ''
+  try {
+    const own: File[] = []
+    for (const file of files) {
+      const isRules = /\.json$/i.test(file.name) && !/"carbon-map-prefab"/.test(await file.slice(0, 200).text())
+      if (isRules) planFromFile(await file.text())
+      else own.push(file)
+    }
+    if (own.length) await addPrefabFiles(own, (id) => editor.prefabs.pathOf(id))
+  } catch (ex) {
+    problem.value = (ex as Error).message
+  }
 }
 
 function load(event: Event) {
@@ -214,11 +220,11 @@ function reset() {
         <button v-if="plans.some((x) => x.name === name.trim())" type="button" class="icon" title="Delete the ones saved under this name" aria-label="Delete the ones saved under this name" @click="(dropPlan(name.trim()), (isNaming = false))"><Trash2 :size="13" /></button>
       </form>
       <button v-else type="button" :disabled="!changes" @click="isNaming = true">Save as…</button>
-      <button type="button" class="icon" title="Open rules or a prefab from a file" aria-label="Open rules or a prefab from a file" @click="input?.click()"><Upload :size="14" /></button>
+      <button type="button" class="icon" title="Open rules or a prefab from a file, also those of RustEdit" aria-label="Open rules or a prefab from a file" @click="input?.click()"><Upload :size="14" /></button>
       <button type="button" class="icon" title="Save these rules as a file" aria-label="Save these rules as a file" :disabled="!changes" @click="downloadText('map-rules.json', planToFile(), 'application/json')"><Download :size="14" /></button>
       <button type="button" class="icon wide" :disabled="!changes" title="Reset everything to the game’s values. Your own monuments go too, the prefabs stay" @click="reset" @blur="isResetting = false"><RotateCcw :size="14" />{{ isResetting ? 'Really reset all?' : 'Reset all' }}</button>
       <button type="button" class="icon" title="Close (Esc)" aria-label="Close" @click="window?.close()"><X :size="14" /></button>
-      <input ref="input" type="file" accept=".json" multiple hidden @change="read" />
+      <input ref="input" type="file" :accept="PREFAB_FILES" multiple hidden @change="read" />
     </header>
     <p v-if="problem" class="warn bar" role="alert">{{ problem }}</p>
     <p v-if="!world && !problem" class="state" role="status"><LoaderCircle :size="14" class="spin" /> Reading the game’s rules…</p>

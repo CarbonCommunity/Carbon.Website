@@ -176,7 +176,7 @@ export class MapDocument {
         x.group = group
         x.isScaled = objects[i].isScaled
       })
-      for (const item of logic ? giveLogic(logic, objects, made, this.nextKey) : []) this.logic.set(item.key, item)
+      for (const item of logic ? giveLogic(logic, objects, made, this.nextKey, this.logic.values()) : []) this.logic.set(item.key, item)
     }
   }
 

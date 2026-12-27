@@ -29,6 +29,8 @@ Fires burn, smoke rises and windmills turn as they do in the game. **Effects and
 
 Pick the **Weather** under **View**, next to the time of day: overcast, rain, a storm, fog or dust. It snows in the arctic, and while you walk around you hear the rain and the thunder. It only changes what you see, and isn't saved in the map.
 
+Select a crate, a vending machine or anything with sockets to see what it holds, sells or is wired to, and change it right there. It starts with what the game puts in it. To get at one thing in a group, double click it.
+
 On a Carbon server, a map can also bring its own route for the cargo ship, places for Bradleys to patrol, wires between switches, doors and lights, loot, shops, and points where players start. [Use your own map](/owners/custom-maps) says how to load it.
 
 Your maps stay on your computer. Nothing is uploaded.
@@ -49,6 +51,17 @@ These rules are about what is in the map file. Ore, trees, animals and loot that
 1. Build the monument on any map, select everything in it, and save it as a prefab. Tick **With the land around it** to keep the shape and paint of the ground too.
 2. In **Rules and monuments**, pick it under **Add one of your prefabs**.
 3. Pick which monuments it is placed like, and how many you want. With **In place of**, it stands where one of the game's monuments would have been. Roads, rails and power lines can come in from each side.
+
+### Bring prefabs and monuments from RustEdit
+
+Under **Prefabs**, **Your own**, choose **Import**, or drop the ZIP file there that a monument came in. This works for both kinds of RustEdit:
+
+- `.prefab` files. Choose them together with the files of the same name next to them, like `.heights` and `.splat0`, as those are the land around it. Lists of loot and shops are in files of their own, `.lprof` and `.vprof`.
+- `.asset` files of RustEdit 2, which have everything in them.
+
+Objects, land, wires, loot and shops come along, and the editor tells you if something didn't. Prefabs that their maker locked stay closed.
+
+To bring in only a list of loot or a shop, use **Import** under **Logic**, in **Loot** or **Shops**.
 
 ### Use Rust's own generator
 

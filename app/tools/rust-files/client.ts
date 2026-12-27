@@ -235,6 +235,11 @@ export class AssetClient {
     return this.request(this.geometry, { type: 'prefabFacts', path })
   }
 
+  /** What the game itself puts in a crate or sells at a machine. Null for anything else. */
+  stock(path: string) {
+    return this.request(this.geometry, { type: 'stock', path })
+  }
+
   /** What a prefab shows on the screen. The worker that listed everything knows the paths of what is in it. */
   interface(path: string) {
     return this.request(this.textures, { type: 'interface', path })

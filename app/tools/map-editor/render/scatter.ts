@@ -96,7 +96,7 @@ export class Scatter {
       this.take(x, z, room)
       const objects = this.editor.objectsAt([x, height, z], randomTurn ? Math.random() * 360 : turn, size, true, item)
       this.added.push(...objects)
-      this.logic.push(...this.editor.logicAt(objects, item))
+      this.logic.push(...this.editor.logicAt(objects, item, this.logic))
     }
     if (performance.now() - this.last > EVERY) this.give(document)
   }

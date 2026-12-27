@@ -6,6 +6,7 @@ import { editorKey } from '../editor'
 import { type CustomPrefab, customPrefabs, readCustomPrefabs } from '../model/custom-prefabs'
 import { favourites, recent } from '../model/favourites'
 import { readableName, searchNamed } from '../model/prefabs'
+import PrefabThumb from './PrefabThumb.vue'
 
 /** Type a few letters, Enter, and it is in your hand. */
 const props = defineProps<{ thumbnails: Thumbnails | null }>()
@@ -100,7 +101,7 @@ const leave = (event: FocusEvent) => !root.value?.contains(event.relatedTarget a
     <label class="ask"><Search :size="14" /><input ref="input" v-model="query" type="text" role="combobox" aria-expanded="true" aria-controls="quick-found" :aria-label="title" :placeholder="title" autocomplete="off" spellcheck="false" @keydown.down.prevent.stop="step(1)" @keydown.up.prevent.stop="step(-1)" @keydown.enter.prevent.stop="found[at] && pick(found[at])" /></label>
     <ul v-if="found.length" id="quick-found" role="listbox">
       <li v-for="(x, i) in found" :key="x.id" role="option" :aria-selected="i === at" :title="typeof x.what === 'string' ? x.what : ''" @pointermove="at = i" @pointerdown.prevent="pick(x)">
-        <img v-if="x.picture" :src="x.picture" alt="" /><span v-else class="none"><Box :size="14" /></span>
+        <img v-if="x.picture" :src="x.picture" alt="" /><span v-else class="none"><PrefabThumb :custom="typeof x.what === 'string' ? null : x.what" :thumbnails="thumbnails" :icon="Box" /></span>
         <b>{{ x.name }}</b><small>{{ x.note }}</small><Star v-if="x.isMarked" class="marked" :size="11" />
       </li>
     </ul>

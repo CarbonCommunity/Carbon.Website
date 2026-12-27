@@ -1,7 +1,7 @@
 import type { AssetClient } from '../rust-files/client'
 import { isNormalMap, PictureRenderer } from '../rust-files/render/picture-renderer'
 import { InterfaceView, isShownFirst } from '../rust-files/render/interface-view'
-import { PrefabView } from '../rust-files/render/prefab-view'
+import { type PrefabPart, PrefabView } from '../rust-files/render/prefab-view'
 import { FontPainter } from './font-painter'
 import type { Section } from './kinds'
 import { KeptPictures } from './kept-pictures'
@@ -12,10 +12,13 @@ const MODEL_SIZE: [number, number] = [320, 240]
 const MAX_MESHES = 160
 const KEPT = 1500
 /** How many are made at the same time. Most of it is waiting for files. */
-const LIMITS: Record<Lane, number> = { pictures: 4, models: 8 }
+const LIMITS: Record<Lane, number> = { pictures: 4, models: 8, built: 1 }
+/** Whoever built something wants to see it, also when it is as big as a monument. */
+const MAX_BUILT = 3000
 const STILL = [0, 0, 0] as [number, number, number]
 
-type Lane = 'pictures' | 'models'
+/** What somebody put together from prefabs is made one by one, as each can take seconds. */
+type Lane = 'pictures' | 'models' | 'built'
 
 interface Job {
   run: () => Promise<Blob | null>
@@ -32,10 +35,11 @@ const laneOf = (section: Section): Lane | null =>
 export class Thumbnails {
   private readonly done = new Map<string, string | null>()
   private readonly jobs = new Map<string, Job>()
-  private readonly waiting: Record<Lane, string[]> = { pictures: [], models: [] }
-  private readonly running: Record<Lane, number> = { pictures: 0, models: 0 }
+  private readonly waiting: Record<Lane, string[]> = { pictures: [], models: [], built: [] }
+  private readonly running: Record<Lane, number> = { pictures: 0, models: 0, built: 0 }
   private readonly pictures = new PictureRenderer()
   private view: PrefabView | null = null
+  private builtView: PrefabView | null = null
   private interfaces: InterfaceView | null = null
   /** One is drawn after another. */
   private drawing: Promise<unknown> = Promise.resolve()
@@ -55,7 +59,20 @@ export class Thumbnails {
   /** Call `cancel` when the card is gone: what nobody waits for isn't made. `isNext` goes before everything that waits. */
   ask(section: Section, path: string, isNext = false): { url: Promise<string | null>; cancel: () => void } {
     const lane = laneOf(section)
-    const key = keyOf(section, path)
+    const run = () => (section === 'font' ? this.font(path) : lane === 'pictures' ? this.picture(section, path) : this.model(section, path))
+    return this.add(keyOf(section, path), lane, run, isNext)
+  }
+
+  knownBuilt(id: string) {
+    return this.done.get(`own|${id}`)
+  }
+
+  /** The same for something made of prefabs. What has this id never changes. */
+  askBuilt(id: string, parts: () => PrefabPart[], isNext = false) {
+    return this.add(`own|${id}`, 'built', () => this.built(parts()), isNext)
+  }
+
+  private add(key: string, lane: Lane | null, run: Job['run'], isNext: boolean): { url: Promise<string | null>; cancel: () => void } {
     const known = this.done.get(key)
     if (!lane || known !== undefined) {
       return { url: Promise.resolve(known ?? null), cancel: () => {} }
@@ -64,9 +81,9 @@ export class Thumbnails {
     if (!job) {
       let finish!: Job['finish']
       const url = new Promise<string | null>((resolve) => (finish = resolve))
-      job = { run: () => (section === 'font' ? this.font(path) : lane === 'pictures' ? this.picture(section, path) : this.model(section, path)), lane, users: 0, url, finish }
+      job = { run, lane, users: 0, url, finish }
       this.jobs.set(key, job)
-      if (lane === 'models') void this.findKept(key, isNext)
+      if (lane !== 'pictures') void this.findKept(lane, key, isNext)
       else this.wait(lane, key, isNext)
     }
     job.users++
@@ -81,10 +98,10 @@ export class Thumbnails {
     }
   }
 
-  private async findKept(key: string, isNext: boolean) {
+  private async findKept(lane: Lane, key: string, isNext: boolean) {
     const blob = await this.kept.get(key)
     if (this.isDisposed) return
-    if (blob === undefined) return this.wait('models', key, isNext)
+    if (blob === undefined) return this.wait(lane, key, isNext)
     this.settle(key, blob)
   }
 
@@ -107,10 +124,11 @@ export class Thumbnails {
   pause(isPaused: boolean) {
     this.isPaused = isPaused
     this.next('models')
+    this.next('built')
   }
 
   private next(lane: Lane) {
-    while (!this.isDisposed && this.running[lane] < LIMITS[lane] && !(lane === 'models' && this.isPaused)) {
+    while (!this.isDisposed && this.running[lane] < LIMITS[lane] && !(lane !== 'pictures' && this.isPaused)) {
       const key = this.waiting[lane].shift()
       if (key === undefined) return
       const job = this.jobs.get(key)!
@@ -123,7 +141,7 @@ export class Thumbnails {
       void job
         .run()
         .then((blob) => {
-          if (lane === 'models' && !this.isDisposed && this.client.isReliable) this.kept.set(key, blob)
+          if (lane !== 'pictures' && !this.isDisposed && this.client.isReliable) this.kept.set(key, blob)
           return blob
         })
         .catch(() => null)
@@ -132,6 +150,7 @@ export class Thumbnails {
           if (this.isDisposed) return job.finish(null)
           this.settle(key, blob)
           this.next(lane)
+          if (lane === 'built' && !this.running.built) this.dropBuilt()
         })
     }
   }
@@ -174,6 +193,17 @@ export class Thumbnails {
     return drawn
   }
 
+  private built(parts: PrefabPart[]) {
+    this.builtView ??= new PrefabView(document.createElement('canvas'), this.client, { size: MODEL_SIZE, textureSize: 256, maxMeshes: MAX_BUILT })
+    return this.builtView.photograph(parts, { isClose: true })
+  }
+
+  /** A whole monument takes a lot of memory for one small picture. */
+  private dropBuilt() {
+    this.builtView?.dispose()
+    this.builtView = null
+  }
+
   private async model(section: Section, path: string): Promise<Blob | null> {
     if (section === 'prefab') {
       const facts = await this.client.prefabFacts(path).catch(() => null)
@@ -194,6 +224,7 @@ export class Thumbnails {
     this.kept.dispose()
     this.pictures.dispose()
     this.view?.dispose()
+    this.dropBuilt()
     this.interfaces?.dispose()
     for (const url of this.done.values()) {
       if (url) URL.revokeObjectURL(url)

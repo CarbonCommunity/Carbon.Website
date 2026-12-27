@@ -355,15 +355,16 @@ export class EditorView {
       const only = TOPOLOGIES.find((x) => 1 << x.index === topology)
       this.overlay.show('topology', opacity, topology, only?.color ?? PICKED)
     })
-    watch([() => editor.route.key, () => editor.logic.key, () => editor.logic.tab, () => editor.logic.object, () => editor.tool.value], () => {
+    watch([() => editor.route.key, () => editor.logic.key, () => editor.logic.tab, () => editor.logic.object, () => editor.tool.value, editor.selection], () => {
       this.isRoutesDirty = this.isWiresDirty = true
     })
     watch([() => editor.route.isDrawing, () => editor.logic.isDrawing, editor.tool], () => this.setPoints([]))
     watch([editor.tool, () => editor.place.path, () => editor.place.custom, () => editor.place.isScatter, editor.client], () => void this.loadGhost())
-    watch([() => editor.place.path, editor.client], async ([path, client]) => {
-      editor.seat.value = null
+    watch([() => editor.place.path, () => editor.place.custom, editor.client], async ([path, custom, client]) => {
+      editor.seat.value = custom?.land ? { path: custom.id, stamp: custom.land, prefab: null } : null
+      if (custom) return
       const seat = client && MONUMENT.test(path) ? await seatOf(client, path) : null
-      if (path === editor.place.path) editor.seat.value = seat
+      if (path === editor.place.path && !editor.place.custom) editor.seat.value = seat
     })
   }
 
@@ -1050,8 +1051,18 @@ export class EditorView {
     if (this.isShowcase) return
     const { route, logic } = this.editor
     if (route.isDrawing || logic.isDrawing) return this.finishDrawing()
-    if (this.editor.tool.value === 'select' || this.editor.nodes.value.size) return this.editor.focusSelection()
+    if (this.editor.tool.value === 'select' || this.editor.nodes.value.size) return this.pickFromGroup() || this.editor.focusSelection()
     this.addNode()
+  }
+
+  /** The second click of a double click gets to the one object under it. */
+  private pickFromGroup() {
+    const { editor, clicked } = this
+    const { value: selection } = editor.selection
+    const object = clicked?.key == null || editor.nodes.value.size ? null : this.document!.objects.get(clicked.key)
+    if (object?.group === undefined || selection.size < 2 || !selection.has(object.key)) return false
+    editor.selectOnly([object.key])
+    return true
   }
 
   /** What was under the last click, to get at what is behind it with the next one. */
@@ -1073,7 +1084,8 @@ export class EditorView {
       key = behind[(behind.indexOf(clicked.key!) + 1) % behind.length]
     } else key = this.isHoverFresh ? this.hovered : await this.pickObject()
     this.clicked = { x, y, time, key, behind, from: from.clone() }
-    if (key !== null) editor.select([key], mode)
+    if (key !== null && mode === 'set' && editor.isInside(key)) editor.selectOnly([key])
+    else if (key !== null) editor.select([key], mode)
     else if (mode === 'set') editor.select([])
   }
 
@@ -1193,7 +1205,8 @@ export class EditorView {
     const key = await this.pickObject(editor.hidden.value)
     if (key !== null && !editor.selection.value.has(key) && !editor.locked.value.has(key)) {
       if (!editor.nodes.value.size && editor.tool.value !== 'place') editor.tool.value = 'select'
-      editor.select([key])
+      if (editor.isInside(key)) editor.selectOnly([key])
+      else editor.select([key])
     }
     editor.menu.value = { x, y, key, spot }
   }
@@ -1276,7 +1289,7 @@ export class EditorView {
   /** How the monument that is about to be placed gets its land. Null for everything else. */
   private get shapingSeat() {
     const { place, seat, land } = this.editor
-    return land.isOn && !place.isScatter && !place.custom && seat.value?.path === place.path ? seat.value : null
+    return land.isOn && !place.isScatter && seat.value?.path === (place.custom?.id ?? place.path) ? seat.value : null
   }
 
   /** Where something would stand and which way it would look, with everything that pulls it into place. */
@@ -1371,9 +1384,13 @@ export class EditorView {
     const stamp = this.shapingSeat?.stamp
     if (stamp) {
       const own = onlyParts(stamp, editor.land.parts)
+      const { offset } = editor.place
+      const isCustom = !!editor.place.custom
       this.lay(document!.editSlowly('Place', function* () {
         put()
-        yield* shaping(document!, [{ object: objects[0], stamp: own }])
+        // Its land is around the middle of it, where none of its objects has to be.
+        if (isCustom) yield* layLand(document!, [{ object: { position: [at[0], at[1] + offset, at[2]], rotation: [0, turn, 0] }, stamp: own }], [], objects.map((x) => x.key))
+        else yield* shaping(document!, [{ object: objects[0], stamp: own }])
       }))
     } else document!.edit('Place', put)
     noteUsed(editor.place.path)
@@ -1442,22 +1459,18 @@ export class EditorView {
     if (!place.custom) void this.shapes!.of(place.path)
     const group = new THREE.Group()
     group.matrixAutoUpdate = false
-    const held = await Promise.all(parts.slice(0, 60).map(async (part) => {
-      const path = place.custom ? this.editor.prefabs.pathOf(part.prefab) : place.path
-      const one = path ? await this.hold(path) : null
-      if (one) {
-        matrixOf(this.editor.prefabs.shown(part), one.object.matrix)
-        group.add(one.object)
-      }
-      return one
-    }))
+    const { shapes, editor: { prefabs } } = this
+    const biome = this.biomeAt([this.scene.controls.target.x, 0, -this.scene.controls.target.z])
+    const crowd = await Crowd.of(parts.map((x) => (place.custom ? prefabs.pathOf(x.prefab) : place.path)), (path, count) => (count > 1 ? shapes!.hold(path, count, biome) : this.hold(path)))
     const release = () => {
-      held.forEach((x) => x?.release())
+      crowd.release()
       group.removeFromParent()
     }
     if (this.isDisposed || this.ghostId !== id) return release()
+    crowd.place(parts.map((x) => matrixOf(prefabs.shown(x))))
     this.ghost = { id, prefab: place.custom ? 0 : prefabId(place.path), group, release }
     this.scene.root.add(group)
+    await crowd.add(group)
   }
 
   private showGhost(spot: Vec3 | null) {
@@ -2569,24 +2582,30 @@ export class EditorView {
   private async showWires() {
     this.isWiresDirty = false
     const { editor, document } = this
-    if (editor.tool.value !== 'logic' || editor.logic.tab !== 'wires') {
+    const isWiring = editor.tool.value === 'logic' && editor.logic.tab === 'wires'
+    // Selected objects show where theirs go.
+    const chosen = isWiring ? editor.logic.object === null ? NONE : new Set([editor.logic.object]) : editor.tool.value === 'select' && editor.selection.value.size <= MOST_WIRED ? editor.selection.value : NONE
+    if (!isWiring && !chosen.size) {
       if (this.isShowingWires) this.picks.clear()
       this.isShowingWires = false
       return this.wires.clear()
     }
+    if (this.isShowingWires && !isWiring) this.picks.clear()
     this.isShowingWires = true
     const lines: Line[] = []
     for (const item of [...document!.logic.values()]) {
       if (item.kind !== 'wire') continue
+      const isChosen = chosen.has(item.from) || chosen.has(item.to)
+      if (!isWiring && !isChosen) continue
       const from = document!.objects.get(item.from)
       const to = document!.objects.get(item.to)
       if (!from || !to) continue
       const [a, b] = await Promise.all([this.socket(from, 'outputs', item.output), this.socket(to, 'inputs', item.input)])
-      const isChosen = editor.logic.object === item.from || editor.logic.object === item.to
       lines.push({ points: [a, ...item.points, b], color: WIRES[item.color], width: isChosen ? 5 : 3 })
     }
     if (this.isDisposed || this.isWiresDirty || !this.isShowingWires) return
     this.wires.set(lines)
+    if (!isWiring) return
     const object = editor.logic.object === null ? null : document!.objects.get(editor.logic.object)
     const path = object && editor.prefabs.pathOf(object.prefab)
     if (path) await this.shapes?.of(path)
@@ -2655,6 +2674,8 @@ class GhostPlace {
 
 const SPAWN_COLORS = { trees: '#4fd06a', ore: '#ffb43c', animals: '#ff6d8a' }
 const NONE: ReadonlySet<number> = new Set()
+/** With more objects selected, their wires aren't shown. */
+const MOST_WIRED = 400
 /** What something turns and grows around, in the map's space: its own origin, or the middle of its group. */
 interface Around {
   at: Vec3

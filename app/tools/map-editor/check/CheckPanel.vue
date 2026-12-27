@@ -31,7 +31,7 @@ function go(x: Places) {
   if (!x.keys) return editor.focus(x.places![at], 160)
   const object = document.objects.get(x.keys.filter((key) => document.objects.has(key))[at])!
   editor.tool.value = 'select'
-  editor.select([object.key])
+  editor.selectOnly([object.key])
   // The middle of a monument is often inside of something.
   if (KINDS[1].has(editor.prefabs.pathOf(object.prefab) ?? '')) editor.focus(object.position, 260)
   else editor.focusSelection()
@@ -39,7 +39,7 @@ function go(x: Places) {
 
 function selectAll(x: Finding) {
   editor.tool.value = 'select'
-  editor.select(x.keys!)
+  editor.selectOnly(x.keys!)
 }
 
 /** What the game doesn't have any more, the commonest kind first. Each kind was something else, so each gets its own replacement. */
@@ -62,7 +62,7 @@ const gone = computed(() => {
 
 function replaceGone() {
   editor.tool.value = 'select'
-  editor.select(gone.value[0])
+  editor.selectOnly(gone.value[0])
   editor.focusSelection()
   editor.quick.value = { use: 'replace', at: null }
 }

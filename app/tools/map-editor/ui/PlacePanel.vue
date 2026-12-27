@@ -34,7 +34,7 @@ const flip = (key: 'grounds' | 'biomes', index: number) => (place[key] ^= 1 << i
 <template>
   <div class="panel-body">
     <div v-if="name && !place.isScatter" class="held">
-      <span class="picture"><PrefabThumb :path="place.custom ? '' : place.path" :thumbnails="place.custom ? null : thumbnails ?? null" :icon="Box" /></span>
+      <span class="picture"><PrefabThumb :path="place.path" :custom="place.custom" :thumbnails="thumbnails ?? null" :icon="Box" /></span>
       <div><h2>{{ name }}</h2><p>Click on the map to place it</p></div>
     </div>
     <p v-else-if="!place.isScatter" class="note">Drag something from Prefabs onto the map. Or click it there first, and then on the map as often as you like.</p>

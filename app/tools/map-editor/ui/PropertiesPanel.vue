@@ -12,11 +12,13 @@ import { shapeLand } from '../check/footing'
 import { HAS_NEXT_CARBON } from '../model/awaited'
 import ArrangeFields from './ArrangeFields.vue'
 import LandFields from './LandFields.vue'
+import GoodsFields from './GoodsFields.vue'
 import PictureFields from './PictureFields.vue'
 import SkinNote from './SkinNote.vue'
 import RangeField from './RangeField.vue'
 import SkinsWindow from './SkinsWindow.vue'
 import VectorField from './VectorField.vue'
+import WireFields from './WireFields.vue'
 
 defineProps<{ /** Its name is above it already. */ hasName?: boolean }>()
 const editor = inject(editorKey)!
@@ -99,6 +101,32 @@ const profiles = (kind: 'loot' | 'shop' | 'npc' | 'route') => {
   void editor.document.value?.revision.value
   return [...(editor.document.value?.logic.values() ?? [])].flatMap((x) => (x.kind === kind ? [x.name] : []))
 }
+/** Only what the server can do with this one is offered. What it was given before can still be taken away. */
+const fields = computed(() => {
+  const { value: known } = facts
+  const { value: set } = options
+  const { health = 0, takesLock, opens, isPickedUp, inputs = [], outputs = [], pictures } = known ?? {}
+  // The game gives this much to what nobody should break.
+  const breaks = health > 0 && health < ENDLESS
+  return {
+    returns: breaks || isPickedUp || holds.value || isNpc.value || isA(COMES_BACK) || set?.respawnMinutes !== undefined,
+    damage: breaks || set?.isInvincible !== undefined,
+    health: breaks || set?.health !== undefined,
+    locked: isPickedUp || inputs.length > 0 || outputs.length > 0 || !!pictures || set?.isLocked !== undefined,
+    powered: inputs.some((x) => x.type === ELECTRIC || x.type === ANY) || set?.isPowered !== undefined,
+    opens: !!opens,
+    starts: opens || isA(HAS_SWITCH) || set?.isOn !== undefined,
+    code: takesLock || !!set?.code,
+    skin: !!skinTypes.value?.length || !!set?.skin,
+    wires: inputs.length > 0 || outputs.length > 0,
+  }
+})
+const [ELECTRIC, ANY] = [0, 3]
+const ENDLESS = 900000
+/** What has no health, but can be taken or used up. */
+const COMES_BACK = /Collectible|Resource|^Ore|Tree|Bush|JunkPile|Pickup|Growable|DiveSite|Vehicle|Car$|Boat|copter|Horse|Barrel/
+/** What burns, shines or plays from the start when it is on, or doesn't. */
+const HAS_SWITCH = /Oven|^Stove$|LightSource|Lantern|Candle|^ElectricSwitch$|^EngineSwitch$|Generator$|BoomBox|^FlagTogglePhotoFrame$|FogMachine|StrobeLight|^Recycler$/
 const isShop = computed(() => !!facts.value?.scripts.some((x) => SHOPS.test(x)))
 const holds = computed(() => !isShop.value && !!facts.value?.scripts.some((x) => CONTAINERS.test(x)))
 
@@ -123,6 +151,12 @@ function open(tab: 'loot' | 'shops' | 'npcs') {
 
 function option(change: Parameters<typeof editor.setOptions>[1]) {
   if (one.value) editor.setOptions([one.value.key], change, `options-${one.value.key}`)
+}
+
+/** To the other end of a wire. */
+function follow(key: number) {
+  editor.selectOnly([key])
+  editor.focusSelection()
 }
 
 const { breaking } = editor
@@ -189,6 +223,7 @@ function saveAs() {
           <button v-if="selected.length > 1 && !isOneGroup" type="button" class="button small" title="Select them together from now on (Ctrl G)" @click="editor.group()"><Group :size="15" /> Group</button>
           <button v-if="isGroup" type="button" class="button small" title="Select them one by one again (Ctrl Shift G)" @click="editor.ungroup()"><Ungroup :size="15" /> Ungroup</button>
         </div>
+        <p v-if="isOneGroup && selected.length > 1" class="note">Double click one of them on the map to change only that one.</p>
         <ArrangeFields v-if="tab === 'order'" tab="order" />
         <div class="two">
           <button type="button" class="button small" title="Copies in a row, a circle or along a road" :aria-expanded="tab === 'repeat'" @click="flip('repeat')"><CopyPlus :size="15" /> Repeat <ChevronDown class="down" :size="13" /></button>
@@ -222,7 +257,7 @@ function saveAs() {
           <button type="submit" class="button small primary">Save</button>
         </form>
         <template v-if="isNaming">
-          <label class="check" title="For your own monuments: the generator puts this land under them on new maps"><input v-model="takesLand" type="checkbox" /> With the land around it</label>
+          <label class="check" title="Goes under it wherever you place it, and on new maps the generator makes"><input v-model="takesLand" type="checkbox" /> With the land around it</label>
           <RangeField v-if="takesLand" v-model="landReach" label="How far" :min="5" :max="400" unit="m" />
         </template>
       </section>
@@ -231,15 +266,7 @@ function saveAs() {
 
       <section v-if="isSpawned && one">
         <h3>On a Carbon server</h3>
-        <label v-if="holds || isShop" class="named">{{ holds ? 'Holds' : 'Sells' }}
-          <span class="pick">
-            <select class="field" :value="(holds ? options?.loot : options?.shop) ?? ''" @change="option({ [holds ? 'loot' : 'shop']: ($event.target as HTMLSelectElement).value || undefined })">
-              <option value="">As the game has it</option>
-              <option v-for="x in profiles(holds ? 'loot' : 'shop')" :key="x" :value="x">{{ x }}</option>
-            </select>
-            <button type="button" class="button small" @click="open(holds ? 'loot' : 'shops')">{{ holds ? 'Loot' : 'Shops' }}</button>
-          </span>
-        </label>
+        <GoodsFields v-if="(holds || isShop) && path" :object="one.key" :path="path" :kind="holds ? 'loot' : 'shop'" @list="open(holds ? 'loot' : 'shops')" />
         <template v-if="HAS_NEXT_CARBON && isNpc">
           <label class="named">Settings
             <span class="pick">
@@ -258,32 +285,32 @@ function saveAs() {
           </label>
           <p v-if="without" class="note">{{ without }}</p>
         </template>
-        <label class="named" title="After it was looted, destroyed or taken">Back after
+        <label v-if="fields.returns" class="named" title="After it was looted, destroyed or taken">Back after
           <input class="field" type="number" min="0" max="10000" :value="options?.respawnMinutes ?? ''" placeholder="Minutes, or as the rules say" @change="option({ respawnMinutes: ($event.target as HTMLInputElement).value === '' ? undefined : Math.max(0, Number(($event.target as HTMLInputElement).value)) })" />
         </label>
-        <label class="named">Damage
+        <label v-if="fields.damage" class="named">Damage
           <select class="field" :value="options?.isInvincible === undefined ? '' : options.isInvincible ? 'no' : 'yes'" @change="option({ isInvincible: ($event.target as HTMLSelectElement).value === '' ? undefined : ($event.target as HTMLSelectElement).value === 'no' })">
             <option value="">As the map’s rules say</option>
             <option value="no">Can’t be damaged</option>
             <option value="yes">Can be damaged</option>
           </select>
         </label>
-        <label v-if="HAS_NEXT_CARBON && !isNpc" class="named" title="Only counts for what can be damaged">Health
-          <input class="field" type="number" min="1" max="100000" :value="options?.health ?? ''" placeholder="As the game has it" @change="option({ health: Math.max(0, Number(($event.target as HTMLInputElement).value)) || undefined })" />
+        <label v-if="HAS_NEXT_CARBON && !isNpc && fields.health" class="named">Health
+          <input class="field" type="number" min="1" max="100000" :value="options?.health ?? ''" :placeholder="facts?.health ? `${facts.health.toLocaleString('en-US')} in the game` : 'As the game has it'" @change="option({ health: Math.max(0, Number(($event.target as HTMLInputElement).value)) || undefined })" />
         </label>
-        <label class="check" title="Players can’t pick it up or rewire it"><input type="checkbox" :checked="options?.isLocked" @change="option({ isLocked: ($event.target as HTMLInputElement).checked || undefined })" /> Locked</label>
-        <label v-if="facts?.inputs" class="check"><input type="checkbox" :checked="options?.isPowered" @change="option({ isPowered: ($event.target as HTMLInputElement).checked || undefined })" /> Always powered</label>
-        <label class="named">Starts
+        <label v-if="fields.locked" class="check" :title="`Players can’t ${fields.wires ? 'pick it up or rewire it' : facts?.pictures ? 'pick it up or paint it' : 'pick it up'}`"><input type="checkbox" :checked="options?.isLocked" @change="option({ isLocked: ($event.target as HTMLInputElement).checked || undefined })" /> Locked</label>
+        <label v-if="fields.powered" class="check"><input type="checkbox" :checked="options?.isPowered" @change="option({ isPowered: ($event.target as HTMLInputElement).checked || undefined })" /> Always powered</label>
+        <label v-if="fields.starts" class="named">Starts
           <select class="field" :value="isOn" @change="option({ isOn: ($event.target as HTMLSelectElement).value === '' ? undefined : ($event.target as HTMLSelectElement).value === 'on' })">
             <option value="">As the game has it</option>
-            <option value="on">On, or open</option>
-            <option value="off">Off, or closed</option>
+            <option value="on">{{ fields.opens ? 'Open' : 'On' }}</option>
+            <option value="off">{{ fields.opens ? 'Closed' : 'Off' }}</option>
           </select>
         </label>
-        <label class="named">Door code
+        <label v-if="fields.code" class="named">{{ fields.opens ? 'Door code' : 'Lock code' }}
           <input class="field" :value="options?.code ?? ''" inputmode="numeric" maxlength="4" placeholder="No lock" pattern="[0-9]{4}" @change="option({ code: /^\d{4}$/.test(($event.target as HTMLInputElement).value) ? ($event.target as HTMLInputElement).value : undefined })" />
         </label>
-        <label class="named">Skin ID
+        <label v-if="fields.skin" class="named">Skin ID
           <span class="pick">
             <input class="field" :value="options?.skin ?? ''" inputmode="numeric" maxlength="20" placeholder="None" @change="option({ skin: ($event.target as HTMLInputElement).value.replace(/\D/g, '') || undefined })" />
             <button v-if="canGet && skinTypes?.length" type="button" class="button small" title="Choose one from Steam’s Workshop" @click="isBrowsing = true">Browse</button>
@@ -291,6 +318,11 @@ function saveAs() {
         </label>
         <SkinNote v-if="options?.skin && path" :id="options.skin" :types="skinTypes" />
         <SkinsWindow v-if="isBrowsing && skinTypes?.length" :types="skinTypes" :chosen="options?.skin" @choose="chooseSkin" @close="isBrowsing = false" />
+      </section>
+
+      <section v-if="one && fields.wires">
+        <h3>Wires</h3>
+        <WireFields :object="one.key" @look="follow" />
       </section>
     </template>
     <section v-else>

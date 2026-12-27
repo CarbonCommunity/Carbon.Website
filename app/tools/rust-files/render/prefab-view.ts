@@ -24,6 +24,8 @@ const BALL = 'ball'
 const LOOK_AHEAD = 4
 /** Between one round of an effect and the next. */
 const PAUSE = 0.6
+/** With this many things to draw, those that are the same are drawn together. */
+const MANY = 300
 /** A slow frame doesn't make things jump. */
 const MAX_FRAME = 0.1
 /** Models photographed one after another often share meshes and textures, so those of the last few stay. */
@@ -35,6 +37,7 @@ export interface PrefabPart {
   paths: string[]
   position: [number, number, number]
   rotation: [number, number, number]
+  scale?: [number, number, number]
 }
 
 interface Model {
@@ -43,6 +46,8 @@ interface Model {
   own: THREE.BufferGeometry[]
   rig: Rig | null
   skeletons: THREE.Skeleton[]
+  /** What there is many times, each kind drawn in one go. */
+  copies: THREE.InstancedMesh[]
 }
 
 /** The particles of a prefab, and what draws them. */
@@ -65,6 +70,8 @@ export interface ViewOptions {
 export interface ShowOptions {
   /** Built out of moving parts, for a clip. Only the first prefab can have one. */
   isRigged?: boolean
+  /** Fills the picture as well as it can. Else things that are smaller look smaller next to each other. */
+  isClose?: boolean
   /** Particles to have in it. */
   effect?: EffectData | null | Promise<EffectData | null>
 }
@@ -182,15 +189,53 @@ export class PrefabView {
 
   /** A picture of a prefab. Several can be asked for at once, and each is taken as soon as all of it is there. Null when there is nothing to see. */
   async photograph(parts: PrefabPart[], options: ShowOptions = {}): Promise<Blob | null> {
-    return (await this.load(parts, options, this.snapshot())) ?? null
+    return (await this.load(parts, options, this.snapshot(options.isClose))) ?? null
   }
 
   async photographMaterial(key: string): Promise<Blob | null> {
     return (await this.present(ballWith(key), this.snapshot())) ?? null
   }
 
-  private snapshot(): PresentOptions<Promise<Blob | null> | null> {
-    return { isStale: () => this.isDisposed, finish: (size) => size && this.picture() }
+  private snapshot(isClose = false): PresentOptions<Promise<Blob | null> | null> {
+    return {
+      isStale: () => this.isDisposed,
+      finish: (size) => {
+        this.camera.clearViewOffset()
+        if (size && isClose) this.closeIn()
+        return size && this.picture()
+      },
+    }
+  }
+
+  /** Cuts the view down to what the model takes up in it. */
+  private closeIn() {
+    const { camera } = this
+    const [width, height] = this.options.size!
+    camera.updateMatrixWorld()
+    const area = new THREE.Box2()
+    const corner = new THREE.Vector3()
+    const at = new THREE.Matrix4()
+    const add = ({ min, max }: THREE.Box3, matrix: THREE.Matrix4) => {
+      for (let i = 0; i < 8; i++) {
+        corner.set(i & 1 ? max.x : min.x, i & 2 ? max.y : min.y, i & 4 ? max.z : min.z).applyMatrix4(matrix).project(camera)
+        area.expandByPoint(new THREE.Vector2(((corner.x + 1) / 2) * width, ((1 - corner.y) / 2) * height))
+      }
+    }
+    this.model!.root.traverse((x) => {
+      if (!(x instanceof THREE.Mesh) || (x.material as THREE.Material[]).every((m) => m === HIDDEN)) return
+      const { geometry } = x as THREE.Mesh
+      if (!geometry.boundingBox) geometry.computeBoundingBox()
+      if (!(x instanceof THREE.InstancedMesh)) return add(geometry.boundingBox!, x.matrixWorld)
+      for (let i = 0; i < x.count; i++) {
+        x.getMatrixAt(i, at)
+        add(geometry.boundingBox!, at.premultiply(x.matrixWorld))
+      }
+    })
+    if (area.isEmpty()) return
+    const size = area.getSize(new THREE.Vector2())
+    const middle = area.getCenter(new THREE.Vector2())
+    const part = Math.max(size.x / width, size.y / height) * 1.05
+    camera.setViewOffset(width, height, middle.x - (width * part) / 2, middle.y - (height * part) / 2, width * part, height * part)
   }
 
   /** Tells whether something newer was asked for since. */
@@ -201,7 +246,14 @@ export class PrefabView {
 
   private async load<T>(parts: PrefabPart[], { isRigged = false, effect = null }: ShowOptions, options: PresentOptions<T>): Promise<T | undefined> {
     const { isStale } = options
-    const [effectData, ...templates] = await Promise.all([effect, ...parts.map((x) => this.template(x.paths))])
+    // Whole buildings have the same few hundred things thousands of times.
+    const read = new Map<string, ReturnType<PrefabView['template']>>()
+    const [effectData, ...templates] = await Promise.all([effect, ...parts.map(({ paths }) => {
+      const key = paths.join('|')
+      const template = read.get(key) ?? this.template(paths)
+      read.set(key, template)
+      return template
+    })])
     if (isStale()) {
       return undefined
     }
@@ -658,6 +710,7 @@ const ballWith = (material: string): PlacedItem[] => [{ item: { ...BALL_ITEM, ma
 function letGo(model: Model, effect: Effect | null) {
   model.own.forEach((x) => x.dispose())
   model.skeletons.forEach((x) => x.dispose())
+  model.copies.forEach((x) => x.dispose())
   effect?.looks.forEach((x) => x.dispose())
 }
 
@@ -681,14 +734,15 @@ function finest(items: RenderItem[]) {
 }
 
 /** Unity turns around Z first, then X, then Y. */
-function placeOf({ position, rotation }: PrefabPart) {
+function placeOf({ position, rotation, scale = [1, 1, 1] }: PrefabPart) {
   const [x, y, z] = rotation.map(THREE.MathUtils.degToRad)
-  return new THREE.Matrix4().compose(new THREE.Vector3(...position), new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), new THREE.Vector3(1, 1, 1))
+  return new THREE.Matrix4().compose(new THREE.Vector3(...position), new THREE.Quaternion().setFromEuler(new THREE.Euler(x, y, z, 'YXZ')), new THREE.Vector3(...scale))
 }
 
 function build(items: PlacedItem[], meshes: Map<string, LoadedMesh | null>, materials: Map<string, THREE.Material | null>, missing: THREE.Material, nodes?: RigNode[]): Model {
   const root = new THREE.Group()
-  const model: Model = { root, own: [], rig: nodes ? new Rig(nodes, root) : null, skeletons: [] }
+  const model: Model = { root, own: [], rig: nodes ? new Rig(nodes, root) : null, skeletons: [], copies: [] }
+  const alike = new Map<string, { mesh: THREE.Mesh; matrices: THREE.Matrix4[] }>()
   for (const { item, place } of items) {
     const loaded = meshes.get(item.mesh)
     if (!loaded) {
@@ -727,7 +781,23 @@ function build(items: PlacedItem[], meshes: Map<string, LoadedMesh | null>, mate
     }
     mesh.castShadow = item.castShadows
     mesh.receiveShadow = true
-    model.root.add(mesh)
+    // Mirrored ones have their faces the other way around, which can't differ between copies.
+    if (items.length < MANY || isPosed || mesh.matrix.determinant() <= 0) {
+      model.root.add(mesh)
+      continue
+    }
+    const key = `${item.mesh}|${item.materials.join('|')}|${item.castShadows}`
+    const same = alike.get(key)
+    if (same) same.matrices.push(mesh.matrix)
+    else alike.set(key, { mesh, matrices: [mesh.matrix] })
+  }
+  for (const { mesh, matrices } of alike.values()) {
+    const copies = new THREE.InstancedMesh(mesh.geometry, mesh.material, matrices.length)
+    matrices.forEach((x, i) => copies.setMatrixAt(i, x))
+    copies.castShadow = mesh.castShadow
+    copies.receiveShadow = true
+    model.root.add(copies)
+    model.copies.push(copies)
   }
   return model
 }

@@ -1,6 +1,6 @@
 import { ProtoReader } from '../format/protobuf'
 import type { FileMap, Vec3 } from '../format/world-file'
-import { partsOf } from './rustedit-data'
+import { partsOf, SECOND } from './rustedit-data'
 
 /** Something on the map that only RustEdit 2's own data has. Ones other than objects and NPCs are only counted. */
 export interface NewRecord {
@@ -135,7 +135,7 @@ function place(reader: ProtoReader): Vec3 {
   return at
 }
 
-function lootIn(data: Uint8Array) {
+export function lootIn(data: Uint8Array) {
   const list: OldLoot[] = []
   whole(data, (tag, reader) => {
     if (tag !== 10) return false
@@ -169,7 +169,7 @@ function lootIn(data: Uint8Array) {
   return list
 }
 
-function shopsIn(data: Uint8Array) {
+export function shopsIn(data: Uint8Array) {
   const list: OldShop[] = []
   whole(data, (tag, reader) => {
     if (tag !== 10) return false
@@ -195,8 +195,9 @@ function shopsIn(data: Uint8Array) {
           else return false
           return true
         })
-        // Below zero is as many as the game wants. A few come back at a time there, and all of them at once here.
-        if (stock > 0) Object.assign(order, { stock, refillMinutes: Math.max(1, Math.round((stock / Math.max(1, refill)) * delay / 60)) })
+        // Below zero is as many as the game wants, which is 10. A few come back at a time there, and all of them at once here.
+        const full = stock > 0 ? stock : 10
+        Object.assign(order, { stock: full, refillMinutes: Math.max(1, Math.round((full / Math.max(1, refill)) * delay / 60)) })
         shop.orders.push(order)
       } else return false
       return true
@@ -207,7 +208,7 @@ function shopsIn(data: Uint8Array) {
   return list
 }
 
-function outfitsIn(data: Uint8Array) {
+export function outfitsIn(data: Uint8Array) {
   const list: OldOutfit[] = []
   whole(data, (tag, reader) => {
     if (tag !== 10) return false
@@ -353,9 +354,18 @@ export function secondOf(map: FileMap): SecondData | null {
   return found
 }
 
+/** Something from another file, in the form of what a map has. */
+export function secondFrom(data: SecondData): FileMap {
+  const map = { name: SECOND, data: new Uint8Array() }
+  known.set(map.data, data)
+  return map
+}
+
+export const noSecond = (): SecondData => ({ outfits: [], routes: [], records: [], loot: [], shops: [], patrols: [], ship: [], others: [] })
+
 function readSecond(map: FileMap): SecondData | null {
   const parts = partsOf(map)
-  const data: SecondData = { outfits: [], routes: [], records: [], loot: [], shops: [], patrols: [], ship: [], others: [] }
+  const data = noSecond()
   try {
     const list = JSON.parse(parts.has('entities') ? new TextDecoder().decode(parts.get('entities')) : '[]')
     if (!Array.isArray(list) || !list.every((x) => typeof x?.Type === 'string' && isPlace(x.Position) && (x.Type !== 'Prefab' || Number.isInteger(x.PrefabID)))) return null

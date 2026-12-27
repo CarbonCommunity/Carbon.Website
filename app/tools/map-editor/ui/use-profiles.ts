@@ -1,6 +1,12 @@
 import { computed, inject, ref } from 'vue'
 import { editorKey } from '../editor'
-import type { LogicItem, LootProfile, NpcProfile, NpcRoute, ObjectOptions, Shop } from '../model/logic'
+import type { LogicItem, LootProfile, NpcProfile, NpcRoute, ObjectOptions, Shop, ShopOrder } from '../model/logic'
+
+/** Rust's own vending machines have no more places than this. */
+export const MOST_ORDERS = 7
+const SCRAP = -932201673
+export const newOrder = (): ShopOrder => ({ item: 0, amount: 1, blueprint: false, currency: SCRAP, price: 10, stock: 10, refillMinutes: 10 })
+export const newLoot = (): Omit<LootProfile, 'key' | 'kind' | 'name'> => ({ min: 1, max: 2, refreshMinutes: 15, stays: false, items: [{ item: SCRAP, min: 5, max: 10, weight: 10, blueprint: false }] })
 
 type Profile = LootProfile | Shop | NpcProfile | NpcRoute
 
@@ -53,7 +59,7 @@ export function useProfiles<T extends Profile>(kind: T['kind'], make: () => Omit
   const wearers = computed(() => (open.value ? users(open.value.name).map((x) => x.object) : []))
   const show = () => {
     editor.tool.value = 'select'
-    editor.select(wearers.value)
+    editor.selectOnly(wearers.value)
     editor.focusSelection()
   }
 

@@ -1,18 +1,13 @@
-import { itemByName, itemsState, loadItems } from '../../layout-designer/state/items'
+import { itemByName } from '../../layout-designer/state/items'
 import { isCoded } from '../format/old-names'
 import { HAS_NEXT_CARBON } from '../model/awaited'
 import type { MapDocument } from '../model/document'
+import { hasItems } from '../model/import-prefabs'
 import { countOld, isClosed, type MoveReport, planMove } from '../model/rustedit-convert'
 import type { CheckSource, Finding } from './checks'
 
 /** What happened when a map was converted. Taking it back brings the old data back, and this isn't said then. */
 const reports = new WeakMap<MapDocument, MoveReport>()
-
-async function hasItems() {
-  await loadItems()
-  for (let i = 0; itemsState.value === 'loading' && i < 100; i++) await new Promise((resolve) => setTimeout(resolve, 100))
-  return itemsState.value === 'ready'
-}
 
 const planOf = ({ document, prefabs }: CheckSource, itemOf: (name: string) => number | undefined) => planMove(document, itemOf, (id) => prefabs.pathOf(id))
 

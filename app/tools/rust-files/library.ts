@@ -17,6 +17,7 @@ import type { MeshData } from './unity/mesh'
 import { poseMesh, poseOf } from './unity/posed-mesh'
 import { extractHierarchy, sceneRoots, type TemplateData } from './unity/scene-extract'
 import { findParts, type PrefabParts } from './parts'
+import { readStock, type Stock } from './stock'
 import { readZones, type Zone } from './zones'
 import { type GrowthRule, readGrowth, readSpawnRules, readSpread, type SpawnRule } from './spawn-rules'
 import { type PlacedPrefab, type PrefabStamp, readPlaced, readStamp, readWorldRules, type RuleSource, type WorldRules } from './world-rules'
@@ -438,6 +439,11 @@ export abstract class AssetLibrary {
       if (!facts.entity && 'enableSaving' in data) {
         facts.entity = name
         facts.sendsSize = !!data.networkEntityScale
+        // Rocks with ore have a health too, but nothing to repair.
+        if ('startHealth' in data && 'repair' in data) facts.health = data.startHealth
+        facts.takesLock = !!data.canTakeLock || !!data.isLockable
+        facts.opens = 'canHandOpen' in data
+        facts.isPickedUp = !!data.pickup?.enabled
       }
       if (Array.isArray(data.inputs) && Array.isArray(data.outputs)) {
         facts.inputs = data.inputs.map(readSocket)
@@ -453,6 +459,19 @@ export abstract class AssetLibrary {
       }
     }
     return facts
+  }
+
+  /** What the game itself puts in a crate or sells at a machine. */
+  async stock(path: string): Promise<Stock | null> {
+    const found = await this.prefabRoot(path.toLowerCase())
+    const owner = found && (await this.db.resolve(found.file, (await found.file.read(found.root)).m_GameObject))
+    for (const { component } of owner ? (await owner.file.read(owner.info)).m_Component : []) {
+      const script = await this.db.resolve(owner!.file, component)
+      if (script?.info.classID !== CLASS_MONOBEHAVIOUR) continue
+      const stock = await readStock(this.db, script.file, await script.file.read(script.info))
+      if (stock) return stock
+    }
+    return null
   }
 
   private readonly canvases = new Map<string, ReturnType<typeof findCanvases>>()

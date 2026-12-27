@@ -28,11 +28,12 @@ export const useHints = (editor: Editor, isWalking: Ref<boolean>, isNoclip: Ref<
     ? [['Drag', 'the arrows or a point'], ['Ctrl click', 'one more'], ...(editor.nodes.value.size > 1 ? [['W E R', 'move, turn, scale'] as [string, string]] : []), ['Del', 'delete'], ['Esc', 'let go'], look]
     : [['Click', 'a point'], ['Drag', 'a box around several'], ['Double click', 'the line for a new point'], ['Esc', 'done'], look]
   if (tool.value === 'paths') return route.key === null ? [['Click', 'a road to change it'], look] : points
-  if (tool.value === 'logic' && logic.tab === 'wires') return logic.from ? [['Click', 'what the wire goes to'], ['Esc', 'cancel']] : [['Click', 'a thing with sockets'], look]
+  if (logic.from && (tool.value === 'select' || tool.value === 'logic')) return [['Click', 'what the wire goes to'], ['Esc', 'cancel']]
+  if (tool.value === 'logic' && logic.tab === 'wires') return [['Click', 'a thing with sockets'], look]
   if (isOnZones(editor) && !editor.nodes.value.size) return logic.key === null ? [['Click', 'a zone to change it'], look] : [['Drag', 'a handle'], ['F', 'look at it'], ['Ctrl D', 'duplicate'], ['Del', 'delete'], ['Esc', 'done'], look]
   if (tool.value === 'logic' && logic.key !== null) return points
   if (tool.value === 'logic' && logic.tab === 'npcs') return [['Click', 'a route to change it'], look]
   if (tool.value === 'logic') return [look, ['Middle button', 'move the view'], ['Wheel', 'zoom']]
-  if (editor.selected.value.length) return [['W E R', 'move, turn, scale'], ...(gizmo.value === 'move' ? [['Ctrl drag the middle', 'onto a surface'], ['Ctrl Shift', 'and turn to match it']] as [string, string][] : []), ['Ctrl drag', 'slowly'], ['Alt drag', 'go around it'], ['Shift drag', 'a copy'], ['Right click', 'more'], ['Shift right click', 'what is behind'], look]
+  if (editor.selected.value.length) return [...(editor.selected.value.length > 1 && editor.selected.value.some((x) => x.group !== undefined) ? [['Double click', 'only this one of the group']] as [string, string][] : []), ['W E R', 'move, turn, scale'], ...(gizmo.value === 'move' ? [['Ctrl drag the middle', 'onto a surface'], ['Ctrl Shift', 'and turn to match it']] as [string, string][] : []), ['Ctrl drag', 'slowly'], ['Alt drag', 'go around it'], ['Shift drag', 'a copy'], ['Right click', 'more'], ['Shift right click', 'what is behind'], look]
   return [['Click', 'to select'], ['Shift right click', 'all under the pointer'], ['Drag', 'a box around several'], look, ['Middle button', 'move the view'], ['Wheel', 'zoom']]
 })

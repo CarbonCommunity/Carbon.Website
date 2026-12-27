@@ -1,22 +1,33 @@
 <script setup lang="ts">
-import { type Component, ref, watch } from 'vue'
+import { type Component, inject, ref, watch } from 'vue'
 import type { Thumbnails } from '../../asset-explorer/thumbnails'
+import { editorKey } from '../editor'
+import type { CustomPrefab } from '../model/custom-prefabs'
 
 /** A small picture of a prefab, with its icon until there is one. */
-const props = defineProps<{ path: string; thumbnails: Thumbnails | null; icon?: Component }>()
+const props = defineProps<{ path?: string; /** One of the user's own, instead of one of the game's. */ custom?: CustomPrefab | null; thumbnails: Thumbnails | null; icon?: Component }>()
+const { prefabs } = inject(editorKey)!
 const picture = ref<string | null>(null)
-watch(() => [props.path, props.thumbnails] as const, ([path, thumbnails], _, onCleanup) => {
-  picture.value = thumbnails?.known('prefab', path) ?? null
-  if (picture.value || !thumbnails) return
+
+const partsOf = ({ objects }: CustomPrefab) => objects.flatMap((x) => {
+  const path = prefabs.pathOf(x.prefab)
+  const { position, rotation, scale } = prefabs.shown(x)
+  return path ? [{ paths: [path], position, rotation, scale }] : []
+})
+
+watch(() => [props.path, props.custom, props.thumbnails] as const, ([path, custom, thumbnails], _, onCleanup) => {
+  picture.value = (custom ? thumbnails?.knownBuilt(custom.id) : path ? thumbnails?.known('prefab', path) : null) ?? null
+  if (picture.value || !thumbnails || !(custom || path)) return
   // Somebody typing goes past most of them.
   let cancel = () => {}
+  let isGone = false
   const timer = setTimeout(async () => {
-    const asked = thumbnails.ask('prefab', path, true)
+    const asked = custom ? thumbnails.askBuilt(custom.id, () => partsOf(custom)) : thumbnails.ask('prefab', path!, true)
     cancel = asked.cancel
     const url = await asked.url
-    if (props.path === path) picture.value = url
+    if (!isGone) picture.value = url
   }, 160)
-  onCleanup(() => (clearTimeout(timer), cancel()))
+  onCleanup(() => ((isGone = true), clearTimeout(timer), cancel()))
 }, { immediate: true })
 </script>
 

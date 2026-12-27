@@ -71,7 +71,9 @@ const under = computed(() =>
 /** With Shift or Ctrl the list stays, for more than one. */
 function pickUnder(key: number, event: MouseEvent) {
   const isMore = event.shiftKey || event.ctrlKey || event.metaKey
-  editor.select([key], event.shiftKey ? 'add' : isMore ? 'toggle' : 'set')
+  if (isMore) editor.select([key], event.shiftKey ? 'add' : 'toggle')
+  // The list names each of them, so it's this one, whatever group it is in.
+  else editor.selectOnly([key])
   if (!isMore) menu.value = null
 }
 

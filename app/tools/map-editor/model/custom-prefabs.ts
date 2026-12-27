@@ -1,4 +1,4 @@
-import { shallowRef } from 'vue'
+import { markRaw, shallowRef } from 'vue'
 import type { PrefabStamp, StampPicture } from '../../rust-files/world-rules'
 import type { Vec3 } from '../format/world-file'
 import { type CarriedLogic, readLogic } from './carried-logic'
@@ -23,7 +23,8 @@ let isRead = false
 export async function readCustomPrefabs() {
   if (isRead) return
   isRead = true
-  customPrefabs.value = (await kept<CustomPrefab[]>(KEY).catch(() => null)) ?? []
+  // Some have thousands of objects, and none of them ever change in place.
+  customPrefabs.value = ((await kept<CustomPrefab[]>(KEY).catch(() => null)) ?? []).map((x) => markRaw(x))
 }
 
 function set(list: CustomPrefab[]) {
@@ -31,15 +32,20 @@ function set(list: CustomPrefab[]) {
   void keep(KEY, list).catch(() => {})
 }
 
-export const addCustomPrefab = (prefab: Omit<CustomPrefab, 'id'>) => set([...customPrefabs.value, { ...prefab, id: crypto.randomUUID() }])
+export const addCustomPrefab = (prefab: Omit<CustomPrefab, 'id'>) => addCustomPrefabs([prefab])
+/** Whoever opens the same file twice still has it once. */
+export function addCustomPrefabs(prefabs: Omit<CustomPrefab, 'id'>[]) {
+  const kept = customPrefabs.value.filter((x) => !prefabs.some((y) => y.name === x.name && y.objects.length === x.objects.length && JSON.stringify(y.objects) === JSON.stringify(x.objects)))
+  set([...kept, ...prefabs.map((x) => markRaw({ ...x, id: crypto.randomUUID() }))])
+}
 export const removeCustomPrefab = (id: string) => set(customPrefabs.value.filter((x) => x.id !== id))
-export const renameCustomPrefab = (id: string, name: string) => set(customPrefabs.value.map((x) => (x.id === id ? { ...x, name } : x)))
+export const renameCustomPrefab = (id: string, name: string) => set(customPrefabs.value.map((x) => (x.id === id ? markRaw({ ...x, name }) : x)))
 
 export const exportCustomPrefab = ({ name, objects, logic, land }: CustomPrefab) => JSON.stringify({ type: 'carbon-map-prefab', version: 1, name, objects, logic: logic?.length ? logic : undefined, land: land && landToFile(land) }, null, 1)
 
 const isVec = (x: unknown): x is Vec3 => Array.isArray(x) && x.length === 3 && x.every((v) => Number.isFinite(v))
 
-const PICTURES = ['height', 'splat0', 'splat1', 'biome', 'topology', 'alpha'] as const
+const PICTURES = ['height', 'blend', 'splat0', 'splat1', 'biome', 'topology', 'alpha'] as const
 
 const toBase64 = (bytes: Uint8Array) => {
   let text = ''
@@ -69,7 +75,7 @@ function landFromFile(value: unknown): PrefabStamp | undefined {
     if (!(width >= 4 && height >= 4 && width * height * 4 === pixels.length)) return undefined
     land[name] = { width, height, pixels }
   }
-  return land.height ? land : undefined
+  return PICTURES.some((x) => land[x]) ? land : undefined
 }
 
 export function importCustomPrefab(text: string) {

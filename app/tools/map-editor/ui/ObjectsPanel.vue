@@ -222,7 +222,7 @@ function next(prefab: number) {
   const [key] = editor.selection.value
   const at = all[(all.findIndex((x) => x.key === key) + 1) % all.length]
   editor.tool.value = 'select'
-  editor.select([at.key])
+  editor.selectOnly([at.key])
 }
 
 /** The second click of a double click is still about the same one. */

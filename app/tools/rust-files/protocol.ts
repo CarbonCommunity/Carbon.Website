@@ -1,4 +1,5 @@
 import type { PrefabParts } from './parts'
+import type { Stock } from './stock'
 import type { Zone } from './zones'
 import type { AmbientLayer } from './ambience'
 import type { Climate } from './climate'
@@ -57,6 +58,7 @@ export type AssetRequest =
   | { type: 'sound'; path: string }
   | { type: 'font'; path: string }
   | { type: 'prefabFacts'; path: string }
+  | { type: 'stock'; path: string }
   | { type: 'interface'; path: string }
   | { type: 'fixedSize'; paths: string[] }
   | { type: 'ambience' }
@@ -102,6 +104,7 @@ export interface AssetResults {
   sound: Sound | null
   font: FontData | null
   prefabFacts: PrefabFacts | null
+  stock: Stock | null
   interface: InterfaceData | null
   fixedSize: string[]
   ambience: AmbientLayer[]

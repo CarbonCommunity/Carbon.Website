@@ -36,6 +36,17 @@ export interface MovePlan extends MoveReport {
   run: () => void
 }
 
+/** Where the old data comes from: a map, or something made to look like one. */
+export type MoveSource = Pick<MapDocument, 'old' | 'objects' | 'logic' | 'unknown' | 'nextKey'>
+
+export interface MoveChange extends MoveReport {
+  objects: MapObject[]
+  gone: number[]
+  logic: LogicItem[]
+  /** The keys of the old data that isn't needed afterwards. */
+  taken: number[]
+}
+
 const TAKEN = [BLOCKS, ...['ioentitydata', 'bradleypathpoints', 'oceanpathpoints', 'lootcontainerdata', 'vendingdata', 'npcspawnpoints', 'vehiclespawnpoints'].map((x) => `rustedit:${x}`)]
 /** Still pieces that look like building blocks, for servers without anything that builds real ones. */
 const STAND_IN = '\u00bf\u00bf\u00a1\u00a1'
@@ -75,7 +86,7 @@ const profileOf = ({ category }: MapObject) => category.split(':').slice(3).join
 const minutes = (seconds: number) => Math.round(seconds / 6) / 10
 
 /** Whoever made the map keeps part of it to themselves. Such a map isn't opened at all, unless its lock is of a kind that isn't known. */
-export const isClosed = ({ old, unknown }: MapDocument) => hasLock([...old.values()]) || unknown.some((x) => PASSWORD.test(x)) || [...old.values()].some((x) => x.name === SECOND && !secondOf(x))
+export const isClosed = ({ old, unknown }: Pick<MoveSource, 'old' | 'unknown'>) => hasLock([...old.values()]) || unknown.some((x) => PASSWORD.test(x)) || [...old.values()].some((x) => x.name === SECOND && !secondOf(x))
 
 /** Null when there is nothing of RustEdit's in the map that could run on a server. */
 export function countOld(document: MapDocument): OldCounts | null {
@@ -122,7 +133,7 @@ function settingsOf({ path, text }: OldThing): DeviceSettings | undefined {
   const seconds = number(text, 'timerLength') || undefined
   const file = path.slice(path.lastIndexOf('/') + 1).toLowerCase()
   if (file.includes('cardreader')) return { level: number(text, 'accessLevel') + 1, seconds }
-  if (/button|timerswitch/.test(file)) return seconds ? { seconds } : undefined
+  if (/button|^timer/.test(file)) return seconds ? { seconds } : undefined
   if (/doormanipulator|doorcontroller/.test(file)) return value(text, 'doorEffect') && number(text, 'doorEffect') >= 0 ? { action: number(text, 'doorEffect') } : undefined
   if (/^rf|pager/.test(file)) return { frequency: number(text, 'frequency') }
   if (file.includes('branch')) return number(text, 'branchAmount') ? { branch: number(text, 'branchAmount') } : undefined
@@ -152,6 +163,10 @@ function settingsIn({ CardReader, PressButton, TimerSwitch, RFBroadcaster, RFRec
 
 const KNOWN_DATA = new Set(['IOEntity', 'BaseCombatEntity', 'CardReader', 'PressButton', 'TimerSwitch', 'RFBroadcaster', 'RFReceiver', 'ElectricalBranch', 'PowerCounter', 'CCTV_RC', 'DoorManipulator', 'Telephone', 'Elevator', 'AutoTurret', 'BuildingBlock', 'Signage', 'NPCVendingMachine', 'LootContainer', 'TerrainLayerModifier'])
 
+const HARM = /^Trigger(Radiation|Hurt)/
+/** RustEdit also writes down what nobody touched, as zeros. */
+const isSet = (x: unknown): boolean => (x && typeof x === 'object' ? Object.values(x).some(isSet) : !!x)
+
 /** What RustEdit starts an NPC with. Whoever left these alone gets what the game has. */
 const NPC_START = { roams: 30, sees: 30, hears: 10, loses: 50 }
 /** RustEdit's own spread of an NPC is a number of its own, and the game has 2. */
@@ -177,6 +192,17 @@ type Options = Omit<ObjectOptions, 'key' | 'kind' | 'object'>
  * RustEdit's own data out, as a server with both would do everything twice.
  */
 export function planMove(document: MapDocument, itemOf: (name: string) => number | undefined, pathOf: (prefab: number) => string | undefined): MovePlan {
+  const { moved, left, objects, gone, logic, taken } = changeFor(document, itemOf, pathOf)
+  const run = () => document.edit('Convert to Carbon', () => {
+    document.change('objects', objects, gone)
+    document.change('logic', logic)
+    document.change('old', [], taken)
+  })
+  return { moved, left, run }
+}
+
+/** What has to be added and taken out for it. */
+export function changeFor(document: MoveSource, itemOf: (name: string) => number | undefined, pathOf: (prefab: number) => string | undefined): MoveChange {
   if (isClosed(document)) throw new Error('Part of this map is locked or can’t be read here, so it can’t be converted.')
   const moved: MoveReport['moved'] = []
   const left: MoveReport['left'] = []
@@ -421,6 +447,7 @@ export function planMove(document: MapDocument, itemOf: (name: string) => number
   const signs: number[] = []
   const unreadable: number[] = []
   const odd: number[] = []
+  const harmful: number[] = []
   const others = new Set<string>()
   for (const { data } of second) {
     if (!data) continue
@@ -457,7 +484,9 @@ export function planMove(document: MapDocument, itemOf: (name: string) => number
       made.set(x.UniqueId, key)
       const settings = x.Data ?? {}
       const { IOEntity, BaseCombatEntity, Elevator, Signage, NPCVendingMachine, LootContainer } = settings
-      if (Object.entries(settings).some(([name, x]) => x && !KNOWN_DATA.has(name))) odd.push(key)
+      const strange = Object.entries(settings).filter(([name, x]) => isSet(x) && !KNOWN_DATA.has(name)).map(([name]) => name)
+      if (strange.some((x) => HARM.test(x))) harmful.push(key)
+      if (strange.some((x) => !HARM.test(x))) odd.push(key)
       if (LootContainer?.LootProfile) fill(key, LootContainer.LootProfile)
       if (NPCVendingMachine?.VendingProfile) stock(key, NPCVendingMachine.VendingProfile)
       if (typeof BaseCombatEntity?.Indestructible === 'boolean') set(key, { isInvincible: BaseCombatEntity.Indestructible })
@@ -516,11 +545,6 @@ export function planMove(document: MapDocument, itemOf: (name: string) => number
   const known = new Map([...document.logic.values()].flatMap((x): [number, ObjectOptions][] => (x.kind === 'options' ? [[x.object, x]] : [])))
   for (const [object, change] of options) logic.push({ ...(known.get(object) ?? { key: document.nextKey(), kind: 'options', object }), ...change })
   const taken = [...named.filter((x) => TAKEN.includes(x.name)), ...second.filter((x) => x.data).map((x) => x.map)]
-  const run = () => document.edit('Convert to Carbon', () => {
-    document.change('objects', objects, gone)
-    document.change('logic', logic)
-    document.change('old', [], taken.map((x) => x.key))
-  })
 
   const note = (name: string, n: number, keys: Iterable<number> = []) => n && moved.push({ name, count: n, keys: [...keys] })
   note('Objects', placed.length, placed)
@@ -538,8 +562,8 @@ export function planMove(document: MapDocument, itemOf: (name: string) => number
 
   if (patrols.some((x) => x.hasMore)) tell('The places Bradley stops to look around, and more than one on the same route. One drives there and looks around all along it.')
   if (crowded.length) tell(`${count(crowded.length, 'wire', 'wires')} into a socket that already has one. Only one fits.`, crowded)
-  if (astray.length) tell(`${count(astray.length, 'wire', 'wires')} to something that isn’t on the map.`, astray)
-  if (nameless.length) tell(`Loot or shops of ${count(nameless.length, 'object', 'objects')} that name a list the map doesn’t have.`, nameless)
+  if (astray.length) tell(`${count(astray.length, 'wire', 'wires')} to something that isn’t there.`, astray)
+  if (nameless.length) tell(`Loot or shops of ${count(nameless.length, 'object', 'objects')} that name a list that isn’t there.`, nameless)
   if (unknown.size) tell(`Items the game no longer has: ${[...unknown].map((x) => x || 'one without a name').join(', ')}.`)
   if (paidInBlueprints) tell(`${count(paidInBlueprints, 'order', 'orders')} paid for with a blueprint.`)
   if (strangers) tell(`${count(strangers, 'NPC', 'NPCs')} of a kind that isn’t known.`)
@@ -549,9 +573,10 @@ export function planMove(document: MapDocument, itemOf: (name: string) => number
   if ([...outfits.values()].some((x) => x.hasMore)) tell('What NPCs carry besides their clothes and a weapon.')
   if (oldRoutes.some((x) => x.hasMore)) tell('Stops, waits and speeds on the paths of NPCs. They walk all the way, and turn around at the end.')
   if (unreadable.length) tell(`Pictures on ${count(unreadable.length, 'sign', 'signs')} that can’t be read. Choose them again afterwards.`, unreadable)
+  if (harmful.length) tell(`How strong the radiation or damage of ${count(harmful.length, 'object', 'objects')} is. As strong as in the game now.`, harmful)
   if (odd.length) tell(`Some settings of ${count(odd.length, 'object', 'objects')}.`, odd)
   if (others.size) tell(`Other things of RustEdit 2: ${[...others].join(', ')}.`)
   const stays = named.filter((x) => !taken.includes(x) && x.data.length).map((x) => `“${x.name.replace('rustedit:', '')}”`)
   if (stays.length) tell(`Other data of RustEdit, which stays in the map: ${stays.join(', ')}.`)
-  return { moved, left, run }
+  return { moved, left, objects, gone, logic, taken: taken.map((x) => x.key) }
 }

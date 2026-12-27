@@ -39,7 +39,7 @@ function place() {
 }
 function show() {
   editor.tool.value = 'select'
-  editor.select(spawns.value)
+  editor.selectOnly(spawns.value)
   editor.focusSelection()
 }
 </script>

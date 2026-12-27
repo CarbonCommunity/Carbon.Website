@@ -33,8 +33,18 @@ export async function readPicture(file: Blob): Promise<HeightPicture> {
   return { width, height, values, isCoarse: true }
 }
 
+interface RawPicture {
+  width: number
+  height: number
+  channels: number
+  /** Bytes of each channel: 1 or 2, the high one first. */
+  size: number
+  /** Rows from the top down, each with one byte in front of it. */
+  raw: Uint8Array
+}
+
 /** Null for the few kinds of PNG that are left to the browser. */
-async function readPng(bytes: Uint8Array): Promise<HeightPicture | null> {
+async function unpackPng(bytes: Uint8Array): Promise<RawPicture | null> {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   const packed: BlobPart[] = []
   let width = 0
@@ -64,13 +74,33 @@ async function readPng(bytes: Uint8Array): Promise<HeightPicture | null> {
   const line = width * step
   const raw = await pipe(packed, new DecompressionStream('deflate'))
   if (raw.length < (line + 1) * height) throw new Error('This picture is cut off.')
+  for (let row = 0; row < height; row++) unfilter(raw, row * (line + 1), line, step, row > 0)
+  return { width, height, channels, size, raw }
+}
+
+/** All four channels of a PNG as they are in the file, with the last row first. Null for one of another kind. */
+export async function readPixels(bytes: Uint8Array): Promise<{ width: number; height: number; pixels: Uint8Array } | null> {
+  const png = SIGNATURE.every((x, i) => bytes[i] === x) ? await unpackPng(bytes) : null
+  if (png?.channels !== 4 || png.size !== 1) return null
+  const { width, height, raw } = png
+  const line = width * 4
+  const pixels = new Uint8Array(line * height)
+  for (let row = 0; row < height; row++) pixels.set(raw.subarray(row * (line + 1) + 1, (row + 1) * (line + 1)), (height - 1 - row) * line)
+  return { width, height, pixels }
+}
+
+async function readPng(bytes: Uint8Array): Promise<HeightPicture | null> {
+  const png = await unpackPng(bytes)
+  if (!png) return null
+  const { width, height, channels, size, raw } = png
+  const step = channels * size
+  const line = width * step
   const values = new Float32Array(width * height)
   const colors = channels >= 3 ? 3 : 1
-  const most = (depth === 16 ? 65535 : 255) * colors
+  const most = (size === 2 ? 65535 : 255) * colors
   let isGray = true
   for (let row = 0; row < height; row++) {
     const from = row * (line + 1)
-    unfilter(raw, from, line, step, row > 0)
     for (let x = 0; x < width; x++) {
       const at = from + 1 + x * step
       let sum = 0

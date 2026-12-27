@@ -1,9 +1,8 @@
 <script setup lang="ts">
 import { Check, Crosshair, Pencil, Trash2, X } from '@lucide/vue'
-import { computed, inject, ref, watch } from 'vue'
-import type { PrefabFacts } from '../../rust-files/catalog'
+import { computed, inject } from 'vue'
 import { editorKey, type LogicTab } from '../editor'
-import { type BradleyPath, type Connection, WIRE_COLORS } from '../model/logic'
+import { type BradleyPath, type Connection } from '../model/logic'
 import { readableName } from '../model/prefabs'
 import { lengthOf } from '../model/routes'
 import LootFields from './LootFields.vue'
@@ -12,6 +11,7 @@ import RangeField from './RangeField.vue'
 import RulesFields from './RulesFields.vue'
 import ShopFields from './ShopFields.vue'
 import { HAS_NEXT_CARBON } from '../model/awaited'
+import WireFields from './WireFields.vue'
 import ZoneFields from './ZoneFields.vue'
 
 const editor = inject(editorKey)!
@@ -21,8 +21,8 @@ const TABS: { id: LogicTab; name: string; about: string }[] = [
   { id: 'cargo', name: 'Cargo ship', about: 'The way the cargo ship takes around the map, in place of the one the server works out.' },
   { id: 'bradley', name: 'Bradley', about: 'Places for more Bradleys to patrol, anywhere on the map.' },
   { id: 'wires', name: 'Wires', about: 'Connects switches, doors, lights, pumps and the like that are on the map.' },
-  { id: 'loot', name: 'Loot', about: 'What is in crates, barrels and boxes. Make a list here, then select crates and pick it for them.' },
-  { id: 'shops', name: 'Shops', about: 'What vending machines sell. Make a shop here, then select machines and pick it for them.' },
+  { id: 'loot', name: 'Loot', about: 'What is in crates, barrels and boxes. Select a crate on the map to change what it holds. All lists of the map are here.' },
+  { id: 'shops', name: 'Shops', about: 'What vending machines sell. Select a machine on the map to change what it sells. All shops of the map are here.' },
   ...(HAS_NEXT_CARBON ? [{ id: 'npcs' as const, name: 'NPCs', about: 'Health, weapons and more for scientists and other NPCs, and routes for them to walk.' }] : []),
   ...(HAS_NEXT_CARBON ? [{ id: 'zones' as const, name: 'Zones', about: 'Areas with rules: no building or PvP, radiation, messages, NPCs, or a way to somewhere else.' }] : []),
   { id: 'rules', name: 'Rules', about: 'What happens to everything you place, after players got to it.' },
@@ -38,9 +38,9 @@ const cargo = computed(() => items.value.find((x) => x.kind === 'cargo') ?? null
 const bradleys = computed(() => items.value.filter((x): x is BradleyPath => x.kind === 'bradley'))
 const bradley = computed(() => bradleys.value.find((x) => x.key === logic.key) ?? null)
 const wires = computed(() => items.value.filter((x): x is Connection => x.kind === 'wire'))
-/** Maps can have thousands, so it's those of the object at hand, or the first few. */
+/** Maps can have thousands, so it's only the first few. */
 const MOST_WIRES = 50
-const listed = computed(() => (logic.object === null ? wires.value.slice(0, MOST_WIRES) : wires.value.filter((x) => x.from === logic.object || x.to === logic.object)))
+const listed = computed(() => wires.value.slice(0, MOST_WIRES))
 
 function edit(name: string, change: Partial<BradleyPath>, series = '') {
   const document = editor.document.value!
@@ -66,43 +66,11 @@ const objectOf = (key: number | null) => {
   return key === null ? null : document?.objects.get(key) ?? null
 }
 const object = computed(() => objectOf(logic.object))
-const facts = ref<PrefabFacts | null>(null)
-const isReading = ref(false)
-watch(() => object.value?.prefab, async (id) => {
-  facts.value = null
-  const path = id === undefined ? undefined : prefabs.pathOf(id)
-  if (!path) return
-  isReading.value = true
-  const found = await editor.factsOf(path)
-  if (object.value?.prefab !== id) return
-  facts.value = found
-  isReading.value = false
-}, { immediate: true })
 
 const nameOf = (key: number) => {
   const found = objectOf(key)
   const path = found && prefabs.pathOf(found.prefab)
   return path ? readableName(path) : 'Unknown object'
-}
-/** The type of the output that was picked: electricity doesn't go into a hose. */
-const fromType = ref(-1)
-const usedBy = (side: 'from' | 'to', index: number) => wires.value.find((x) => x[side] === logic.object && (side === 'from' ? x.output : x.input) === index)
-const canTake = (type: number) => !!logic.from && logic.from.object !== logic.object && (type === fromType.value || type === 3 || fromType.value === 3)
-
-function start(output: number, type: number) {
-  const isSame = logic.from?.object === logic.object && logic.from?.output === output
-  logic.from = isSame ? null : { object: logic.object!, output }
-  fromType.value = type
-}
-
-function connect(input: number) {
-  const document = editor.document.value!
-  const { from } = logic
-  if (!from) return
-  // One wire to each end, like in the game.
-  const old = wires.value.filter((x) => (x.from === from.object && x.output === from.output) || (x.to === logic.object && x.input === input)).map((x) => x.key)
-  document.edit('Connect', () => document.change('logic', [{ key: document.nextKey(), kind: 'wire', from: from.object, output: from.output, to: logic.object!, input, color: logic.color, points: [] }], old))
-  logic.from = null
 }
 
 function look(key: number) {
@@ -165,35 +133,20 @@ function look(key: number) {
 
     <template v-if="logic.tab === 'wires'">
       <p v-if="!prefabs.isKnown.value" class="note">Open Rust’s folder first, so the editor can read which sockets things have.</p>
-      <label class="named" title="Of the wires you connect from now on">Color
-        <select v-model="logic.color" class="field"><option v-for="x in WIRE_COLORS" :key="x" :value="x">{{ x === 'LightBlue' ? 'Light blue' : x === 'Invisible' ? 'Can’t be seen' : x }}</option></select>
-      </label>
-      <p v-if="logic.from" class="busy">From {{ nameOf(logic.from.object) }}. Click what it goes to, then pick an input. <button type="button" class="link" @click="logic.from = null">Cancel</button></p>
       <section v-if="object">
         <h3>{{ nameOf(object.key) }}</h3>
-        <p v-if="isReading" class="note">Reading its sockets</p>
-        <p v-else-if="!facts?.inputs && !facts?.outputs" class="note">This has nothing to connect.</p>
-        <template v-else>
-          <div v-if="facts.inputs?.length" class="sockets">
-            <h4>Inputs</h4>
-            <button v-for="(x, i) in facts.inputs" :key="i" type="button" :disabled="!canTake(x.type)" :class="{ used: usedBy('to', i) }" @click="connect(i)"><span>{{ x.name || `Input ${i + 1}` }}</span><small>{{ usedBy('to', i) ? nameOf(usedBy('to', i)!.from) : 'free' }}</small></button>
-          </div>
-          <div v-if="facts.outputs?.length" class="sockets">
-            <h4>Outputs</h4>
-            <button v-for="(x, i) in facts.outputs" :key="i" type="button" :aria-pressed="logic.from?.object === object.key && logic.from?.output === i" :class="{ used: usedBy('from', i) }" @click="start(i, x.type)"><span>{{ x.name || `Output ${i + 1}` }}</span><small>{{ usedBy('from', i) ? nameOf(usedBy('from', i)!.to) : 'free' }}</small></button>
-          </div>
-        </template>
+        <WireFields :object="object.key" @look="look" />
       </section>
       <p v-else class="note">Click a switch, a door controller or anything else with sockets. Pick an output, click the next thing, and pick its input.</p>
-      <section v-if="listed.length">
-        <h3>{{ logic.object === null ? `Wires (${wires.length.toLocaleString('en-US')})` : 'Its wires' }}</h3>
+      <section v-if="logic.object === null && wires.length">
+        <h3>Wires ({{ wires.length.toLocaleString('en-US') }})</h3>
         <ul class="items">
           <li v-for="x in listed" :key="x.key">
             <button type="button" @click="look(x.from)"><span>{{ nameOf(x.from) }} to {{ nameOf(x.to) }}</span></button>
             <button type="button" class="icon" aria-label="Delete this wire" @click="remove('Delete wire', x.key)"><Trash2 :size="14" /></button>
           </li>
         </ul>
-        <p v-if="logic.object === null && wires.length > MOST_WIRES" class="note">Click something on the map to see the wires it has.</p>
+        <p v-if="wires.length > MOST_WIRES" class="note">Click something on the map to see the wires it has.</p>
       </section>
     </template>
   </div>
@@ -216,53 +169,5 @@ function look(key: number) {
 .logic-panel.panel-body.panel-body .parts button:hover,
 .logic-panel.panel-body.panel-body .parts button[aria-pressed='true'] {
   color: #fff;
-}
-
-h4 {
-  margin: 8px 0 4px;
-  color: var(--faint);
-  font-size: 12.5px;
-  font-weight: 560;
-}
-
-.sockets {
-  display: grid;
-  gap: 4px;
-}
-
-.sockets button {
-  display: flex;
-  justify-content: space-between;
-  gap: 10px;
-  min-height: 24px;
-  padding: 2px 6px;
-  border: 1px solid var(--line-strong);
-  background: var(--well);
-  text-align: left;
-}
-
-.sockets button:not(:disabled):hover {
-  border-color: var(--faint);
-}
-
-.sockets button[aria-pressed='true'] {
-  border-color: var(--ember);
-  background: var(--ember-tint);
-}
-
-.sockets small {
-  color: var(--faint);
-}
-
-.sockets .used small {
-  color: var(--good);
-}
-
-.busy {
-  color: var(--warn);
-}
-
-.link {
-  text-decoration: underline;
 }
 </style>
