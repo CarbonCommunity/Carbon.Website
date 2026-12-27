@@ -34,7 +34,7 @@ function answer(question, isLive) {
     const days = Array.from({ length: ago }, (_, i) => [stamp(Date.now() - (ago - i) * 86_400_000, 8), 2300 + Math.round(wave(i) / 10) + i])
     return names.length === 1 ? days.map(([day, n]) => [[day], [n, 20 + (n % 17)]]) : days.flatMap(([day, n], i) => VALUES[names[1]].map(([name, share], v) => [[day, name], [Math.round(n * share * (v === 0 ? (i + 1) / ago : 1))]]))
   }
-  if (names[0] === 'eventName') return names.length === 1 ? EVENTS.map(([name, n]) => [[name], [n * 40, n * 9]]) : EVENTS.flatMap(([name, n]) => VALUES[names[1]].map(([value, share]) => [[name, value], [Math.round(n * share)]]))
+  if (names[0] === 'eventName') return names.length === 1 ? EVENTS.map(([name, n]) => [[name], isLive ? [n] : [n * 40, n * 9]]) : EVENTS.flatMap(([name, n]) => VALUES[names[1]].map(([value, share]) => [[name, value], [Math.round(n * share)]]))
   return (VALUES[names[0]] ?? []).map(([name, share]) => [[name], metrics.map(() => Math.round(1885 * share))])
 }
 
@@ -42,7 +42,12 @@ createServer((request, response) => {
   let body = ''
   request.on('data', (x) => (body += x))
   request.on('end', () => {
-    const rows = answer(JSON.parse(body), request.url.endsWith(':runRealtimeReport')).map(([names, values]) => ({ dimensionValues: names.map((value) => ({ value })), metricValues: values.map((x) => ({ value: String(x) })) }))
+    const question = JSON.parse(body)
+    const isLive = request.url.endsWith(':runRealtimeReport')
+    if (isLive && question.dimensions.some((x) => x.name.startsWith('customUser:')) && question.metrics.some((x) => x.name !== 'activeUsers')) {
+      return response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: { message: 'Selected dimensions and metrics cannot be queried together.' } }))
+    }
+    const rows = answer(question, isLive).map(([names, values]) => ({ dimensionValues: names.map((value) => ({ value })), metricValues: values.map((x) => ({ value: String(x) })) }))
     response.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify({ rows }))
   })
 }).listen(8797, '127.0.0.1', () => console.log('Made-up Google Analytics on http://127.0.0.1:8797'))

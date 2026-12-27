@@ -49,7 +49,7 @@ Steam needs no key and no registration. For Google, make an OAuth client of the 
 
 ## How fresh it is
 
-- **Now** is the last 30 minutes, asked again every minute while the page is open. Google can break these down by what a server says about itself (version, Rust version, branch, edition, platform, country) and by event, but not by plugin, hook or error.
+- **Now** is the last 30 minutes, asked again every minute while the page is open. Google can break these down by what a server says about itself (version, Rust version, branch, edition, platform, country) and by event, but not by both at once, and not by plugin, hook or error. That is why the trouble by version covers yesterday and today instead.
 - **The other ranges** end with yesterday and are kept for 30 minutes. Google needs a few hours to work through a day, sometimes up to two days.
 
 ## Add something

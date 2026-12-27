@@ -17,7 +17,9 @@ export const LIVE: Record<string, Question> = {
   online: { metrics: [SERVERS], minutes: [9, 0] },
   before: { metrics: [SERVERS], minutes: [29, 20] },
   ...Object.fromEntries(Object.entries(TRAITS).map(([name, trait]) => [name, { dimensions: [trait], metrics: [SERVERS], minutes: [9, 0], by: SERVERS }])),
-  events: { dimensions: ['eventName', TRAITS.version], metrics: ['eventCount'], by: 'eventCount', limit: 1000 },
+  events: { dimensions: ['eventName'], metrics: ['eventCount'], by: 'eventCount' },
+  // For the last minutes, Google refuses to count events by what a server says about itself. Whole days can be.
+  trouble: { dimensions: ['eventName', TRAITS.version], metrics: ['eventCount'], days: ['yesterday', 'today'], by: 'eventCount', limit: 1000 },
   hours: { dimensions: ['dateHour'], metrics: [SERVERS], days: ['yesterday', 'today'] },
 }
 

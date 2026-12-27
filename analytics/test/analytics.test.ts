@@ -55,6 +55,7 @@ test('the last minutes only use what Google allows there', () => {
   for (const question of Object.values(LIVE).filter((x) => !x.days)) {
     assert.ok((question.dimensions ?? []).every((x) => dimensions.test(x)))
     assert.ok(question.metrics.every((x) => ['activeUsers', 'eventCount'].includes(x)))
+    assert.ok(!question.dimensions?.some((x) => x.startsWith('customUser:')) || (question.dimensions.length === 1 && question.metrics.join() === 'activeUsers'))
     assert.ok(!question.minutes || question.minutes[0] <= 29)
   }
 })

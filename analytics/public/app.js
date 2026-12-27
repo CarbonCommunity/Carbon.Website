@@ -229,7 +229,7 @@ function now({ at, answers }, filters) {
   const before = only(answers.before)
   const events = answers.events ?? []
   const times = (event) => events.filter((x) => x[0][0] === event).reduce((sum, x) => sum + x[1][0], 0)
-  const per = (version, event) => events.find((x) => x[0][0] === event && x[0][1] === version)?.[1][0] ?? 0
+  const per = (version, event) => (answers.trouble ?? []).find((x) => x[0][0] === event && x[0][1] === version)?.[1][0] ?? 0
   const versions = (answers.version ?? []).map(([[version], [servers]]) => [version, servers])
   const hours = answers.hours ?? []
 
@@ -241,7 +241,7 @@ function now({ at, answers }, filters) {
       tile('Plugins that failed', full(times('plugin_failed')), 'last 30 minutes'),
       tile('Carbon compiler errors', full(times('plugin_native_compile_fail')), 'last 30 minutes')),
     el('div', { class: 'grid' },
-      card('Trouble by Carbon version', 'In the last 30 minutes', 'full', null, answers.version && answers.events
+      card('Trouble by Carbon version', 'Versions online now, with what happened yesterday and today. Google needs a few hours to fill in the latest', 'full', null, answers.version && answers.trouble
         ? versions.length ? table([['Carbon version'], ['Online', true], ['Started', true], ['Unclean shutdowns', true], ['Failed plugins', true], ['Compiler errors', true], ['Slow hooks', true]],
           versions.map(([version, servers]) => [nameOf(version), full(servers), ...['on_server_startup', 'unclean_shutdown', 'plugin_failed', 'plugin_native_compile_fail', 'slow_hook'].map((x) => full(per(version, x)))])) : ''
         : null),
