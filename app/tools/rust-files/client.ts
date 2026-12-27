@@ -275,6 +275,11 @@ export class AssetClient {
     return this.request(this.textures, { type: 'stamp', path })
   }
 
+  /** Gets the worker ready for `stamp`. The first one takes seconds otherwise, as it has to find out what is in which file. */
+  prepareStamps() {
+    return this.request(this.textures, { type: 'prepareStamps' })
+  }
+
   /** What a prefab's own scripts say about where it stands. */
   placed(path: string) {
     return this.request(this.textures, { type: 'placed', path })

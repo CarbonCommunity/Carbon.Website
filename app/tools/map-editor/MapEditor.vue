@@ -251,9 +251,12 @@ watch(library, async (value) => {
     showsFiles.value = false
     void view?.loadAssets()
     void from.placedNames().then((names) => from === client.value && (itemNames.value = names)).catch(() => {})
-    // A new world needs the game's rules, and they take seconds to read. Whoever is still on the start screen may want one next.
+    // A new world needs the game's rules and the land of its monuments, and getting to them takes seconds. Whoever is still on the
+    // start screen may want one next.
     setTimeout(() => {
-      if (from === client.value && isStarting.value && !document.value && !busy.value) from.worldRules().catch(() => {})
+      if (from !== client.value || !isStarting.value || document.value || busy.value) return
+      from.worldRules().catch(() => {})
+      from.prepareStamps().catch(() => {})
     }, 1500)
   } catch (ex) {
     problem.value = `Rust’s prefabs couldn’t be listed. ${(ex as Error).message}`

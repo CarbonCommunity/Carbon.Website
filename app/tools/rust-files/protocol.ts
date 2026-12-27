@@ -64,6 +64,7 @@ export type AssetRequest =
   | { type: 'parts'; path: string }
   | { type: 'worldRules' }
   | { type: 'stamp'; path: string }
+  | { type: 'prepareStamps' }
   | { type: 'placed'; path: string }
   | { type: 'spawnRules' }
   | { type: 'growth' }
@@ -107,6 +108,7 @@ export interface AssetResults {
   parts: PrefabParts
   worldRules: WorldRules
   stamp: PrefabStamp | null
+  prepareStamps: null
   placed: PlacedPrefab | null
   spawnRules: SpawnRule[]
   growth: GrowthRule[]

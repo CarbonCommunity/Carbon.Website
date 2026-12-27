@@ -560,6 +560,12 @@ export abstract class AssetLibrary {
     return readStamp(await this.forRules(), path.toLowerCase())
   }
 
+  /** Lists what all stamps are found with: the prefabs, and the pictures by their GUIDs. */
+  async prepareStamps() {
+    // No picture has this one, but looking for it takes the whole list.
+    await (await this.forRules()).pictureOf('')
+  }
+
   /** What the scripts of a prefab say about where it stands. */
   async placed(path: string): Promise<PlacedPrefab | null> {
     return readPlaced(await this.forRules(), path.toLowerCase())
