@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test'
 import worker from '../src/index.ts'
 import { ask } from '../src/google.ts'
 import { seal } from '../src/sign-in.ts'
-import { forget, LIVE, questionsFor, readStats } from '../src/stats.ts'
+import { forget, LIVE, TODAY, questionsFor, readStats } from '../src/stats.ts'
 
 const ORIGIN = 'https://analytics.test'
 const STEAM_ID = '76561190000000001'
@@ -51,8 +51,9 @@ test('questions are put the way Google wants them', async () => {
 })
 
 test('the last minutes only use what Google allows there', () => {
-  const dimensions = /^(customUser:\w+|country|eventName)$/
-  for (const question of Object.values(LIVE).filter((x) => !x.days)) {
+  const dimensions = /^(customUser:\w+|country|eventName|minutesAgo)$/
+  for (const question of Object.values(LIVE)) {
+    assert.ok(!question.days)
     assert.ok((question.dimensions ?? []).every((x) => dimensions.test(x)))
     assert.ok(question.metrics.every((x) => ['activeUsers', 'eventCount'].includes(x)))
     assert.ok(!question.dimensions?.some((x) => x.startsWith('customUser:')) || (question.dimensions.length === 1 && question.metrics.join() === 'activeUsers'))
@@ -111,6 +112,22 @@ test('no more than five questions at a time, and answers are kept for a while', 
   await call('/api/stats?days=30', me)
   assert.equal(count, first)
   assert.equal(most, 5)
+})
+
+test('yesterday and today are asked for less often than the last minutes', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() })
+  const asked = google((question) => [[question.dimensions.map(() => 'x'), question.metrics.map(() => 1)]])
+  const me = await sessionOf(`steam:${STEAM_ID}`, 3600)
+  const { answers, problems } = await (await call('/api/stats', me)).json() as any
+  assert.deepEqual(Object.keys(answers), [...Object.keys(LIVE), ...Object.keys(TODAY)])
+  assert.deepEqual(problems, [])
+  const first = asked.length
+  t.mock.timers.tick(60_000)
+  await call('/api/stats', me)
+  assert.equal(asked.length - first, Object.keys(LIVE).length)
+  t.mock.timers.tick(10 * 60_000)
+  await call('/api/stats', me)
+  assert.equal(asked.length, first * 2 + Object.keys(LIVE).length)
 })
 
 test('a page without any answer says why', async () => {

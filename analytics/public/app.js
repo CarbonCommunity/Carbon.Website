@@ -221,14 +221,50 @@ function draw(stats) {
 }
 
 const only = (answer, i = 0) => answer?.[0]?.[1][i] ?? 0
+const timesOf = (answer, event) => (answer ?? []).filter((x) => x[0][0] === event).reduce((sum, x) => sum + x[1][0], 0)
+const rows = (answer, heads, line) => answer && (answer.length ? table(heads, answer.map(([names, values]) => line(names, values))) : '')
+
+/** Which plugins cause trouble, and when that was. */
+const pluginTrouble = (answers, when = '') => [
+  card('Plugins that failed', 'They didn’t compile, or crashed while loading' + when, 'full', null,
+    rows(answers.failed, [['Plugin'], ['Stage'], ['Error'], ['Servers', true], ['Times', true]], ([plugin, stage, code, error], [n, times]) => [nameOf(plugin), stage, error && error !== '(not set)' ? `${code}: ${error}` : code, full(n), full(times)])),
+  card('Slow hooks', 'Calls over 100 ms, by total time' + when, 'full', null,
+    rows(answers.slow, [['Hook'], ['Plugin'], ['Average', true], ['Calls', true], ['Total', true], ['Servers', true]], ([hook, plugin], [total, calls, n]) => [nameOf(hook), nameOf(plugin), duration(total / Math.max(1, calls)), full(calls), duration(total), full(n)])),
+]
+
+/** What happened today, next to all of yesterday. */
+function todayCard({ serversToday, serversYesterday, eventsToday, eventsYesterday }) {
+  const line = (name, today, yesterday, valueOf) => [name, today ? full(valueOf(today)) : '–', yesterday ? full(valueOf(yesterday)) : '–']
+  const event = (name, id) => line(name, eventsToday, eventsYesterday, (x) => timesOf(x, id))
+  return card('Today and yesterday', 'Today is still running, and Google needs a few hours to fill in the latest', 'half', null, serversToday || serversYesterday || eventsToday || eventsYesterday
+    ? table([[''], ['Today so far', true], ['Yesterday', true]], [
+      line('Servers', serversToday, serversYesterday, (x) => only(x)),
+      line('New servers', serversToday, serversYesterday, (x) => only(x, 1)),
+      event('Servers started', 'on_server_startup'),
+      event('Unclean shutdowns', 'unclean_shutdown'),
+      event('Plugins that failed', 'plugin_failed'),
+      event('Carbon compiler errors', 'plugin_native_compile_fail'),
+      event('Slow hooks', 'slow_hook')])
+    : null)
+}
+
+/** How much servers send each minute. Google leaves out minutes without anything. */
+function activityCard(answer) {
+  const counts = new Map((answer ?? []).map(([[minute], [times]]) => [Number(minute), times]))
+  const minutes = Array.from({ length: 30 }, (_, i) => 29 - i)
+  const nameOfMinute = (x) => (x ? `${x} min ago` : 'Now')
+  const values = minutes.map((x) => counts.get(x) ?? 0)
+  return card('Activity', 'Events that servers sent each minute. Each sends at least one every 5 minutes', 'half',
+    counts.size ? () => lines(minutes, [['events', 'var(--ember)', values]], 'Events each minute', nameOfMinute) : null,
+    counts.size ? () => table([['Minute'], ['Events', true]], minutes.map((x, i) => [nameOfMinute(x), full(values[i])]).reverse()) : answer && '')
+}
 
 /** The last minutes. */
 function now({ at, answers }, filters) {
   filters.append(el('p', {}, `As of ${new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}, refreshed every minute.`))
   const online = only(answers.online)
   const before = only(answers.before)
-  const events = answers.events ?? []
-  const times = (event) => events.filter((x) => x[0][0] === event).reduce((sum, x) => sum + x[1][0], 0)
+  const times = (event) => (answers.events ? full(timesOf(answers.events, event)) : '–')
   const per = (version, event) => (answers.trouble ?? []).find((x) => x[0][0] === event && x[0][1] === version)?.[1][0] ?? 0
   const versions = (answers.version ?? []).map(([[version], [servers]]) => [version, servers])
   const hours = answers.hours ?? []
@@ -236,15 +272,18 @@ function now({ at, answers }, filters) {
   return [
     el('div', { class: 'tiles' },
       tile('Servers online', answers.online ? full(online) : '–', before ? movement(online, before, '20 minutes ago') : 'in the last 10 minutes'),
-      tile('Servers started', full(times('on_server_startup')), 'last 30 minutes'),
-      tile('Unclean shutdowns', full(times('unclean_shutdown')), 'found at the next start, last 30 minutes'),
-      tile('Plugins that failed', full(times('plugin_failed')), 'last 30 minutes'),
-      tile('Carbon compiler errors', full(times('plugin_native_compile_fail')), 'last 30 minutes')),
+      tile('Servers started', times('on_server_startup'), 'last 30 minutes'),
+      tile('Unclean shutdowns', times('unclean_shutdown'), 'found at the next start, last 30 minutes'),
+      tile('Plugins that failed', times('plugin_failed'), 'last 30 minutes'),
+      tile('Carbon compiler errors', times('plugin_native_compile_fail'), 'last 30 minutes')),
     el('div', { class: 'grid' },
+      activityCard(answers.minutes),
+      todayCard(answers),
       card('Trouble by Carbon version', 'Versions online now, with what happened yesterday and today. Google needs a few hours to fill in the latest', 'full', null, answers.version && answers.trouble
-        ? versions.length ? table([['Carbon version'], ['Online', true], ['Started', true], ['Unclean shutdowns', true], ['Failed plugins', true], ['Compiler errors', true], ['Slow hooks', true]],
-          versions.map(([version, servers]) => [nameOf(version), full(servers), ...['on_server_startup', 'unclean_shutdown', 'plugin_failed', 'plugin_native_compile_fail', 'slow_hook'].map((x) => full(per(version, x)))])) : ''
+        ? versions.length ? table([['Carbon version'], ['Online', true], ['Started', true], ['Unclean shutdowns', true], ['Of all starts', true], ['Failed plugins', true], ['Compiler errors', true], ['Slow hooks', true]],
+          versions.map(([version, servers]) => [nameOf(version), full(servers), full(per(version, 'on_server_startup')), full(per(version, 'unclean_shutdown')), per(version, 'on_server_startup') ? percent(per(version, 'unclean_shutdown'), per(version, 'on_server_startup')) : '–', ...['plugin_failed', 'plugin_native_compile_fail', 'slow_hook'].map((x) => full(per(version, x)))])) : ''
         : null),
+      ...pluginTrouble(answers, '. Yesterday and today'),
       card('Servers each hour', 'Yesterday and today. Google needs a few hours to fill in the latest', 'full',
         hours.length > 1 ? () => lines(hours.map((x) => x[0][0]), [['servers', 'var(--ember)', hours.map((x) => x[1][0])]], 'Servers each hour', hourText) : null,
         hours.length > 1 ? () => table([['Hour'], ['Servers', true]], hours.map((x) => [hourText(x[0][0], true), full(x[1][0])]).reverse()) : answers.hours && ''),
@@ -270,7 +309,6 @@ function range({ answers }, filters) {
   const types = answers.types ?? []
   const allPlugins = types.reduce((sum, x) => sum + x[1][0], 0)
   const starts = new Map((answers.starts ?? []).map((x) => [x[0][0], x[1][0]]))
-  const rows = (answer, heads, line) => answer && (answer.length ? table(heads, answer.map(([names, values]) => line(names, values))) : '')
 
   filters.append(el('p', {}, `Up to ${dayText(dates.at(-1), true)}. The latest day can still grow a little.`))
   return [
@@ -294,10 +332,7 @@ function range({ answers }, filters) {
         rows(answers.crashes, [['Carbon version'], ['Times', true], ['Servers', true], ['Of all starts', true]], ([version], [times, n]) => [nameOf(version), full(times), full(n), starts.get(version) ? percent(times, starts.get(version)) : '–'])),
       card('Carbon compiler errors', 'Errors of Carbon itself, not of plugins', 'half', null,
         rows(answers.errors, [['Error'], ['Place'], ['Servers', true], ['Times', true]], ([error, place], [n, times]) => [nameOf(error), nameOf(place), full(n), full(times)])),
-      card('Plugins that failed', 'They didn’t compile, or crashed while loading', 'full', null,
-        rows(answers.failed, [['Plugin'], ['Stage'], ['Error'], ['Servers', true], ['Times', true]], ([plugin, stage, code, error], [n, times]) => [nameOf(plugin), stage, error && error !== '(not set)' ? `${code}: ${error}` : code, full(n), full(times)])),
-      card('Slow hooks', 'Calls over 100 ms, by total time', 'full', null,
-        rows(answers.slow, [['Hook'], ['Plugin'], ['Average', true], ['Calls', true], ['Total', true], ['Servers', true]], ([hook, plugin], [total, calls, n]) => [nameOf(hook), nameOf(plugin), duration(total / Math.max(1, calls)), full(calls), duration(total), full(n)])),
+      ...pluginTrouble(answers),
       card('Features used', 'How often, in this range', 'half',
         events.length ? () => bars(events.map(([[name], [times, n]]) => [FEATURES[name], times, [[full(times), 'times'], [full(n), 'servers']]]), short) : null,
         events.length ? () => table([['Feature'], ['Times', true], ['Servers', true]], events.map(([[name], [times, n]]) => [FEATURES[name], full(times), full(n)])) : answers.events && ''),

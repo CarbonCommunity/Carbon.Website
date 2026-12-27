@@ -27,14 +27,16 @@ function answer(question, isLive) {
   const event = question.dimensionFilter?.filter.stringFilter.value
   if (LONG[event]) return LONG[event]
   if (event === 'on_server_initialized') return [[[], [31.4, 48200, 212]]]
+  const part = question.dateRanges?.[0].startDate === 'today' ? 0.4 : 1
   const ago = Number(/^(\d+)days/.exec(question.dateRanges?.[0].startDate ?? '')?.[1] ?? 1)
-  if (!names.length) return [[[], isLive ? [question.minuteRanges[0].startMinutesAgo === 9 ? 1885 : 1862] : [2300 + ago * 14, ago * 31]]]
+  if (!names.length) return [[[], isLive ? [question.minuteRanges[0].startMinutesAgo === 9 ? 1885 : 1862] : [2300 + ago * 14, ago * 31].map((n) => Math.round(n * part))]]
+  if (names[0] === 'minutesAgo') return Array.from({ length: 30 }, (_, i) => [[String(i).padStart(2, '0')], [Math.round(wave(i) / 5)]])
   if (names[0] === 'dateHour') return Array.from({ length: 40 }, (_, i) => [[stamp(Date.now() - (43 - i) * 3_600_000, 10)], [wave(i)]])
   if (names[0] === 'date') {
     const days = Array.from({ length: ago }, (_, i) => [stamp(Date.now() - (ago - i) * 86_400_000, 8), 2300 + Math.round(wave(i) / 10) + i])
     return names.length === 1 ? days.map(([day, n]) => [[day], [n, 20 + (n % 17)]]) : days.flatMap(([day, n], i) => VALUES[names[1]].map(([name, share], v) => [[day, name], [Math.round(n * share * (v === 0 ? (i + 1) / ago : 1))]]))
   }
-  if (names[0] === 'eventName') return names.length === 1 ? EVENTS.map(([name, n]) => [[name], isLive ? [n] : [n * 40, n * 9]]) : EVENTS.flatMap(([name, n]) => VALUES[names[1]].map(([value, share]) => [[name, value], [Math.round(n * share)]]))
+  if (names[0] === 'eventName') return names.length === 1 ? EVENTS.map(([name, n]) => [[name], isLive ? [n] : [Math.round(n * 40 * part), n * 9]]) : EVENTS.flatMap(([name, n]) => VALUES[names[1]].map(([value, share]) => [[name, value], [Math.round(n * share)]]))
   return (VALUES[names[0]] ?? []).map(([name, share]) => [[name], metrics.map(() => Math.round(1885 * share))])
 }
 
