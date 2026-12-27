@@ -391,6 +391,8 @@ uniform vec2 sharpness;
 uniform vec2 texel;
 /** The size of the haze in pixels, or 0 without any. */
 uniform vec2 fogSize;
+uniform sampler2D tAir;
+uniform float hasAir;
 varying vec2 vUv;
 ${APART_GLSL}
 ${GRADING_GLSL}
@@ -456,6 +458,10 @@ void main() {
     fog /= total;
     hdr = hdr * fog.a + fog.rgb;
   }
+  if (hasAir > 0.0) {
+    vec4 air = texture2D(tAir, vUv);
+    hdr = hdr * air.a + air.rgb;
+  }
 #ifdef GRADED
   hdr += texture2D(tBloom, vUv).rgb * bloomStrength;
   vec2 v = abs(vUv - 0.5) * vignette;
@@ -491,6 +497,8 @@ export class PostProcessing {
   readonly lens: Lens
   private readonly fogTarget = target(1, 1)
   private readonly fogBlurTarget = target(1, 1)
+  /** Rain and snow, which smoothing over several frames would wipe away: its light, and in alpha what it lets through. */
+  private readonly airTarget = target(1, 1)
   private readonly occlusionTarget = target(1, 1)
   private readonly occlusionBlurTarget = target(1, 1)
   /** The shading so far, and the target the next frame's goes to. */
@@ -613,6 +621,8 @@ export class PostProcessing {
       sharpness: { value: new THREE.Vector2() },
       texel: { value: new THREE.Vector2() },
       fogSize: { value: new THREE.Vector2() },
+      tAir: { value: this.airTarget.texture },
+      hasAir: { value: 0 },
       tDepth: { value: depthTexture },
       unproject: { value: this.occlusion.uniforms.unproject.value },
     })
@@ -673,6 +683,7 @@ export class PostProcessing {
     const hh = Math.max(1, Math.ceil(height / 2))
     this.fogTarget.setSize(hw, hh)
     this.fogBlurTarget.setSize(hw, hh)
+    this.airTarget.setSize(width, height)
     this.occlusionTarget.setSize(hw, hh)
     this.occlusionBlurTarget.setSize(hw, hh)
     for (let i = 0; i < BLOOM_LEVELS; i++) {
@@ -688,6 +699,27 @@ export class PostProcessing {
     this.renderer.setRenderTarget(output)
     this.renderer.render(this.quadScene, this.quadCamera)
   }
+
+  /** For what is drawn over the finished scene: how far away that is, by its depth. */
+  get depth() {
+    return { tDepth: { value: this.sceneTarget.depthTexture }, unproject: this.occlusion.uniforms.unproject }
+  }
+
+  /** `air` is what falls in front of the scene, in a scene of its own. Its materials multiply what is behind by 1 - alpha. */
+  private drawAir(air: THREE.Scene | null, camera: THREE.PerspectiveCamera) {
+    this.composite.uniforms.hasAir.value = air ? 1 : 0
+    if (!air) return
+    const { renderer } = this
+    const alpha = renderer.getClearAlpha()
+    renderer.getClearColor(this.clearColor)
+    renderer.setClearColor(0, 1)
+    renderer.setRenderTarget(this.airTarget)
+    renderer.clear()
+    renderer.render(air, camera)
+    renderer.setClearColor(this.clearColor, alpha)
+  }
+
+  private readonly clearColor = new THREE.Color()
 
   /** Call right before the scene is rendered into sceneTarget. */
   begin(camera: THREE.PerspectiveCamera) {
@@ -709,7 +741,7 @@ export class PostProcessing {
    * Call after the scene was rendered into sceneTarget: draws the finished frame to the canvas.
    * groundHeight is the ground (or sea) right under the camera.
    */
-  render(camera: THREE.PerspectiveCamera, groundHeight: number, input: VolumetricInput, look: LensLook | null = null, isFilming = false) {
+  render(camera: THREE.PerspectiveCamera, groundHeight: number, input: VolumetricInput, look: LensLook | null = null, isFilming = false, air: THREE.Scene | null = null) {
     this.frame = (this.frame + 1) % 64
     // What shaders get as the camera's place is that of the one that draws.
     this.quadCamera.position.copy(camera.position)
@@ -728,6 +760,7 @@ export class PostProcessing {
     this.composite.uniforms.tFog.value = fogTexture
     this.composite.uniforms.fogSize.value.set(fogOn ? this.fogTarget.width : 0, fogOn ? this.fogTarget.height : 0)
     this.setUnproject(camera)
+    this.drawAir(air, camera)
     this.prefilter.uniforms.tFog.value = fogTexture
     if (fogOn) {
       const u = this.fog.uniforms
@@ -821,6 +854,7 @@ export class PostProcessing {
     this.sceneTarget.dispose()
     this.fogTarget.dispose()
     this.fogBlurTarget.dispose()
+    this.airTarget.dispose()
     this.occlusionTarget.dispose()
     this.occlusionBlurTarget.dispose()
     this.steadyTargets.forEach((history) => history.dispose())

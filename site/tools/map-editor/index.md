@@ -27,6 +27,8 @@ Walk around in your map to see how big things are, and open the doors you placed
 
 Fires burn, smoke rises and windmills turn as they do in the game. **Effects and movement** under **View** (Shift F) stops all of it.
 
+Pick the **Weather** under **View**, next to the time of day: overcast, rain, a storm, fog or dust. It snows in the arctic, and while you walk around you hear the rain and the thunder. It only changes what you see, and isn't saved in the map.
+
 On a Carbon server, a map can also bring its own route for the cargo ship, places for Bradleys to patrol, wires between switches, doors and lights, loot, shops, and points where players start. [Use your own map](/owners/custom-maps) says how to load it.
 
 Your maps stay on your computer. Nothing is uploaded.
@@ -88,14 +90,14 @@ Open **Showcase** on the left, or press Y. The bright frame is what the picture 
 
 **Pictures**
 
-1. Move the camera, set the time of day, the field of view and the **tilt**, and press **Keep this view**. Do that for every picture you want.
+1. Move the camera, set the time of day, the weather, the field of view and the **tilt**, and press **Keep this view**. Do that for every picture you want.
 2. Pick a size, up to 4K, or a square or upright one, and PNG or JPG.
 3. Press **Make the picture**, look at the result and press **Download**. With several, **Download all** puts all of them into your Downloads folder at once.
 
 **Video**
 
 1. Look at what the scene is about, and pick a move, such as **Fly in** or **Go around**. For your own, pick **My own move**, go to the next view and add it with **+**. The camera goes through all keyframes in one smooth move.
-2. Add more scenes the same way, and put them in order. Each has its own length and time of day. The switch next to a scene leaves it out of the video, and it stays in the map.
+2. Add more scenes the same way, and put them in order. Each has its own length, time of day and weather. The switch next to a scene leaves it out of the video, and it stays in the map.
 3. Watch it with **Play all**. Then press **Make the video**. You get one MP4 file without sound, with a cut or a fade between the scenes.
 
 **Vertical videos**

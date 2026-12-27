@@ -16,7 +16,12 @@ import { Occlusion } from './occlusion'
 import { PathRenderer } from './path-renderer'
 import { PostProcessing } from './post-processing'
 import { CollisionWorld } from './collision-world'
-import { Ambience, type Place } from './ambience'
+import { Ambience, CALM, type Place } from './ambience'
+import type { WeatherId } from '../../../rust-files/climate'
+import { Lightning, LIGHTNING_LOOK } from './lightning'
+import { Precipitation, PRECIPITATION_LOOKS, type PrecipitationLooks } from './precipitation'
+import { RainCover } from './rain-cover'
+import { fallOf, WET } from './weather'
 import { FramePacer } from './frame-pacer'
 import { FLASHLIGHT, isSunless, VolumeType } from './environment-volumes'
 import { Footsteps, groundOf, shoesOf } from './footsteps'
@@ -163,6 +168,9 @@ interface Flight {
 const DEEP = 15
 /** Nothing in the deep sea is higher than this above the water (m). */
 const LAND_FROM = 120
+/** A camera this low (m) that stays for this long (ms) has rain stop at the roofs around it. */
+const ROOFS_FROM = 60
+const ROOFS_WAIT = 400
 /** There has to be this much room above a place to stand on (m). */
 const HEADROOM = 2
 const LAND_TIME = 6
@@ -355,11 +363,12 @@ export class MapScene {
     this.root.matrixAutoUpdate = false
     this.root.matrix.copy(MIRROR)
     this.root.name = 'Unity world'
-    this.scene.add(this.root)
+    this.scene.add(this.root, this.lightning.mesh)
 
     this.environment = new SkyEnvironment(this.renderer, this.scene)
     this.environment.setShadows(settings.shadows)
     this.post = new PostProcessing(this.renderer, this.postSettings(settings))
+    this.precipitation = new Precipitation(this.rainCover, this.post.depth)
     this.environment.setFogAmount(settings.fog ?? 1)
     this.pacer.goal = settings.frameGoal
     this.warmup = new ShaderWarmup(this.renderer, this.scene, this.camera, this.budget)
@@ -563,7 +572,87 @@ export class MapScene {
     const { x, y, z } = this.cameraUnity
     const biome = this.field?.dominantBiome(x, z) ?? -1
     const environment = this.loader?.volumes.typeAt(x, y, z) ?? 0
-    return { biome, topology: this.field?.topologyAt(x, z) ?? 0, environment: environment & ~VolumeType.Dry, isUnderWater: environment === 0 && y > this.ground.heightAt(x, z) && y < this.ground.waterAt(x, z), hour: this.hour }
+    return { biome, topology: this.field?.topologyAt(x, z) ?? 0, environment: environment & ~VolumeType.Dry, isUnderWater: environment === 0 && y > this.ground.heightAt(x, z) && y < this.ground.waterAt(x, z), hour: this.hour, weather: this.heard }
+  }
+
+  /** The weather as the game's sounds know it. */
+  private get heard() {
+    const { weather, fall } = this.environment
+    const { rain, wind, ocean } = weather.now
+    return { rain: rain * fall.rain, snow: rain * fall.snow, wind: Math.max(CALM.wind, Math.min(1, wind)), waves: Math.max(CALM.waves, ocean) }
+  }
+
+  private readonly rainCover = new RainCover(
+    (x, z, out) => {
+      const land = this.ground.heightAt(x, z)
+      const water = this.ground.waterAt(x, z)
+      out.y = Math.max(land, water)
+      out.isWater = water > land + 0.02
+    },
+    (x, from, z, length) => this.collision?.raycast(x, from, z, 0, -1, 0, length)?.distance ?? null
+  )
+  private readonly precipitation: Precipitation
+  private readonly lightning = new Lightning()
+  private readonly windWay = new THREE.Vector2()
+  private readonly biomes = [0, 1, 0, 0, 0]
+  private struck = NaN
+
+  /** Little by little, or at once. */
+  setWeather(id: WeatherId, isAtOnce = false) {
+    this.environment.weather.set(id, isAtOnce)
+    this.pacer.wake()
+  }
+
+  /** What falls, what is wet of it, and lightning. */
+  private updateWeather(dt: number, moment: number) {
+    const { environment, camera, cameraUnity } = this
+    const { weather } = environment
+    this.biomes.fill(0)
+    if (this.field?.biomeWeights(cameraUnity.x, cameraUnity.z, this.biomes)) environment.fall = fallOf(this.biomes)
+    // Neither do people who get no flashes see them in their own videos: those are made to be watched by others.
+    weather.hasFlashes = this.isFilming || !this.isCalm
+    const strike = weather.strikeAt(moment)
+    environment.updateWeather(dt, strike)
+    this.lightning.update(strike, camera.position)
+    if (strike && strike.id !== this.struck) {
+      this.struck = strike.id
+      if (strike.age < 0.2) this.ambience?.thunder(strike)
+    }
+    WET.x = weather.wetness * environment.fall.rain
+    this.water?.setWeather(weather.swell, weather.fall * environment.fall.rain)
+    const wind = this.shared.rustWind.value
+    wind.z = weather.sway
+    wind.w = moment
+  }
+
+  private updatePrecipitation(dt: number, moment: number) {
+    const { environment, camera, cameraUnity, collision } = this
+    const { weather, fall } = environment
+    // Roofs around a camera that flies are only looked for where it stays a while.
+    const isFalling = weather.fall > 0 || weather.dust > 0
+    if (isFalling && collision && !this.walking && cameraUnity.y - this.ground.heightAt(cameraUnity.x, cameraUnity.z) < ROOFS_FROM && (this.isFilming || performance.now() - this.movedAt > ROOFS_WAIT)) collision.update(cameraUnity.x, cameraUnity.z)
+    const { x, y } = this.shared.rustWind.value
+    this.windWay.set(x, -y)
+    this.precipitation.update(camera, moment, dt, weather, fall, this.windWay, environment.airLight, this.canvasSize.y, this.isFilming)
+  }
+
+  private readonly isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches
+
+  /** The game's own numbers and pictures for the weather. */
+  private async loadWeather(client: AssetClient) {
+    const lookOf = async (path: string) => {
+      const key = await client.materialKey(path)
+      const material = key && (await client.material(key))
+      const picture = material && material.textures._MainTex
+      const data = picture && (await client.texture(picture.key, 512))
+      return data ? createTexture(data, this.caps, { linear: false }) : null
+    }
+    const [climate, bolt, ...looks] = await Promise.all([client.climate().catch(() => null), lookOf(LIGHTNING_LOOK).catch(() => null), ...Object.values(PRECIPITATION_LOOKS).map((path) => lookOf(path).catch(() => null))])
+    const found = Object.fromEntries(Object.keys(PRECIPITATION_LOOKS).flatMap((name, i) => (looks[i] ? [[name, looks[i]]] : []))) as PrecipitationLooks
+    if (this.client !== client || this.disposed) return [bolt, ...looks].forEach((x) => x?.dispose())
+    if (climate) this.environment.weather.setClimate(climate)
+    this.lightning.setLook(bolt)
+    this.precipitation.setLooks(found)
   }
 
   /** Over the deep sea there is no land, only models: whoever steps down there waits for what is below them, for this long at most (s). */
@@ -1249,6 +1338,7 @@ export class MapScene {
       return
     }
     this.client = client
+    void this.loadWeather(client)
     this.placed = []
     this.player.clear()
     this.others.clear()
@@ -1378,6 +1468,8 @@ export class MapScene {
     this.props.dispose()
     this.impostors.clear()
     this.client = null
+    this.lightning.setLook(null)
+    this.precipitation.setLooks({})
     this.terrain?.setTextureArrays(null, null)
     for (const texture of this.terrainTextures) {
       texture.dispose()
@@ -1802,10 +1894,10 @@ export class MapScene {
     if (this.water) this.water.group.visible = hasWater && !this.isSurfaceHidden
     const isInWater = hasWater && this.field && type === 0 && y > this.ground.heightAt(x, z)
     this.environment.setCamera(hasVolumes ? type : 0, dt, isInWater ? Math.max(0, this.ground.waterAt(x, z) - y) : 0)
+    this.updateWeather(dt, moment)
     this.environment.update(this.camera, this.controls.target, moment, dt)
+    this.updatePrecipitation(dt, moment)
     this.water?.update(moment, this.environment.waterLighting, this.frustum, volumes?.dry ?? [], this.cameraUnity)
-    this.shared.rustWind.value.z = 1
-    this.shared.rustWind.value.w = moment
     profiler.lap('sky')
 
     // All main-thread streaming work shares one budget a frame, in order of what matters most:
@@ -1857,7 +1949,7 @@ export class MapScene {
     const sceneTriangles = this.renderer.info.render.triangles
     const field = this.field
     const groundUnderCamera = field ? field.surfaceAt(this.camera.position.x, -this.camera.position.z) : this.controls.target.y
-    this.post.render(this.camera, groundUnderCamera, this.environment.volumetricInput, this.lensLook, isFilming)
+    this.post.render(this.camera, groundUnderCamera, this.environment.volumetricInput, this.lensLook, isFilming, this.precipitation.isFalling ? this.precipitation.scene : null)
     if (!isFilming) this.onDrawn?.()
     this.gpuTimer.end()
     if (programList.length > programs) {
@@ -1907,6 +1999,10 @@ export class MapScene {
     this.others.dispose()
     this.ambience?.dispose()
     this.footsteps?.dispose()
+    this.precipitation.dispose()
+    this.lightning.dispose()
+    this.rainCover.dispose()
+    WET.x = 0
     this.budget.dispose()
     this.gpuTimer.dispose()
     this.pacer.dispose()

@@ -9,6 +9,7 @@ import { CORNERS, DISTANCE, FOV, freeName, type Keyframe, lengthOf, type Look, m
 import RangeField from './RangeField.vue'
 import ShowcaseTarget from './ShowcaseTarget.vue'
 import { askQuality, QUALITIES, useShowcase } from './use-showcase'
+import WeatherField from './WeatherField.vue'
 
 const TABS = [['pictures', 'Pictures'], ['video', 'Video'], ['look', 'Look'], ['brand', 'Branding']] as const
 
@@ -40,24 +41,24 @@ const setShot = (change: Partial<Shot>, series = '') => set('Change shot', { sho
 const lookHere = (from: Shot | Scene | null) => ({ ...(from?.look && { look: from.look }), ...(from?.mark && { mark: from.mark }) })
 
 async function keepShot() {
-  const { hour } = view
+  const { hour, weather } = view
   const here = await viewNow()
   if (!here) return
   const { shots } = data.value
   const id = nextId(shots)
-  set('Keep shot', { shots: [...shots, { ...here, id, hour, name: freeName(shots, 'Shot'), ...stillHere(), ...lookHere(shot.value) }] })
+  set('Keep shot', { shots: [...shots, { ...here, id, hour, weather, name: freeName(shots, 'Shot'), ...stillHere(), ...lookHere(shot.value) }] })
   showcase.shot = id
 }
 
 async function updateShot() {
-  const { hour } = view
+  const { hour, weather } = view
   const here = await viewNow()
-  if (here) setShot({ ...here, hour, ...stillHere() })
+  if (here) setShot({ ...here, hour, weather, ...stillHere() })
 }
 
 function goToShot(x: Shot) {
   showcase.shot = x.id
-  studio.value?.go(x, x.hour, x.still)
+  studio.value?.go(x, x)
 }
 
 // ---------- Video ----------
@@ -83,7 +84,7 @@ const setScene = (change: Partial<Scene>, series = '') => set('Change scene', { 
 function addScene(keys: Keyframe[], label: string) {
   const { scenes } = data.value
   const id = nextId(scenes)
-  set('Add scene', { scenes: [...scenes, { id, name: label || freeName(scenes, 'Scene'), hour: view.hour, seconds: SECONDS.usual, isEased: true, keys, ...stillHere(), ...lookHere(scene.value) }] })
+  set('Add scene', { scenes: [...scenes, { id, name: label || freeName(scenes, 'Scene'), hour: view.hour, weather: view.weather, seconds: SECONDS.usual, isEased: true, keys, ...stillHere(), ...lookHere(scene.value) }] })
   showcase.scene = id
 }
 
@@ -114,9 +115,9 @@ async function addKey() {
 }
 
 async function updateKey() {
-  const { hour } = view
+  const { hour, weather } = view
   const here = await viewNow()
-  if (here && scene.value) setScene({ hour, ...stillHere(), keys: scene.value.keys.map((x, i) => (i === key.value ? here : x)) })
+  if (here && scene.value) setScene({ hour, weather, ...stillHere(), keys: scene.value.keys.map((x, i) => (i === key.value ? here : x)) })
 }
 
 function removeKey() {
@@ -129,13 +130,13 @@ function goToKey(i: number) {
   const { value: own } = scene
   if (!own) return
   key.value = i
-  studio.value?.go(own.keys[i], own.hour, own.still)
+  studio.value?.go(own.keys[i], own)
 }
 
 function pickScene(x: Scene) {
   if (showcase.scene === x.id) return void (showcase.scene = null)
   showcase.scene = x.id
-  if (x.keys[0]) studio.value?.go(x.keys[0], x.hour, x.still)
+  if (x.keys[0]) studio.value?.go(x.keys[0], x)
 }
 
 function switchScene(id: number, isUsed: boolean) {
@@ -230,6 +231,7 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
       <RangeField :model-value="showcase.fov" label="Field of view" :min="FOV.least" :max="FOV.most" unit="°" @update:model-value="(value) => (showcase.fov = value)" />
       <RangeField :model-value="showcase.roll" label="Tilt" :min="ROLL.least" :max="ROLL.most" unit="°" @update:model-value="(value) => (showcase.roll = value)" />
       <RangeField v-model="view.hour" label="Time of day" :min="0" :max="24" :step="0.25" is-clock />
+      <WeatherField v-model="view.weather" />
       <label class="check" title="Trees, plants, water, clouds, fire, smoke and windmills stand still. It is saved with the shot or scene that is picked"><input type="checkbox" :checked="!!showcase.still" :disabled="!studio" @change="pause(isOn($event))" /> Pause wind and motion</label>
       <RangeField v-if="showcase.still" :model-value="showcase.still.at" label="Moment" :min="0" :max="STILL.seconds" :step="STILL.step" unit="s" @update:model-value="(at) => setStill({ from: showcase.still!.from, at })" />
     </section>
@@ -300,6 +302,7 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
               <label class="named">Name <input class="field" type="text" maxlength="60" :value="x.name" @change="setScene({ name: textOf($event).trim() || x.name })" /></label>
               <RangeField :model-value="x.seconds" label="Length" :min="SECONDS.least" :max="SECONDS.most" :step="0.5" unit="s" @update:model-value="(value) => setScene({ seconds: value }, 'seconds')" />
               <RangeField :model-value="x.hour" label="Time of day" :min="0" :max="24" :step="0.25" is-clock @update:model-value="(value) => (setScene({ hour: value }, 'hour'), (view.hour = value))" />
+              <WeatherField :model-value="x.weather ?? 'clear'" @update:model-value="(value) => (setScene({ weather: value }), (view.weather = value))" />
               <label class="check"><input type="checkbox" :checked="x.isEased" @change="setScene({ isEased: isOn($event) })" /> Start and stop softly</label>
               <div class="row">
                 <button type="button" class="icon" aria-label="Earlier" title="Earlier" :disabled="i === 0" @click="moveScene(-1)"><ArrowUp :size="15" /></button>

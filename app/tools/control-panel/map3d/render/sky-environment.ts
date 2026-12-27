@@ -10,11 +10,15 @@ import type { MovingShadows } from './moving-shadows'
 import { FILM_COLUMNS, FILM_SPAN, SHADOW_RATIO, type ShadowTiles, useShadowTiles } from './shadow-tiles'
 import type { WaterLighting } from './water-renderer'
 import type { Stage } from './stage'
+import { CLIMATE } from '../../../rust-files/climate'
+import { fallOf, type Strike, WeatherState } from './weather'
 
 /** The sun at noon: sunlit dirt, sand and grass come out as bright as in the game. */
 const SUNLIGHT = 9.2
 /** What is left of the sky's light with the sun low. */
 const LOW_SKY = 0.4
+/** Nor does any weather take more of it than this leaves: the game's brightens up again as eyes get used to it. */
+const DARKEST = 0.55
 /** What the haze in the air catches of it. */
 const HAZE_SHARE = 0.72
 
@@ -88,6 +92,15 @@ const FOG_PROFILES: FogProfile[] = [
 
 const BASE_HEIGHT_FOG = 0.00008
 const HEIGHT_FALLOFF = 1 / 85
+/** Fog of the weather reaches up higher than what lies in valleys. */
+const WEATHER_FALLOFF = 1 / 150
+/** The clouds painted on the sky: how much of it they cover on a clear day, and on one without any blue. */
+const FAIR = 0.52
+const CLOSED = 0.95
+/** Dust in the air by day, from the game's sandstorm. */
+const DUST = new THREE.Color(0.6, 0.4, 0.23)
+/** What lightning adds to the light of the sky. */
+const FLASH = 2.6
 
 const SKY_VERTEX = /* glsl */ `
 varying vec3 vDir;
@@ -137,6 +150,9 @@ uniform float brightness;
 uniform sampler2D tCloudView;
 uniform vec2 cloudViewSize;
 uniform float hasCloudView;
+uniform float veil;
+uniform vec2 lights; // of a rainbow, and of the northern lights
+uniform vec4 flash; // towards the lightning, and how bright it is
 uniform vec4 fogSunParams;
 uniform vec3 fogSunColor;
 varying vec3 vDir;
@@ -189,6 +205,20 @@ void main() {
     sky += vec3(0.75, 0.8, 0.9) * (smoothstep(0.99990, 0.99994, m) * 1.4 + pow(max(m, 0.0), 120.0) * 0.012) * night;
   }
 
+  // Northern lights: curtains from green below to red above, that wave and shimmer.
+  if (lights.y > 0.0 && h > 0.02) {
+    vec3 glow3 = vec3(0.0);
+    for (int i = 0; i < 24; i++) {
+      float high = float(i) / 23.0;
+      vec2 at = d.xz / (h + 0.12) * (1.0 + high * 0.55);
+      vec2 push = texture2D(tClouds, at * 0.035 + time * 0.0011).rg - 0.5;
+      float curtain = abs(texture2D(tClouds, at * vec2(0.05, 0.022) + push * 0.24 + time * 0.0006).r - 0.5);
+      float rays = 0.45 + 0.55 * texture2D(tClouds, at * 0.6 + push * 1.6 + time * 0.004).g;
+      glow3 += mix(vec3(0.1, 1.0, 0.32), vec3(0.75, 0.12, 0.2), smoothstep(0.1, 0.9, high)) * exp(-curtain * 55.0) * rays * exp(-high * 2.2) * smoothstep(0.0, 0.06, high + 0.02);
+    }
+    sky += glow3 * 0.035 * lights.y * smoothstep(0.02, 0.25, h);
+  }
+
   // Clouds on a plane overhead, drifting with the wind.
   float cloudAlpha = 0.0;
   if (hasCloudView > 0.5) {
@@ -218,12 +248,30 @@ void main() {
     }
   }
 
+  // Lightning shines through the clouds around it.
+  if (flash.w > 0.0) {
+    float close = max(dot(normalize(vec3(d.x, d.y * 0.7, d.z)), flash.xyz), 0.0);
+    sky += vec3(0.62, 0.7, 1.0) * flash.w * (0.1 + 0.4 * pow(close, 4.0) + 1.1 * pow(close, 40.0)) * (0.25 + 0.75 * cloudAlpha);
+  }
+
+  // Rain in front of the sun's other side: red outside, and the sky brighter within.
+  if (lights.x > 0.0) {
+    float off = degrees(acos(clamp(-mu, -1.0, 1.0)));
+    float at = (off - 40.3) / 2.3;
+    vec3 bow = clamp(vec3(1.0 - abs(at - 0.86) * 2.6, 1.0 - abs(at - 0.52) * 2.8, 1.0 - abs(at - 0.18) * 2.8), 0.0, 1.0);
+    bow += vec3(0.3, 0.0, 0.0) * clamp(1.0 - abs(at - 0.05) * 6.0, 0.0, 1.0);
+    sky += (bow * 0.2 + 0.04 * (1.0 - smoothstep(38.0, 41.0, off))) * lights.x * smoothstep(-0.02, 0.06, h);
+  }
+
+  // The weather's own fog lies in front of all of it, less of it straight up.
+  sky = mix(sky, horizonHaze(fogTint, d), 1.0 - exp(-veil / (max(h, 0.0) + 0.02)));
+
   // The last bit above the sea fades into what the sea fades into, clouds too.
   sky = mix(sky, horizonHaze(fogTint, d), exp(-max(h, 0.0) * 24.0));
 
   // The sun's disc, hidden behind clouds.
   float disc = smoothstep(0.99994, 0.99997, mu);
-  sky += sunColor * disc * 30.0 * day * (1.0 - cloudAlpha);
+  sky += sunColor * disc * 30.0 * day * (1.0 - cloudAlpha) * exp(-veil * 6.0 / (max(h, 0.0) + 0.02));
 
   sky *= brightness;
   // Dither against banding in the smooth gradient.
@@ -345,7 +393,10 @@ void main() {
           day: { value: 1 },
           sunset: { value: 0 },
           time: { value: 0 },
-          cloudCover: { value: 0.52 },
+          cloudCover: { value: FAIR },
+          veil: { value: 0 },
+          lights: { value: new THREE.Vector2() },
+          flash: { value: new THREE.Vector4(0, 1, 0, 0) },
           tClouds: { value: this.cloudNoise.texture },
           tCloudView: { value: null },
           cloudViewSize: { value: new THREE.Vector2(1, 1) },
@@ -415,6 +466,54 @@ void main() {
     this.applyFog()
   }
 
+  /** What the weather is right now. */
+  readonly weather = new WeatherState()
+  private weatherDrawn = -1
+  /** How much of what falls is rain and snow around here. */
+  fall = fallOf([0, 1, 0, 0, 0])
+  private flash = 0
+
+  /** Goes on with the weather, and lights the sky up when lightning strikes. The camera is where things fall. */
+  updateWeather(dt: number, strike: Strike | null) {
+    const { weather } = this
+    const isAtOnce = weather.update(dt)
+    const u = this.sky.material.uniforms
+    this.flash = strike?.light ?? 0
+    if (strike) u.flash.value.set(Math.cos(strike.angle) * 0.86, 0.5, Math.sin(strike.angle) * 0.86, this.flash)
+    else u.flash.value.w = 0
+    if (weather.version !== this.weatherDrawn) {
+      this.weatherDrawn = weather.version
+      u.cloudCover.value = FAIR + (CLOSED - FAIR) * weather.now.cover
+      this.apply()
+      this.isSkyNew = !isAtOnce
+      if (isAtOnce) {
+        this.bakeEnvironment()
+        // Nothing of the clouds there were.
+        this.volume?.forget()
+      }
+    }
+    // A bow needs a sun that isn't high, and drops that it still shines into.
+    const { now } = weather
+    const isShowery = Math.min(1, now.rain * 10) * (1 - THREE.MathUtils.smoothstep(now.rain, 0.2, 0.6)) * this.fall.rain
+    const isLow = THREE.MathUtils.smoothstep(this.sunDirection.y, 0.02, 0.12) * (1 - THREE.MathUtils.smoothstep(this.sunDirection.y, 0.6, 0.7))
+    u.lights.value.set(isShowery * isLow, (1 - this.dayFactor) ** 3 * this.fall.snow * (1 - now.cover) * (1 - weather.fogginess))
+    this.applyCamera()
+  }
+
+  /** The reflections still are those of another weather. */
+  private isSkyNew = false
+
+  /** What falls through the air is lit by the haze around it and by the sun. */
+  get airLight() {
+    this.airSun.copy(this.sun.color).multiplyScalar(this.sun.intensity * 0.12)
+    this.air.copy(this.fog.color).addScalar(this.flash * 0.12)
+    return this.airLit
+  }
+
+  private readonly air = new THREE.Color()
+  private readonly airSun = new THREE.Color()
+  private readonly airLit = { air: this.air, sun: this.airSun }
+
   private sunIntensity = 0
   private skyIntensity = 0
   private reflectionIntensity = 0
@@ -427,8 +526,8 @@ void main() {
   private applyCamera() {
     const { dark, ambient } = this.inside
     this.sun.intensity = this.sunIntensity * (1 - dark) * Math.exp(-this.under * 0.04)
-    this.hemisphere.intensity = this.skyIntensity * ambient
-    this.scene.environmentIntensity = this.reflectionIntensity * ambient
+    this.hemisphere.intensity = (this.skyIntensity + this.flash * FLASH) * ambient
+    this.scene.environmentIntensity = (this.reflectionIntensity + this.flash * FLASH * 0.5) * ambient
     this.sky.material.uniforms.brightness.value = 1 - dark
   }
 
@@ -465,7 +564,24 @@ void main() {
     return THREE.MathUtils.smoothstep(this.sunDirection.y, -0.08, 0.12)
   }
 
+  /** With less blue in it the sky turns grey, or the color of the dust in it, and darker. */
+  private tintSky(day: number) {
+    const { now, dust } = this.weather
+    const clear = CLIMATE.clear
+    const grey = THREE.MathUtils.clamp(1 - now.blue / clear.blue, 0, 1)
+    const bright = THREE.MathUtils.lerp(1, now.sky / clear.sky, day)
+    for (const color of [this.zenith, this.horizon]) {
+      const light = color.r * 0.2126 + color.g * 0.7152 + color.b * 0.0722
+      // Under clouds it is about as bright everywhere.
+      color.lerp(this.tmpColor.setRGB(light * 0.94, light, light * 1.09), grey)
+      if (dust > 0) color.lerp(this.tmpColor.copy(DUST).multiplyScalar(light / 0.42), dust * 0.85)
+      color.multiplyScalar(bright)
+    }
+    this.zenith.lerp(this.horizon, grey * 0.35)
+  }
+
   private apply() {
+    const weather = this.weather.now
     const day = this.dayFactor
     const sunY = this.sunDirection.y
     const elevation = Math.max(sunY, 0)
@@ -491,9 +607,10 @@ void main() {
       .setRGB(0.52, 0.79, 1.08)
       .lerp(new THREE.Color(0.98, 0.6, 0.38), sunset)
       .lerp(new THREE.Color(0.0016, 0.0022, 0.0042), 1 - day)
+    this.tintSky(day)
     u.zenithColor.value.copy(this.zenith)
     u.horizonColor.value.copy(this.horizon)
-    u.sunColor.value.copy(sunColor)
+    u.sunColor.value.copy(sunColor).multiplyScalar(weather.sun)
     u.day.value = day
     u.sunset.value = sunset
 
@@ -509,8 +626,9 @@ void main() {
     const high = LOW_SKY + (1 - LOW_SKY) * THREE.MathUtils.smoothstep(sunY, 0.05, 0.55)
     const sky = 1 + (high - 1) * day
     setLowSun((1 - high) / (1 - LOW_SKY))
-    this.skyIntensity = (2.4 - 0.8 * day) * sky
-    this.reflectionIntensity = (1.3 - 0.55 * day) * sky
+    this.skyIntensity = (2.4 - 0.8 * day) * sky * Math.max(DARKEST, weather.ambient)
+    this.reflectionIntensity = (1.3 - 0.55 * day) * sky * Math.max(DARKEST, weather.reflection)
+    this.sunIntensity *= weather.sun
     this.applyCamera()
 
     this.lighting.sunDirection.copy(day > 0.02 ? this.sunDirection : this.moonDirection)
@@ -519,7 +637,7 @@ void main() {
 
     // Haze lit by the sun (or faintly by the moon).
     const inscatter = day > 0.02 ? sunColor.clone().multiplyScalar(0.9 + 0.4 * sunset) : moonColor.clone().multiplyScalar(0.004)
-    FOG_VALUES.sun.w = day > 0.02 ? 0.45 + 0.35 * sunset : 0.25
+    FOG_VALUES.sun.w = (day > 0.02 ? 0.45 + 0.35 * sunset : 0.25) * weather.sun
     FOG_VALUES.sunColor.x = inscatter.r
     FOG_VALUES.sunColor.y = inscatter.g
     FOG_VALUES.sunColor.z = inscatter.b
@@ -561,11 +679,17 @@ void main() {
     this.sky.material.uniforms.fogTint.value.copy(fogColor)
     this.lighting.horizonColor.copy(fogColor)
     const amount = this.fogAmount * (1 - this.inside.depth)
-    this.fog.density = this.baseDistanceFog * f.distance * amount
-    FOG_VALUES.height.y = HEIGHT_FALLOFF
-    FOG_VALUES.height.z = BASE_HEIGHT_FOG * f.height * amount
-    // Never fully opaque, so far-off landmarks stay readable on the map.
-    FOG_VALUES.height.w = 0.12
+    // Whoever picks fog or dust wants to see it, also with the fog turned off.
+    const { now, thickness, fogginess } = this.weather
+    const thick = thickness * Math.max(Math.min(1, amount), fogginess * (1 - this.inside.depth))
+    this.fog.density = this.baseDistanceFog * f.distance * amount * (now.fog / CLIMATE.clear.fog)
+    const usual = BASE_HEIGHT_FOG * f.height * amount
+    FOG_VALUES.height.y = THREE.MathUtils.lerp(HEIGHT_FALLOFF, WEATHER_FALLOFF, thick / (thick + usual + 1e-9))
+    FOG_VALUES.height.z = usual + thick
+    // Never fully opaque, so far-off landmarks stay readable on the map, but for weather that hides them.
+    FOG_VALUES.height.w = 0.12 * (1 - THREE.MathUtils.smoothstep(thick, 0, 0.0016))
+    const above = Math.max(0, this.sky.position.y - FOG_VALUES.height.x)
+    this.sky.material.uniforms.veil.value = (thick / WEATHER_FALLOFF) * Math.exp(-above * WEATHER_FALLOFF)
     const { under } = this
     this.sky.visible = under === 0
     this.scene.background = under > 0 ? fogColor : null
@@ -656,7 +780,9 @@ void main() {
     const u = this.sky.material.uniforms
     const { direction, color, sky, ground, haze } = this.cloudLight
     direction.set(FOG_VALUES.sun.x, FOG_VALUES.sun.y, FOG_VALUES.sun.z)
-    VolumetricClouds.castShadows(isOn, direction, time)
+    // The game's clouds are 1.05 to 1.95 bright, and a quarter in a storm.
+    const { cover, clouds, sun } = this.weather.now
+    VolumetricClouds.castShadows(isOn, direction, time, 1 - cover)
     u.hasCloudView.value = isOn ? 1 : 0
     if (!isOn) {
       this.volume?.dispose()
@@ -664,13 +790,14 @@ void main() {
       return
     }
     this.volume ??= new VolumetricClouds(this.renderer)
+    this.volume.cover = cover
     // Nothing of the sky shows down there.
     if (!this.sky.visible || this.inside.dark >= 1) {
       this.volume.forget()
       return
     }
     const day = this.dayFactor
-    color.copy(this.sun.color).multiplyScalar(day > 0.02 ? 0.95 * day : 0.003)
+    color.copy(this.sun.color).multiplyScalar((day > 0.02 ? 0.95 * day : 0.003) * (0.35 + 0.65 * Math.sqrt(sun)) * Math.min(1, clouds))
     sky.copy(this.horizon).lerp(this.zenith, 0.4).multiplyScalar(0.8)
     ground.copy(this.horizon).multiplyScalar(0.5).lerp(this.hemisphere.groundColor, 0.3)
     haze.copy(this.horizon).lerp(this.fog.color, 0.6)
@@ -727,7 +854,8 @@ void main() {
     const g = this.hemisphere.groundColor
     const eg = this.envGroundColor
     const drift = Math.abs(c.r - e.r) + Math.abs(c.g - e.g) + Math.abs(c.b - e.b) + Math.abs(g.r - eg.r) + Math.abs(g.g - eg.g) + Math.abs(g.b - eg.b)
-    if (drift > 0.04 && performance.now() - this.lastBake > 1000) {
+    if ((drift > 0.04 || this.isSkyNew) && performance.now() - this.lastBake > 1000) {
+      this.isSkyNew = false
       this.bakeEnvironment()
     }
   }

@@ -10,6 +10,9 @@ const TILE = 12000
 /** Wind (m/s, three.js world). */
 const WIND = [7, 3]
 const STEPS = 110
+/** How much there is of them, for the least and the most of the sky they cover. */
+const FAIR = 0.43
+const CLOSED = 0.78
 /** Each frame marches one of every 4 pixels of a picture half the screen's size, and keeps the rest. */
 const PATTERN = [
   [0, 0],
@@ -374,7 +377,7 @@ export class VolumetricClouds {
     this.quad.frustumCulled = false
     this.weather = drawNoise(renderer, 'gl_FragColor = vec4(layers(vUv, 5.0, 0.42), layers(vUv + 0.17, 7.0, 0.45), 0.0, 1.0);')
     this.puffs.texture.wrapR = THREE.RepeatWrapping
-    const shape = { tWeather: { value: this.weather.texture }, tPuffs: { value: this.puffs.texture }, cover: { value: 0.43 } }
+    const shape = { tWeather: { value: this.weather.texture }, tPuffs: { value: this.puffs.texture }, cover: { value: FAIR } }
     const material = (fragmentShader: string, uniforms: Record<string, THREE.IUniform>) =>
       new THREE.ShaderMaterial({ vertexShader: VERTEX, fragmentShader, uniforms, defines: { STEPS }, depthTest: false, depthWrite: false, toneMapped: false })
 
@@ -436,13 +439,13 @@ export class VolumetricClouds {
     return this.pictures[0].texture
   }
 
-  /** Their shadows' place and strength. They fade with a low sun, which shines in under the clouds. */
-  static castShadows(isOn: boolean, light: THREE.Vector3, time: number) {
+  /** Their shadows' place and strength. They fade with a low sun, which shines in under the clouds, and under a closed sky. */
+  static castShadows(isOn: boolean, light: THREE.Vector3, time: number, strength = 1) {
     const up = Math.max(light.y, 0.2)
     SHADOW.x = (light.x / up) * BASE + time * WIND[0]
     SHADOW.y = (light.z / up) * BASE + time * WIND[1]
     SHADOW.z = 1 / TILE
-    SHADOW.w = isOn ? SHADE * THREE.MathUtils.smoothstep(light.y, 0.02, 0.25) : 0
+    SHADOW.w = isOn ? SHADE * strength * THREE.MathUtils.smoothstep(light.y, 0.02, 0.25) : 0
   }
 
   private draw(material: THREE.ShaderMaterial, target: THREE.WebGLRenderTarget | THREE.WebGL3DRenderTarget, layer = 0) {
@@ -450,6 +453,15 @@ export class VolumetricClouds {
     this.renderer.setRenderTarget(target as THREE.WebGLRenderTarget, layer)
     this.renderer.render(this.quad, this.camera)
   }
+
+  /** How much of the sky they cover: 0 is a fair day, and 1 leaves nothing open. */
+  set cover(part: number) {
+    const value = FAIR + (CLOSED - FAIR) * part
+    this.isChanged ||= Math.abs(value - this.march.uniforms.cover.value) > 1e-4
+    this.march.uniforms.cover.value = value
+  }
+
+  private isChanged = false
 
   /** Before the scene is drawn. The depth is the last frame's, to leave out what stands before the sky. */
   update(camera: THREE.PerspectiveCamera, light: CloudLight, time: number, width: number, height: number, depth: THREE.Texture | null) {
@@ -492,7 +504,8 @@ export class VolumetricClouds {
     r.keep.value = this.hasHistory ? 1 : 0
     // The clouds hardly change: only a long way flown at once, or another hour, makes the last picture wrong.
     const isRelit = this.lastLight.dot(light.direction) < 0.99999
-    r.doubt.value = isRelit ? 1 : THREE.MathUtils.smoothstep(camera.position.distanceTo(this.lastPosition), 4, 40)
+    r.doubt.value = isRelit || this.isChanged ? 1 : THREE.MathUtils.smoothstep(camera.position.distanceTo(this.lastPosition), 4, 40)
+    this.isChanged = false
     this.lastLight.copy(light.direction)
     this.lastPosition.copy(camera.position)
     this.draw(this.resolve, next)

@@ -1,5 +1,7 @@
 import { reactive } from 'vue'
 import { FLYING, type FlySettings } from './render/fly-motion'
+import type { WeatherId } from '../../rust-files/climate'
+import { weatherOr } from './weathers'
 import type { ViewerSettings, WalkSettings } from './render/map-scene'
 
 const KEY = 'carbon-map-viewer-settings'
@@ -18,6 +20,7 @@ export interface MapSettings extends Omit<ViewerSettings, 'fog'>, WalkSettings, 
   zoneRange: number
   followServerTime: boolean
   hour: number
+  weather: WeatherId
 }
 
 type Quality = Pick<ViewerSettings, 'shadows' | 'grass' | 'detail' | 'textureSize' | 'viewDistance' | 'postProcessing' | 'volumetricFog' | 'temporalSmoothing' | 'clouds'>
@@ -48,7 +51,7 @@ export const walkingDefaults = (): WalkSettings => ({ headMotion: asksForCalm() 
 /** The saved settings, or defaults that fit the device. Phones start on Low. */
 export function loadSettings(): MapSettings {
   const quality = QUALITY[matchMedia('(pointer: coarse)').matches ? 0 : 2].values
-  const settings: MapSettings = { ...quality, frameGoal: 120, gameDistances: true, environmentVolumes: true, fog: true, labels: true, grid: false, contours: false, zones: false, zoneRange: 600, followServerTime: true, hour: 12, ...walkingDefaults(), ...FLYING }
+  const settings: MapSettings = { ...quality, frameGoal: 120, gameDistances: true, environmentVolumes: true, fog: true, labels: true, grid: false, contours: false, zones: false, zoneRange: 600, followServerTime: true, hour: 12, weather: 'clear', ...walkingDefaults(), ...FLYING }
   let saved: Record<string, unknown> = {}
   try {
     saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}
@@ -61,6 +64,7 @@ export function loadSettings(): MapSettings {
   for (const [key, value] of Object.entries(settings)) {
     if (typeof saved[key] === typeof value) Object.assign(settings, { [key]: saved[key] })
   }
+  settings.weather = weatherOr(settings.weather)
   return reactive(settings)
 }
 

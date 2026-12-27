@@ -18,6 +18,7 @@ export interface WaterLighting {
 const WATER_COMMON = /* glsl */ `
 ${TERRAIN_GLSL}
 uniform float time;
+uniform float rain;
 uniform vec3 sunDirection;
 uniform vec3 sunColor;
 uniform vec3 skyColor;
@@ -54,6 +55,24 @@ float isTropical(vec2 xz) {
   return smoothstep(0.0, 300.0, min(inside.x, inside.y));
 }
 
+// The rings drops make, as a slope: a few in each square, one after the other.
+vec2 rainRings(vec2 p) {
+  vec2 sum = vec2(0.0);
+  for (int i = 0; i < 3; i++) {
+    vec2 q = p * (2.1 + float(i) * 0.7) + float(i) * 17.3;
+    vec2 cell = floor(q);
+    float chance = fract(sin(dot(cell, vec2(41.3, 289.1))) * 9713.7);
+    float turn = time * 1.6 + chance * 7.0;
+    float age = fract(turn);
+    vec2 middle = 0.3 + 0.4 * fract(sin(dot(cell + floor(turn), vec2(127.1, 311.7)) + vec2(0.0, 2.4)) * 43758.5453);
+    vec2 away = q - cell - middle;
+    float far = length(away);
+    float off = (far - age * 0.3) * 26.0;
+    sum += away / max(far, 1e-3) * sin(off) * exp(-off * off * 0.12) * (1.0 - age) * (1.0 - age);
+  }
+  return sum * 0.55;
+}
+
 // Shading in Unity space. viewDir points from the surface to the camera, waves holds the slope of the big
 // waves and how high this point stands on them.
 vec4 shadeWater(vec3 at, float depth, vec3 waves, vec3 viewDir, float viewDistance, float flow) {
@@ -69,6 +88,7 @@ vec4 shadeWater(vec3 at, float depth, vec3 waves, vec3 viewDir, float viewDistan
   slope += texture2D(tRipples, p * 0.0131 + time * vec2(0.0032, 0.0021)).rg * 0.8;
   slope *= flow > 0.0 ? 0.07 : 0.2;
   slope += waves.xy;
+  if (rain > 0.0 && viewDistance < 60.0) slope += rainRings(at.xz) * rain * (1.0 - smoothstep(20.0, 60.0, viewDistance));
   float far = smoothstep(80.0, 1500.0, viewDistance);
   vec3 n = normalize(vec3(-slope.x, 1.0, -slope.y));
 
@@ -206,6 +226,7 @@ vec4 shadeWater(vec3 at, float depth, vec3 waves, vec3 viewDir, float viewDistan
 
 /** The sea's rolling waves: height, and its slope, at a point. Same code for the shape and the light on it. */
 const WAVES = /* glsl */ `
+uniform float swell;
 vec3 seaWaves(vec2 p, float strength) {
   vec3 sum = vec3(0.0);
   float size = 0.17;
@@ -224,7 +245,7 @@ vec3 seaWaves(vec2 p, float strength) {
     number *= 1.55;
     turn += 1.9 + float(i) * 0.7;
   }
-  return sum * strength;
+  return sum * strength * swell;
 }
 // Waves calm down in the shallows and too far off to see.
 float seaStrength(float depth, float distanceAway) {
@@ -367,6 +388,8 @@ export class WaterRenderer {
       tSea: { value: field.sea.texture },
       dryRooms: { value: Array.from({ length: DRY_ROOMS * 3 }, () => new THREE.Vector4()) },
       dryCount: { value: 0 },
+      swell: { value: 1 },
+      rain: { value: 0 },
     }
 
     // Ocean: rings around the camera, close together near it and wide apart towards the horizon.
@@ -671,6 +694,12 @@ void main() {
     u.worldToClip.value.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)
     this.copy.take(this.frame)
     this.copiedFrame = this.frame
+  }
+
+  /** How high the waves are, 1 on a clear day, and how much it rains into them. */
+  setWeather(swell: number, rain: number) {
+    this.uniforms.swell.value = swell
+    this.uniforms.rain.value = rain
   }
 
   /** `frustum` is what the camera sees, `rooms` what is dry around it and `camera` where it is, all in Unity space. */

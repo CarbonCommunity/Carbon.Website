@@ -1069,7 +1069,7 @@ function toggleMenu() {
             <template v-if="testStatus" #default><button type="button" class="test-status" :class="testStatus.kind" title="The server this map is tested on. Click for more" @click="workspace.open('test')"><i />{{ testStatus.text }}</button></template>
           </StatusLine>
           <MainMenu v-if="isMenuOpen" :menus="menus" @close="isMenuOpen = false" />
-          <ViewPanel v-if="isViewOpen" v-model:is-fitted="isFitted" v-model:hour="editor.view.hour" :views="VIEWS" :view="editor.view" :graphics="editor.graphics" dark-key="Shift D" :style="{ top: `${room.y}px`, right: `${workspace.area.width - workspace.edge.value}px`, maxHeight: `${room.height}px` }" :kept="kept" :free="free" @close="isViewOpen = false" @keep="keepView" @go="goToView" @all="seeAll" />
+          <ViewPanel v-if="isViewOpen" v-model:is-fitted="isFitted" v-model:hour="editor.view.hour" v-model:weather="editor.view.weather" :views="VIEWS" :view="editor.view" :graphics="editor.graphics" dark-key="Shift D" :style="{ top: `${room.y}px`, right: `${workspace.area.width - workspace.edge.value}px`, maxHeight: `${room.height}px` }" :kept="kept" :free="free" @close="isViewOpen = false" @keep="keepView" @go="goToView" @all="seeAll" />
           <CameraPanel v-if="isCameraOpen" :style="{ top: `${room.y}px`, right: `${workspace.area.width - workspace.edge.value}px`, maxHeight: `${room.height}px` }" :graphics="editor.graphics" :is-walking="isWalking" @close="isCameraOpen = false" />
         </template>
         <button v-else type="button" class="bring-back" title="Bring the panels back (Tab)" @click="workspace.isHidden.value = false"><PanelsTopLeft :size="16" /> Show panels</button>

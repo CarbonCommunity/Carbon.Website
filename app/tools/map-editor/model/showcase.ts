@@ -1,3 +1,5 @@
+import { weatherOr } from '../../control-panel/map3d/weathers'
+import type { WeatherId } from '../../rust-files/climate'
 import type { Vec3 } from '../format/world-file'
 import { isPicture } from './logic'
 
@@ -23,6 +25,8 @@ export interface Shot extends CameraView {
   id: number
   name: string
   hour: number
+  /** Clear without one. */
+  weather?: WeatherId
   /** What it looks like, small, as an address with the picture in it. */
   thumb: string
   still?: Still
@@ -40,6 +44,8 @@ export interface Scene {
   id: number
   name: string
   hour: number
+  /** Clear without one. */
+  weather?: WeatherId
   seconds: number
   /** Starts and stops softly. */
   isEased: boolean
@@ -232,6 +238,7 @@ export function readShowcase(file: unknown): { data: ShowcaseData; logo: string 
   const usual = newShowcase()
   const all = lookOf(look, usual.look)
   const ofItsOwn = (x: any) => ({
+    ...(weatherOr(x.weather) !== 'clear' ? { weather: weatherOr(x.weather) } : {}),
     ...(Number.isFinite(x.still?.from) && Number.isFinite(x.still?.at) ? { still: { from: number(x.still.from, -1e6, 1e6, 0), at: number(x.still.at, 0, STILL.seconds, 0) } } : {}),
     ...(x.look && typeof x.look === 'object' ? { look: lookOf(x.look, all) } : {}),
     ...(x.mark && typeof x.mark === 'object' ? { mark: { ...readBrand({ mark: x.mark }).mark, onPictures: true, onVideo: true } } : {}),

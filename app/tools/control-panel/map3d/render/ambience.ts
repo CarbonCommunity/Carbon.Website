@@ -13,12 +13,25 @@ export interface Place {
   environment: number
   isUnderWater: boolean
   hour: number
+  /** The weather, a clear day without it. */
+  weather?: Heard
 }
 
-/** The weather here never changes: a clear day with a light wind. */
-const WEATHER = { rain: 0, wind: 0.2, snow: 0, waves: 1 }
+export interface Heard {
+  rain: number
+  wind: number
+  snow: number
+  waves: number
+}
+
+/** A clear day with a light wind. */
+export const CALM: Heard = { rain: 0, wind: 0.2, snow: 0, waves: 1 }
+
 /** Seconds between two looks at where the listener is. */
 const LOOK = 0.5
+/** How far sound gets in a second (m), and how loud thunder is right next to people. */
+const SOUND = 343
+const THUNDER = 0.8
 /** Short sounds that stay ready. */
 const KEPT = 24
 
@@ -42,11 +55,12 @@ function valueAt(points: AmbientSound['time'], hour: number) {
 
 /** How well a sound fits a place, -1 if it doesn't. */
 export function fits(sound: AmbientSound, place: Place) {
+  const { rain, wind, snow, waves } = place.weather ?? CALM
   const isIn = (value: number, [least, most]: [number, number]) => value >= least && value <= most
   const isUnderground = (place.environment & (VolumeType.Underground | VolumeType.TrainTunnels)) !== 0
   if (sound.environment ? !(place.environment & sound.environment) : isUnderground) return -1
   if (!(sound.biomes & place.biome) || (sound.topologies !== -1 && !(sound.topologies & place.topology))) return -1
-  if (!isIn(WEATHER.rain, sound.rain) || !isIn(WEATHER.wind, sound.wind) || !isIn(WEATHER.snow, sound.snow) || !isIn(WEATHER.waves, sound.waves)) return -1
+  if (!isIn(rain, sound.rain) || !isIn(wind, sound.wind) || !isIn(snow, sound.snow) || !isIn(waves, sound.waves)) return -1
   return valueAt(sound.time, place.hour)
 }
 
@@ -166,6 +180,25 @@ export class Ambience {
     gain.gain.value = Math.max(0, around(sound.volume, sound.volumeVariation)) * (0.5 + Math.random() * 0.5)
     source.connect(gain).connect(new StereoPannerNode(context, { pan: Math.random() * 1.6 - 0.8 })).connect(this.output)
     source.start()
+  }
+
+  /** As late and as quiet as it is far away. Lightning close by cracks. */
+  thunder({ id, distance }: { id: number; distance: number }) {
+    const kind = distance < 1500 ? 'strong' : distance < 2500 ? 'med' : 'light'
+    const path = `assets/content/sound/ambience/thunder/thunder-${kind}-00${(id % 4) + 1}.wav`
+    void this.client
+      .sound(path)
+      .then((x) => (x && !this.isGone ? this.context.decodeAudioData(x.bytes.slice().buffer as ArrayBuffer) : null))
+      .then((buffer) => {
+        if (!buffer || this.isGone) return
+        const source = this.context.createBufferSource()
+        source.buffer = buffer
+        const gain = this.context.createGain()
+        gain.gain.value = THUNDER * Math.min(1, 1200 / distance)
+        source.connect(gain).connect(this.output)
+        source.start(this.context.currentTime + distance / SOUND)
+      })
+      .catch(() => {})
   }
 
   private read(key: string) {

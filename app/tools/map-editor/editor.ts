@@ -1,6 +1,7 @@
 import { computed, type InjectionKey, reactive, ref, shallowReactive, shallowRef } from 'vue'
 import type { FrameStats } from '../control-panel/map3d/render/map-scene'
 import { loadSettings } from '../control-panel/map3d/settings'
+import type { WeatherId } from '../rust-files/climate'
 import { Box3, Matrix4, Vector3 } from 'three'
 import type { PrefabFacts } from '../rust-files/catalog'
 import type { AssetClient } from '../rust-files/client'
@@ -175,7 +176,7 @@ export class Editor {
   })
   /** Set by the view. */
   readonly studio = shallowRef<Studio | null>(null)
-  readonly view = reactive({ grid: false, contours: false, wireless: false, labels: true, notes: true, growth: true, spawns: false, zones: false, pickedZones: true, zoneRange: 600, hour: 11, fog: true, water: true, motion: true })
+  readonly view = reactive({ grid: false, contours: false, wireless: false, labels: true, notes: true, growth: true, spawns: false, zones: false, pickedZones: true, zoneRange: 600, hour: 11, weather: 'clear' as WeatherId, fog: true, water: true, motion: true })
   /** Shared with the 3D map, but for the fog. */
   readonly graphics = loadSettings()
   readonly stats = shallowRef<FrameStats | null>(null)

@@ -335,6 +335,7 @@ export class EditorView {
       const { sun, moon } = skyAt(editor.view.hour)
       this.scene.setTime(sun, moon, editor.view.hour)
     })
+    watchEffect(() => this.scene.setWeather(editor.view.weather))
     watchEffect(() => {
       const size = editor.document.value?.size ?? 0
       this.overlay.lines.draw(size, editor.view.grid && size && !this.isShowcase ? gridOf(size).square : 0, editor.view.contours && !this.isShowcase)

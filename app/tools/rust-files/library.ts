@@ -1,4 +1,5 @@
 import { readAmbience } from './ambience'
+import { readClimate } from './climate'
 import { readFootsteps } from './footsteps'
 import type { AssetFile, AssetObject, AssetSource, ResolvedAsset } from './asset-source'
 import { type AnimationInfo, fitClip, movesAny, pathsOfRig, pointsAlike, readAnimators } from './animations'
@@ -493,6 +494,10 @@ export abstract class AssetLibrary {
 
   ambience() {
     return readAmbience(this.db, (path) => this.prefabRoot(path))
+  }
+
+  climate() {
+    return readClimate(this.db, (path) => this.prefabRoot(path))
   }
 
   footsteps(shoes: string) {

@@ -1,5 +1,6 @@
-import { BookOpen, Brush, Cable, GraduationCap, MonitorCog, Mountain, PaintBucket, Route, SlidersHorizontal } from '@lucide/vue'
+import { BookOpen, Brush, Cable, CloudRain, GraduationCap, MonitorCog, Mountain, PaintBucket, Route, SlidersHorizontal } from '@lucide/vue'
 import { isQuality, QUALITY } from '../../control-panel/map3d/settings'
+import { WEATHERS } from '../../control-panel/map3d/weathers'
 import { soundSettings } from '../../sound'
 import type { Editor, LogicTab } from '../editor'
 import type { Guide } from '../guide/guide'
@@ -52,6 +53,7 @@ export function addActions(editor: Editor, guide: Guide) {
     ...QUALITY.map(({ name, values }): Command => ({ id: `quality-${name}`, name: `${name} graphics`, kind: 'Setting', words: 'quality fps lag', icon: MonitorCog, isOn: () => isQuality(editor.graphics, values), run: () => Object.assign(editor.graphics, values) })),
     ...SWITCHES.map(([key, name]): Command => ({ id: `setting-${key}`, name, kind: 'Setting', words: 'graphics', icon: SlidersHorizontal, isOn: () => editor.graphics[key], run: () => (editor.graphics[key] = !editor.graphics[key]) })),
     { id: 'setting-fog', name: 'Fog', kind: 'Setting', words: 'graphics haze weather', icon: SlidersHorizontal, isOn: () => editor.view.fog, run: () => (editor.view.fog = !editor.view.fog) },
+    ...WEATHERS.map((x): Command => ({ id: `weather-${x.id}`, name: `Weather: ${x.name.toLowerCase()}`, kind: 'Setting', about: x.about, words: x.words, icon: CloudRain, isOn: () => editor.view.weather === x.id, run: () => (editor.view.weather = x.id) })),
     { id: 'setting-motion', name: 'Effects and movement', kind: 'Setting', words: 'pfx particles fire smoke flames animation windmill fan', icon: SlidersHorizontal, isOn: () => editor.view.motion, run: () => (editor.view.motion = !editor.view.motion) },
     { id: 'setting-sound', name: 'Sounds while you walk', kind: 'Setting', words: 'audio mute volume', icon: SlidersHorizontal, isOn: () => soundSettings.isOn, run: () => (soundSettings.isOn = !soundSettings.isOn) },
     ...LESSONS.map((x): Command => ({ id: `lesson-${x.id}`, name: x.id === 'first' ? 'Tutorial: first steps' : `Show me: ${x.name.toLowerCase()}`, kind: 'Lesson', about: x.about, words: 'lesson learn how to help tour', icon: GraduationCap, run: () => guide.start(x.id) })),

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { CLOUD_SHADOW_PARS, CLOUD_SHADOW_UNIFORMS } from './clouds'
 import { VOLUME_PARS, VOLUME_UNIFORMS, volumeLight } from './environment-volumes'
 import { LAMP_LIGHT, LAMP_PARS, LAMP_UNIFORMS } from './local-lights'
+import { WET_PARS, WET_SURFACE, WET_UNIFORMS } from './weather'
 
 /**
  * Scene-wide fog that every three.js material (and every ShaderMaterial that pulls in the fog
@@ -118,12 +119,13 @@ export function installAtmosphere() {
 				shadowIntensity *= 1.0 - smoothstep( 0.82, 1.0, max( fromMiddle.x, fromMiddle.y ) );`
   )
   // The sky's light in caves, tunnels and rooms. Only lit materials have these chunks.
-  chunks.lights_pars_begin += VOLUME_PARS + LAMP_PARS + CLOUD_SHADOW_PARS
+  chunks.lights_pars_begin += VOLUME_PARS + LAMP_PARS + CLOUD_SHADOW_PARS + WET_PARS
+  chunks.lights_physical_fragment += WET_SURFACE
   chunks.lights_fragment_end += volumeLight(LAMP_LIGHT)
   Object.assign(THREE.UniformsLib.fog, HAZE_UNIFORMS)
   for (const shader of Object.values(THREE.ShaderLib) as { uniforms: Record<string, THREE.IUniform> }[]) {
     if (shader.uniforms && 'fogColor' in shader.uniforms) {
-      Object.assign(shader.uniforms, HAZE_UNIFORMS, VOLUME_UNIFORMS, LAMP_UNIFORMS, CLOUD_SHADOW_UNIFORMS)
+      Object.assign(shader.uniforms, HAZE_UNIFORMS, VOLUME_UNIFORMS, LAMP_UNIFORMS, CLOUD_SHADOW_UNIFORMS, WET_UNIFORMS)
     }
   }
 }

@@ -29,11 +29,11 @@ function pick(event: Event) {
   if (showcase.isVideo) {
     const own = scenes.find((x) => x.id === Number(id))!
     showcase.scene = own.id
-    if (own.keys[0]) studio.value?.go(own.keys[0], own.hour)
+    if (own.keys[0]) studio.value?.go(own.keys[0], { hour: own.hour, weather: own.weather })
   } else {
     const own = shots.find((x) => x.id === Number(id))!
     showcase.shot = own.id
-    studio.value?.go(own, own.hour)
+    studio.value?.go(own, { hour: own.hour, weather: own.weather })
   }
 }
 

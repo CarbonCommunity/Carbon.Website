@@ -155,6 +155,7 @@ watch(
   () => viewerSettings(settings),
   (view) => scene.value?.setSettings(view)
 )
+watch([scene, () => settings.weather], ([drawn, weather]) => drawn?.setWeather(weather))
 watch([scene, () => walkSettings(settings)], ([drawn, walking]) => drawn?.setWalkSettings(walking))
 watch(
   () => settings.labels,
@@ -522,7 +523,7 @@ function setHour(value: number) {
             <button type="button" class="more" aria-label="Deep sea" :title="deepSeaHint" :aria-pressed="isAtDeepSea" :disabled="!world || graphics !== 'ready' || !canVisitDeepSea" @click="toggleDeepSea"><Ship :size="16" /><span>Deep sea</span></button>
             <button v-if="!isTouch" type="button" class="more" aria-label="Walk" title="Walk around the map on foot (G)" :aria-pressed="isWalking" :disabled="!world || graphics !== 'ready'" @click="toggleWalk"><Footprints :size="16" /><span>Walk</span></button>
             <button type="button" class="more" aria-label="Camera" title="How fast the camera flies and walks, the mouse and the field of view" aria-controls="camera-panel" :aria-expanded="popup === 'camera'" @click="togglePopup('camera')"><Video :size="16" /><span>Camera</span></button>
-            <button type="button" aria-label="View" title="What the map shows, and the time of day" aria-controls="view-panel" :aria-expanded="popup === 'view'" @click="togglePopup('view')"><Eye :size="16" /><span>View</span></button>
+            <button type="button" aria-label="View" title="What the map shows, the time of day and the weather" aria-controls="view-panel" :aria-expanded="popup === 'view'" @click="togglePopup('view')"><Eye :size="16" /><span>View</span></button>
             <button type="button" class="more" aria-label="Hide panels" title="Hide panels (Tab)" @click="isHidden = true"><PanelsTopLeft :size="16" /><span>Hide panels</span></button>
             <button type="button" :aria-label="isFull || isCovering ? 'Leave full screen' : 'Full screen'" :title="isFull || isCovering ? 'Leave full screen (F)' : 'Fill the screen (F)'" :aria-pressed="isFull || isCovering" @click="toggleFull"><component :is="isFull || isCovering ? Minimize : Maximize" :size="16" /><span>Fullscreen</span></button>
           </div>
@@ -544,7 +545,7 @@ function setHour(value: number) {
           <span v-if="world" :title="settings.followServerTime && canFollowTime ? 'The server’s time' : 'The time of day here. View sets it'">{{ formatHour(hour) }}</span>
           <span v-if="stats">{{ stats.fps }} fps</span>
         </StatusLine>
-        <ViewPanel v-if="popup === 'view'" v-model:is-fitted="isFitted" :hour="hour" :views="views" :view="settings" :graphics="settings" :style="popupPlace" :kept="kept" :free="free" @update:hour="setHour" @close="popup = null" @keep="keepView" @go="goToView" @all="seeAll">
+        <ViewPanel v-if="popup === 'view'" v-model:is-fitted="isFitted" v-model:weather="settings.weather" :hour="hour" :views="views" :view="settings" :graphics="settings" :style="popupPlace" :kept="kept" :free="free" @update:hour="setHour" @close="popup = null" @keep="keepView" @go="goToView" @all="seeAll">
           <template #note><p v-if="settings.zones && hasModels" class="note">Green is a safe zone, yellow is radiation, and nobody can build in pink. They don’t show while you walk.</p></template>
           <template #time><label v-if="canFollowTime" class="check"><input v-model="settings.followServerTime" type="checkbox" /> Server time</label></template>
         </ViewPanel>

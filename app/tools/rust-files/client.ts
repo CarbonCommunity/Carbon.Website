@@ -255,6 +255,11 @@ export class AssetClient {
     return this.request(this.textures, { type: 'ambience' })
   }
 
+  /** What each kind of weather is like. */
+  climate() {
+    return this.request(this.textures, { type: 'climate' })
+  }
+
   /** What steps sound like on each kind of ground, in these shoes. */
   footsteps(shoes: string) {
     return this.request(this.textures, { type: 'footsteps', shoes })

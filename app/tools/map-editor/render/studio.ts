@@ -3,6 +3,7 @@ import { effectScope, watch } from 'vue'
 import { type FilmView, focalOf, type MapScene, type ViewerSettings } from '../../control-panel/map3d/render/map-scene'
 import type { Navigation } from '../../control-panel/map3d/render/navigation'
 import { QUALITY, viewerSettings } from '../../control-panel/map3d/settings'
+import type { WeatherId } from '../../rust-files/climate'
 import { skyAt } from '../../control-panel/map3d/world/places'
 import type { Editor, RenderQuality } from '../editor'
 import type { Vec3 } from '../format/world-file'
@@ -134,11 +135,15 @@ export class Studio {
   ) {
     const { showcase, tool } = editor
     this.scope.run(() => {
-      let hour: number | null = null
-      // The time of day is a part of each shot. What was set for editing comes back after.
+      let usual: Pick<Shot, 'hour' | 'weather'> | null = null
+      const { view } = editor
+      // The time of day and the weather are a part of each shot. What was set for editing comes back after.
       watch(tool, (value) => {
-        if (value === 'showcase') hour = editor.view.hour
-        else if (hour !== null) [editor.view.hour, hour] = [hour, null]
+        if (value === 'showcase') usual = { hour: view.hour, weather: view.weather }
+        else if (usual) {
+          Object.assign(view, usual)
+          usual = null
+        }
       }, { immediate: true })
       // Going to other settings shows those instead.
       watch([() => showcase.tab, () => showcase.brand], this.stop)
@@ -191,10 +196,10 @@ export class Studio {
   heightAt = (x: number, z: number) => this.scene.field?.surfaceAt(x, z) ?? 0
 
   /** Flies there. */
-  go({ position, target, fov, roll }: CameraView, hour: number, still: Still | null = null) {
+  go({ position, target, fov, roll }: CameraView, { hour, weather = 'clear', still = null }: { hour: number; weather?: WeatherId; still?: Still | null }) {
     this.stop()
     Object.assign(this.editor.showcase, { fov, roll, still })
-    this.editor.view.hour = hour
+    Object.assign(this.editor.view, { hour, weather })
     this.navigation.goTo({ position: flipped(position), target: flipped(target) })
   }
 
@@ -260,6 +265,12 @@ export class Studio {
       showcase.playing = parts[i]
       this.setLook(wayAt(parts[i].path, at, parts[i].seconds, look, showcase.fps), look)
       if (view.hour !== parts[i].hour) view.hour = parts[i].hour
+      const { weather = 'clear' } = parts[i]
+      if (view.weather !== weather) {
+        // A cut, as in the video.
+        this.scene.setWeather(weather, true)
+        view.weather = weather
+      }
       showcase.still = parts[i].still ?? null
       showcase.fov = here.fov
       showcase.roll = here.roll
@@ -315,6 +326,7 @@ export class Studio {
         this.setLook(null)
         const { sun, moon } = skyAt(editor.view.hour)
         scene.setTime(sun, moon, editor.view.hour)
+        scene.setWeather(editor.view.weather, true)
         scene.still = editor.tool.value === 'showcase' ? editor.showcase.still : null
       }
     }
@@ -331,6 +343,7 @@ export class Studio {
         const text = shots.length > 1 ? `${shot.name}, ${i + 1} of ${shots.length}` : shot.name
         const toLoad = shots.length - i
         camera.setHour(shot.hour)
+        this.scene.setWeather(shot.weather ?? 'clear', true)
         this.scene.still = shot.still ?? null
         await camera.arrive([shot], (loading, canvas) => onProgress({ text, part: i / shots.length, loading, toLoad }, canvas))
         const { passes } = camera.level
@@ -374,6 +387,7 @@ export class Studio {
           const text = `${scene.name}, ${i + 1} of ${scenes.length}`
           const toLoad = scenes.length - i
           camera.setHour(scene.hour)
+          this.scene.setWeather(scene.weather ?? 'clear', true)
           this.scene.still = scene.still ?? null
           await camera.arrive(Array.from({ length: PLACES + 1 }, (_, x) => path(x / PLACES)), (loading, canvas) => onProgress({ text, part: done / all, loading, toLoad }, canvas))
           for (let frame = 0; frame < count; frame++) {
