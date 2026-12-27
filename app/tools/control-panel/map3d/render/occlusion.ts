@@ -109,6 +109,25 @@ export class Occlusion {
     this.scene.add(this.mesh)
   }
 
+  private isPaused = false
+
+  /**
+   * While nobody asks what is hidden, the graphics card isn't asked either: fetching its answer holds everything up until
+   * it is done with all it was sent, which now and then takes longer than several frames. What was known is forgotten.
+   */
+  pause(isPaused: boolean) {
+    if (isPaused === this.isPaused) return
+    this.isPaused = isPaused
+    if (!isPaused) return
+    for (const look of this.pending.splice(0)) {
+      this.gl.deleteSync(look.sync)
+      this.spare.push(look)
+    }
+    if (this.seen) this.spare.push(this.seen)
+    this.seen = null
+    this.hasNews = this.isLooking = false
+  }
+
   /** Something is known, so `hidesSphere` and `hidesBox` can be asked. */
   get isReady() {
     return this.isLooking
@@ -116,7 +135,7 @@ export class Occlusion {
 
   /** Call after the frame was drawn, with the depth of what is solid in it. */
   capture(camera: THREE.PerspectiveCamera, depth: THREE.Texture, isIdle: boolean) {
-    if (!this.isOn || !this.isPossible) return
+    if (!this.isOn || !this.isPossible || this.isPaused) return
     // Not at the start of a frame: the graphics card is still busy with the last one then, and fetching anything waits for that.
     this.poll()
     this.frame++

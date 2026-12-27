@@ -6,6 +6,7 @@ import { type MergedGroup, STATIC_CELL } from '../../../rust-files/render/static
 import { type GeometryPool, PooledDraw, type PooledRange } from './geometry-pool'
 import type { Impostor, ImpostorPart, Impostors } from './impostors'
 import type { Occlusion } from './occlusion'
+import { OwnerTable, ROW } from './owner-table'
 import { indexLods, isStandIn, type LodBand, lodBand, type LodState } from './prop-lod'
 import type { Stage } from './stage'
 
@@ -444,7 +445,6 @@ interface OwnerRecord extends Owner {
   whole: StaticCell | null
   /** Merged groups not on the GPU yet. */
   waiting: number
-  order: number
   /** When any of it was in sight last. */
   seen: number
   isGone: boolean
@@ -486,7 +486,7 @@ export class PropRenderer {
   private readonly geometries = new Map<string, GeometrySet>()
   private readonly batches = new Map<string, InstancedBatch>()
   private readonly owners = new Map<number, OwnerRecord>()
-  private ownerList: OwnerRecord[] = []
+  private readonly table = new OwnerTable<OwnerRecord>()
   private statics = new Set<StaticGroup>()
   /** Batches that draw something this frame, and in the shadow pass. */
   private touched = new Set<InstancedBatch>()
@@ -669,9 +669,9 @@ export class PropRenderer {
   }
 
   private own(owner: Owner): OwnerRecord {
-    const record: OwnerRecord = { ...owner, x: 0, y: 0, z: 0, radius: -1, reach: 0, minBand: Infinity, maxBand: 0, segments: [], cards: null, isBuried: true, statics: [], staticCells: new Map(), whole: null, waiting: 0, order: 0, seen: 0, isGone: false }
+    const record: OwnerRecord = { ...owner, x: 0, y: 0, z: 0, radius: -1, reach: 0, minBand: Infinity, maxBand: 0, segments: [], cards: null, isBuried: true, statics: [], staticCells: new Map(), whole: null, waiting: 0, seen: 0, isGone: false }
     this.owners.set(owner.id, record)
-    this.ownerList.push(record)
+    this.table.add(record)
     return record
   }
 
@@ -986,6 +986,7 @@ export class PropRenderer {
 
   /** Takes out everything these owners added: their instances, and their merged meshes. */
   removeOwners(owners: Set<number>) {
+    let count = 0
     for (const id of owners) {
       const record = this.owners.get(id)
       if (!record) {
@@ -993,6 +994,7 @@ export class PropRenderer {
       }
       this.owners.delete(id)
       record.isGone = true
+      count++
       setReady(record, false)
       for (const segment of record.segments) {
         const { batch } = segment
@@ -1028,8 +1030,12 @@ export class PropRenderer {
         s.removed = true
         this.statics.delete(s)
       }
+      // It may stay in the table for a while, but not what it has.
+      record.segments = []
+      record.statics = []
+      record.cards = null
     }
-    this.ownerList = this.ownerList.filter((o) => !owners.has(o.id))
+    this.table.remove(count)
     this.drawnStatics = this.drawnStatics.filter((s) => !s.removed)
     this.castingStatics = this.castingStatics.filter((s) => !s.removed)
     this.listDrawn()
@@ -1172,9 +1178,9 @@ export class PropRenderer {
     this.lens = camera.projectionMatrix.elements[5]
     if (this.occlusion && (now > this.restUntil || camera.getWorldDirection(this.forward).dot(this.restForward) < REST_TURN)) {
       if (this.isResting) {
+        // Until the first answer is there everything draws, as it did up to now.
         this.isResting = false
-        this.worthAt = now
-        this.pickAnew()
+        this.occlusion.pause(false)
       }
       const isOther = this.occlusion.look(camera, this.group.matrixWorld)
       // What is in reach is good for a few steps. What hides what changes with each of them.
@@ -1182,6 +1188,7 @@ export class PropRenderer {
       if (!this.occlusion.isReady || this.isWorthIt) this.worthAt = now
       else if (now - this.worthAt > REST_AFTER) {
         this.isResting = true
+        this.occlusion.pause(true)
         this.restUntil = now + REST
         camera.getWorldDirection(this.restForward)
         this.dirty = true
@@ -1277,31 +1284,41 @@ export class PropRenderer {
     this.impostors?.begin()
     if (this.sortedAt.distanceToSquared(next.position) > SORT_DISTANCE * SORT_DISTANCE) {
       this.sortedAt.copy(next.position)
-      for (const o of this.ownerList) {
-        o.order = Math.hypot(o.x - cx, o.y - cy, o.z - cz) - o.radius
-      }
-      this.ownerList.sort((a, b) => a.order - b.order)
+      this.table.sort(cx, cy, cz)
       yield
     }
     const { maxDistance } = this.settings
     const detailFactor = this.settings.detailFactor * this.reach
     const stretch = this.stretch
-    // Taking owners out makes another list, and those that are new come at the end of this one.
-    const { ownerList } = this
-    for (let i = 0; i < ownerList.length; i++) {
+    const { stage } = this
+    let { list, rows } = this.table.read()
+    let count = list.length
+    for (let i = 0; i < count; i++) {
       if (i % PICK_BATCH === PICK_BATCH - 1) {
         yield
         // The shadows may have used the distances in between.
         this.frame++
+        // Those that are new come at the end. When many were taken out there is another list, and this one is still good.
+        const now = this.table.read()
+        if (now.list === list) {
+          rows = now.rows
+          count = list.length
+        }
       }
-      const o = ownerList[i]
+      // Nearly all of them end here, so nothing is read from the owner itself before.
+      const at = i * ROW
+      const x = rows[at]
+      const y = rows[at + 1]
+      const z = rows[at + 2]
+      const radius = rows[at + 3]
+      const most = Math.min(maxDistance, rows[at + 4] * detailFactor, rows[at + 5] * stretch) + radius
+      if (!stage && (x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz) > most * most) continue
+      const seen = this.inView(x, y, z, radius)
+      if (seen === 0) continue
+      const o = list[i]
       if (o.isGone) continue
-      const near = this.away(o.x, o.y, o.z, cx, cy, cz) - o.radius
+      const near = this.away(x, y, z, cx, cy, cz) - radius
       if (near > Math.min(maxDistance, o.reach * detailFactor) || this.bandDistance(o, near, cx, cy, cz) > o.maxBand * stretch || (o.isBuried && !isBelow && near > BURIED_RANGE)) {
-        continue
-      }
-      const seen = this.inView(o.x, o.y, o.z, o.radius)
-      if (seen === 0) {
         continue
       }
       for (const segment of o.segments) {
@@ -1504,11 +1521,10 @@ export class PropRenderer {
     const { maxDistance } = this.settings
     const detailFactor = this.settings.detailFactor * this.reach
     const stretch = this.stretch
-    const start = bandStart(band, segment.lod) * stretch
     const end = (segment.impostor?.ready ? segment.impostor.start : band.max) * stretch
-    if (near >= end || far < start || near > segment.maxRadius * detailFactor) {
-      return
-    }
+    if (near >= end || near > segment.maxRadius * detailFactor) return
+    const start = bandStart(band, segment.lod) * stretch
+    if (far < start) return
     if (reach.picked.length < reach.pickedCount + count) {
       const more = new Int32Array(Math.max(reach.picked.length * 2, reach.pickedCount + count))
       more.set(reach.picked)
@@ -1572,11 +1588,20 @@ export class PropRenderer {
       const along = dx * direction.x + dy * direction.y + dz * direction.z
       return Math.sqrt(Math.max(0, dx * dx + dy * dy + dz * dz - along * along))
     }
-    for (const o of this.ownerList) {
-      const off = aside(o.x, o.y, o.z)
-      if (off > box + o.radius || off + o.radius < inner || o.reach < least) {
-        continue
-      }
+    const { x: px, y: py, z: pz } = center
+    const { x: lx, y: ly, z: lz } = direction
+    const { list, rows } = this.table.read()
+    for (let n = 0; n < list.length; n++) {
+      // As aside() has it, for all there are.
+      const at = n * ROW
+      const x = rows[at] - px
+      const y = rows[at + 1] - py
+      const z = rows[at + 2] - pz
+      const along = x * lx + y * ly + z * lz
+      const wide = box + rows[at + 3]
+      if (x * x + y * y + z * z - along * along > wide * wide || rows[at + 4] < least) continue
+      const o = list[n]
+      if (o.isGone || aside(o.x, o.y, o.z) + o.radius < inner) continue
       const near = Math.max(0, this.away(o.x, o.y, o.z, cx, cy, cz) - o.radius)
       if (o.reach < near * size || this.bandDistance(o, near, cx, cy, cz) > o.maxBand * stretch) {
         continue
@@ -1667,7 +1692,7 @@ export class PropRenderer {
     this.geometryBytes = 0
     this.batches.clear()
     this.owners.clear()
-    this.ownerList = []
+    this.table.clear()
     this.statics.clear()
     this.touched.clear()
     this.casting.clear()
