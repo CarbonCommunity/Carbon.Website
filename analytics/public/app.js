@@ -54,8 +54,12 @@ const full = (n) => Math.round(n).toLocaleString('en-US')
 const hourText = (hour, long) => `${long ? `${dayText(dayOf(hour))}, ` : ''}${hour.slice(8)}:00`
 const short = (n) => (n < 10_000 ? full(n) : new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n))
 const percent = (part, whole) => (whole ? `${((part / whole) * 100).toFixed(part / whole < 0.1 ? 1 : 0)}%` : '0%')
+/** A part of a whole, or null without a whole. */
+const shareOf = (part, whole) => (whole ? part / whole : null)
+const shareText = (share) => percent(share, 1)
 const dayText = (day, long) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', ...(long && { year: 'numeric' }) })
 const kilobytes = (n) => (n < 1024 ? `${full(n)} KB` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} MB` : `${(n / 1024 ** 2).toFixed(1)} GB`)
+const longDay = (day) => dayText(day, true)
 /** 20261226 as 2026-12-26. */
 const dayOf = (text) => `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`
 const nameOf = (text) => (!text || text === '(not set)' ? UNKNOWN : text)
@@ -74,11 +78,43 @@ const hideTip = () => (tip.hidden = true)
 
 // ---------- Cards ----------
 
-function table(heads, rows) {
-  const isNumber = (i) => heads[i][1]
-  return el('div', { class: 'scroll', tabindex: 0 }, el('table', {},
-    el('thead', {}, el('tr', {}, ...heads.map(([name], i) => el('th', { class: isNumber(i) ? 'number' : undefined }, name)))),
-    el('tbody', {}, ...rows.map((row) => el('tr', {}, ...row.map((x, i) => el('td', { class: isNumber(i) ? 'number' : undefined }, x)))))))
+/** What each table is sorted by, for the title of its card, so that it stays when new numbers come in. */
+const sorts = new Map()
+const { compare } = new Intl.Collator('en-US', { numeric: true, sensitivity: 'base' })
+
+/**
+ * A table that can be sorted by each column. Heads are [name, how to write a value, if it reads as words], and columns without a way to write them are words.
+ * Rows have the plain values, null for unknown ones. Gives a function that makes the table for the card with some title.
+ */
+const table = (heads, rows) => (title) => {
+  const classOf = ([, write, isWords]) => (write && !isWords ? 'number' : undefined)
+  const body = el('tbody', {})
+  const cells = heads.map((head, i) => el('th', { class: classOf(head), scope: 'col' }, el('button', { type: 'button', onclick: () => sortBy(i) }, head[0])))
+  /** Numbers start with the largest, words with A. */
+  const startsDown = (i) => typeof rows.find((row) => row[i] !== null)?.[i] === 'number'
+
+  /** The first click sorts, the second turns it around, and the third goes back to how it was. */
+  function sortBy(i) {
+    const [name] = heads[i]
+    const sort = sorts.get(title)
+    if (sort?.name !== name) sorts.set(title, { name, isDown: startsDown(i) })
+    else if (sort.isDown === startsDown(i)) sorts.set(title, { name, isDown: !sort.isDown })
+    else sorts.delete(title)
+    fill()
+  }
+  function fill() {
+    const sort = sorts.get(title)
+    const at = heads.findIndex(([name]) => name === sort?.name)
+    cells.forEach((cell, i) => (i === at ? cell.setAttribute('aria-sort', sort.isDown ? 'descending' : 'ascending') : cell.removeAttribute('aria-sort')))
+    const sorted = at < 0 ? rows : [...rows].sort(({ [at]: a }, { [at]: b }) => {
+      // Unknown values stay at the end both ways.
+      if (a === null || b === null) return (a === null) - (b === null)
+      return (typeof a === 'number' ? a - b : compare(a, b)) * (sort.isDown ? -1 : 1)
+    })
+    body.replaceChildren(...sorted.map((row) => el('tr', {}, ...row.map((x, i) => el('td', { class: classOf(heads[i]) }, x === null ? '–' : (heads[i][1]?.(x) ?? x))))))
+  }
+  fill()
+  return el('div', { class: 'scroll', tabindex: 0 }, el('table', {}, el('thead', {}, el('tr', {}, ...cells)), body))
 }
 
 /** A chart that can also be read as a table. */
@@ -88,7 +124,7 @@ function card(title, hint, size, chart, asTable) {
   const top = el('div', { class: 'top' }, el('div', {}, el('h3', {}, title), hint ? el('p', { class: 'hint' }, hint) : null))
   node.append(top, body)
   if (!chart) {
-    body.append(asTable || el('p', { class: 'note' }, asTable === null ? 'Google couldn’t answer this one.' : 'Nothing in this range.'))
+    body.append(asTable ? asTable(title) : el('p', { class: 'note' }, asTable === null ? 'Google couldn’t answer this one.' : 'Nothing in this range.'))
     return node
   }
   let isTable = false
@@ -99,7 +135,7 @@ function card(title, hint, size, chart, asTable) {
     draw()
   } }, 'Table')
   top.append(toggle)
-  const draw = () => body.replaceChildren(isTable ? asTable() : chart())
+  const draw = () => body.replaceChildren(isTable ? asTable()(title) : chart())
   draw()
   return node
 }
@@ -197,7 +233,7 @@ function shareCard(title, answer, limit = 6, unknown = UNKNOWN, trait = null) {
   if (rest) shown.push(['Other', rest])
   return card(title, trait ? 'Share of servers. Click one to filter' : 'Share of servers', '',
     () => bars(shown.map(([name, n, value]) => [name, n, [[full(n), 'servers'], [percent(n, servers), 'of all']], trait && value ? () => { hideTip(); toggle(trait, value) } : null, trait && picked[trait].has(value)]), (n) => percent(n, servers)),
-    () => table([['Name'], ['Servers', true], ['Share', true]], rows.map((x) => [x.name, full(x.servers), percent(x.servers, servers)])))
+    () => table([['Name'], ['Servers', full], ['Share', shareText]], rows.map((x) => [x.name, x.servers, shareOf(x.servers, servers)])))
 }
 
 function tile(label, value, detail) {
@@ -343,17 +379,17 @@ const rows = (answer, heads, line) => answer && (answer.length ? table(heads, an
 /** Which plugins cause trouble, and when that was. */
 const pluginTrouble = (answers, when = '') => [
   card('Plugins that failed', 'They didn’t compile, or crashed while loading' + when, 'full', null,
-    rows(answers.failed, [['Plugin'], ['Stage'], ['Error'], ['Servers', true], ['Times', true]], ([plugin, stage, code, error], [n, times]) => [nameOf(plugin), stage, error && error !== '(not set)' ? `${code}: ${error}` : code, full(n), full(times)])),
+    rows(answers.failed, [['Plugin'], ['Stage'], ['Error'], ['Servers', full], ['Times', full]], ([plugin, stage, code, error], [n, times]) => [nameOf(plugin), stage, error && error !== '(not set)' ? `${code}: ${error}` : code, n, times])),
   card('Slow hooks', 'Calls over 100 ms, by total time' + when, 'full', null,
-    rows(answers.slow, [['Hook'], ['Plugin'], ['Average', true], ['Calls', true], ['Total', true], ['Servers', true]], ([hook, plugin], [total, calls, n]) => [nameOf(hook), nameOf(plugin), duration(total / Math.max(1, calls)), full(calls), duration(total), full(n)])),
+    rows(answers.slow, [['Hook'], ['Plugin'], ['Average', duration], ['Calls', full], ['Total', duration], ['Servers', full]], ([hook, plugin], [total, calls, n]) => [nameOf(hook), nameOf(plugin), total / Math.max(1, calls), calls, total, n])),
 ]
 
 /** What happened today, next to all of yesterday. */
 function todayCard({ serversToday, serversYesterday, eventsToday, eventsYesterday }) {
-  const line = (name, today, yesterday, valueOf) => [name, today ? full(valueOf(today)) : '–', yesterday ? full(valueOf(yesterday)) : '–']
+  const line = (name, today, yesterday, valueOf) => [name, today ? valueOf(today) : null, yesterday ? valueOf(yesterday) : null]
   const event = (name, id) => line(name, eventsToday, eventsYesterday, (x) => timesOf(x, id))
   return card('Today and yesterday', 'Today is still running, and Google needs a few hours to fill in the latest', 'half', null, serversToday || serversYesterday || eventsToday || eventsYesterday
-    ? table([[''], ['Today so far', true], ['Yesterday', true]], [
+    ? table([['What'], ['Today so far', full], ['Yesterday', full]], [
       line('Servers', serversToday, serversYesterday, (x) => only(x)),
       line('New servers', serversToday, serversYesterday, (x) => only(x, 1)),
       event('Servers started', 'on_server_startup'),
@@ -372,12 +408,12 @@ function activityCard(answer) {
   const values = minutes.map((x) => counts.get(x) ?? 0)
   return card('Activity', 'Events that servers sent each minute. Each sends at least one every 5 minutes', 'half',
     counts.size ? () => lines(minutes, [['events', 'var(--ember)', values]], 'Events each minute', nameOfMinute) : null,
-    counts.size ? () => table([['Minute'], ['Events', true]], minutes.map((x, i) => [nameOfMinute(x), full(values[i])]).reverse()) : answer && '')
+    counts.size ? () => table([['Minute', nameOfMinute, true], ['Events', full]], minutes.map((x, i) => [x, values[i]]).reverse()) : answer && '')
 }
 
 const hoursCard = (hours, answer, size) => card('Servers each hour', 'Yesterday and today. Google needs a few hours to fill in the latest', size,
   hours.length > 1 ? () => lines(hours.map((x) => x[0][0]), [['servers', 'var(--ember)', hours.map((x) => x[1][0])]], 'Servers each hour', hourText) : null,
-  hours.length > 1 ? () => table([['Hour'], ['Servers', true]], hours.map((x) => [hourText(x[0][0], true), full(x[1][0])]).reverse()) : answer && '')
+  hours.length > 1 ? () => table([['Hour', (x) => hourText(x, true), true], ['Servers', full]], hours.map((x) => [x[0][0], x[1][0]]).reverse()) : answer && '')
 
 /** The last minutes. */
 function now({ at, answers }, filters) {
@@ -404,8 +440,8 @@ function now({ at, answers }, filters) {
       isNarrow ? hoursCard(hours, answers.hours, 'half') : activityCard(answers.minutes),
       todayCard(answers),
       card('Trouble by Carbon version', 'Versions online now, with what happened yesterday and today. Google needs a few hours to fill in the latest', 'full', null, answers.version && answers.trouble
-        ? versions.length ? table([['Carbon version'], ['Online', true], ['Started', true], ['Unclean shutdowns', true], ['Of all starts', true], ['Failed plugins', true], ['Compiler errors', true], ['Slow hooks', true]],
-          versions.map(([version, servers]) => [nameOf(version), full(servers), full(per(version, 'on_server_startup')), full(per(version, 'unclean_shutdown')), per(version, 'on_server_startup') ? percent(per(version, 'unclean_shutdown'), per(version, 'on_server_startup')) : '–', ...['plugin_failed', 'plugin_native_compile_fail', 'slow_hook'].map((x) => full(per(version, x)))])) : ''
+        ? versions.length ? table([['Carbon version'], ['Online', full], ['Started', full], ['Unclean shutdowns', full], ['Of all starts', shareText], ['Failed plugins', full], ['Compiler errors', full], ['Slow hooks', full]],
+          versions.map(([version, servers]) => [nameOf(version), servers, per(version, 'on_server_startup'), per(version, 'unclean_shutdown'), shareOf(per(version, 'unclean_shutdown'), per(version, 'on_server_startup')), ...['plugin_failed', 'plugin_native_compile_fail', 'slow_hook'].map((x) => per(version, x))])) : ''
         : null),
       ...pluginTrouble(answers, '. Yesterday and today'),
       ...(isNarrow ? [] : [hoursCard(hours, answers.hours, 'full')]),
@@ -444,23 +480,23 @@ function range({ answers }, filters) {
     el('div', { class: 'grid' },
       card('Servers', 'Different servers each day', 'half',
         () => lines(dates, [['servers', 'var(--ember)', servers]], 'Servers each day'),
-        () => table([['Day'], ['Servers', true], ['New', true]], dates.map((day, i) => [dayText(day, true), servers[i] === null ? '–' : full(servers[i]), fresh[i] === null ? '–' : full(fresh[i])]).reverse())),
+        () => table([['Day', longDay, true], ['Servers', full], ['New', full]], dates.map((day, i) => [day, servers[i], fresh[i]]).reverse())),
       card('Carbon versions over time', 'Servers on each of the four most used versions', 'half',
         versionLines.length ? () => lines(dates, versionLines, 'Servers on each version') : null,
-        versionLines.length ? () => table([['Day'], ...versionLines.map(([name]) => [name, true])], dates.map((day, i) => [dayText(day, true), ...versionLines.map((x) => (x[2][i] === null ? '–' : full(x[2][i])))]).reverse()) : answers.version && ''),
+        versionLines.length ? () => table([['Day', longDay, true], ...versionLines.map(([name]) => [name, full])], dates.map((day, i) => [day, ...versionLines.map((x) => x[2][i])]).reverse()) : answers.version && ''),
       ...shares(answers),
       shareCard('Plugins on a server', answers.size && [...answers.size].sort((a, b) => SIZES.indexOf(a[0][0]) - SIZES.indexOf(b[0][0])), 8),
       card('Unclean shutdowns', 'The server crashed or was killed. By the version that went down', 'half', null,
-        rows(answers.crashes, [['Carbon version'], ['Times', true], ['Servers', true], ['Of all starts', true]], ([version], [times, n]) => [nameOf(version), full(times), full(n), starts.get(version) ? percent(times, starts.get(version)) : '–'])),
+        rows(answers.crashes, [['Carbon version'], ['Times', full], ['Servers', full], ['Of all starts', shareText]], ([version], [times, n]) => [nameOf(version), times, n, shareOf(times, starts.get(version))])),
       card('Carbon compiler errors', 'Errors of Carbon itself, not of plugins', 'half', null,
-        rows(answers.errors, [['Error'], ['Place'], ['Servers', true], ['Times', true]], ([error, place], [n, times]) => [nameOf(error), nameOf(place), full(n), full(times)])),
+        rows(answers.errors, [['Error'], ['Place'], ['Servers', full], ['Times', full]], ([error, place], [n, times]) => [nameOf(error), nameOf(place), n, times])),
       ...pluginTrouble(answers),
       card('Features used', 'How often, in this range', 'half',
         events.length ? () => bars(events.map(([[name], [times, n]]) => [FEATURES[name], times, [[full(times), 'times'], [full(n), 'servers']]]), short) : null,
-        events.length ? () => table([['Feature'], ['Times', true], ['Servers', true]], events.map(([[name], [times, n]]) => [FEATURES[name], full(times), full(n)])) : answers.events && ''),
+        events.length ? () => table([['Feature'], ['Times', full], ['Servers', full]], events.map(([[name], [times, n]]) => [FEATURES[name], times, n])) : answers.events && ''),
       card('Plugins by base class', 'Plugins loaded at startup, on the latest day', 'half',
         types.length ? () => bars(types.map(([[name], [count, n]]) => [nameOf(name), count, [[full(count), 'plugins'], [percent(count, allPlugins), 'of all'], [full(n), 'servers']]]), short) : null,
-        types.length ? () => table([['Base class'], ['Plugins', true], ['Servers', true]], types.map(([[name], [count, n]]) => [nameOf(name), full(count), full(n)])) : answers.types && '')),
+        types.length ? () => table([['Base class'], ['Plugins', full], ['Servers', full]], types.map(([[name], [count, n]]) => [nameOf(name), count, n])) : answers.types && '')),
   ]
 }
 
