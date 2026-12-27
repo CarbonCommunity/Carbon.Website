@@ -4,7 +4,7 @@ import { LOGIC_MAP, logicFile, type Placed, unpackLogic } from '../model/logic'
 import { isRustEdit } from '../model/rustedit-data'
 import { pictureOf } from '../terrain/land-picture'
 import { type Cover, coverOf, covered } from './cover'
-import { type Block, type KeptGrid, type KeptLists, putVersion, type Version } from './kept-maps'
+import { type Block, BlocksGone, type KeptGrid, type KeptLists, putVersion, type Version } from './kept-maps'
 import type { PackCrew } from './pack-crew'
 import { FILE_VERSION, type FileMap, type FileObjects, type FilePath, type WorldFile } from './world-file'
 
@@ -58,8 +58,12 @@ export class MapCopy {
     this.order = from ? from.kept.order : isFromFile ? world.maps.map((x) => x.name) : []
     for (const name of GRID_NAMES) {
       if (from) this.kept[name] = from.version.grids[name]
-      else for (let i = blockCount(grids[name]); i--; ) this.changed[name].add(i)
+      else this.changeAll(name)
     }
+  }
+
+  private changeAll(name: GridName) {
+    for (let i = blockCount(this.grids[name]); i--; ) this.changed[name].add(i)
   }
 
   putBlock(name: GridName, index: number, data: Grid['data']) {
@@ -119,7 +123,18 @@ export class MapCopy {
   }
 
   /** Keeps it in the browser. Only what changed since the last time is written. */
-  async keep(note: VersionNote, crew: PackCrew) {
+  async keep(note: VersionNote, crew: PackCrew): Promise<number> {
+    try {
+      return await this.keepChanged(note, crew)
+    } catch (ex) {
+      if (!(ex instanceof BlocksGone)) throw ex
+      // Deleted while it is open here: all of it has to be written again.
+      GRID_NAMES.forEach((x) => this.changeAll(x))
+      return this.keepChanged(note, crew)
+    }
+  }
+
+  private async keepChanged(note: VersionNote, crew: PackCrew) {
     const blocks = new Map<number, Block>()
     const grids = {} as Record<GridName, KeptGrid>
     const isNewLand = GRID_NAMES.some((x) => this.changed[x].size > 0)

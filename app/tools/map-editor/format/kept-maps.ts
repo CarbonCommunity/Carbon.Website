@@ -153,12 +153,17 @@ export async function readVersion(id: number, crew: PackCrew, onProgress: (part:
   return { version, kept, world: { version: FILE_VERSION, time: version.time, size, maps, objects: kept.lists.objects, paths: kept.lists.paths } }
 }
 
+/** Blocks that a version shares with earlier ones aren't there anymore: another window deleted the map. */
+export class BlocksGone extends Error {}
+
 /** Puts the newest version of a map in. Gives its number. */
 export async function putVersion(next: Omit<Version, 'id' | 'isLast'>, kept: KeptLists, blocks: Map<number, Block>): Promise<number> {
   for (let room = 0; ; room++) {
     try {
       return await change(async (stores) => {
         const all = await answer<Version[]>(stores.versions.getAll())
+        const there = new Set(all.flatMap((x) => GRID_NAMES.flatMap((name) => [...x.grids[name].blocks])))
+        if (GRID_NAMES.some((name) => next.grids[name].blocks.some((key) => !blocks.has(key) && !there.has(key)))) throw new BlocksGone()
         const own = all.filter((x) => x.map === next.map).sort((a, b) => a.time - b.time)
         const last = own.find((x) => x.isLast)
         const earlier = own.filter((x) => x !== last)

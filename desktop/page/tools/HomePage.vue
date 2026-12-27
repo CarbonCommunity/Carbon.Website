@@ -1,11 +1,12 @@
 <script setup lang="ts">
-import { FileUp, LayoutTemplate, Mountain, Plus, SlidersHorizontal } from '@lucide/vue'
+import { FileUp, LayoutTemplate, Mountain, Plus, SlidersHorizontal, Trash2 } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef } from 'vue'
 import { sceneStyle } from '@/lib/scenes'
 import { tools } from '@/nav'
 import { hashOf, slugOf } from '@/tools/control-panel/route'
 import { factsOf } from '@/tools/control-panel/server-text'
 import { savedLayouts } from '@/tools/layout-designer/state/layouts'
+import { dropMap } from '@/tools/map-editor/format/kept-maps'
 import { draftInfo, keptMaps } from '@/tools/map-editor/model/draft'
 import { lastPicture, loadLastPicture, recentMaps } from '@/tools/map-editor/model/recent'
 import FolderManager from '@/tools/rust-files/FolderManager.vue'
@@ -30,6 +31,8 @@ interface Listed {
   /** Where it opens, or the number of the file the app opens. */
   link?: string
   file?: string
+  /** The map it is of, when only the editor keeps it. */
+  kept?: string
 }
 const maps = shallowRef<Listed[]>([])
 const servers = shallowRef<ServerEntry[]>([])
@@ -75,11 +78,21 @@ async function look() {
   for (const x of kept) {
     if (x.isLast && last && x.time === last.time) continue
     const isSaved = x.isChanged === false && isListed(x.name)
-    if (!isSaved) list.push({ key: x.map, name: x.name || 'Unnamed map', time: x.time, about: 'Kept by the editor,', picture: show(x.picture), link: `kept=${encodeURIComponent(x.map)}` })
+    if (!isSaved) list.push({ key: x.map, name: x.name || 'Unnamed map', time: x.time, about: 'Kept by the editor,', picture: show(x.picture), link: `kept=${encodeURIComponent(x.map)}`, kept: x.map })
   }
   maps.value = list.sort((a, b) => b.time - a.time)
   isReady.value = true
   old.forEach((x) => URL.revokeObjectURL(x))
+}
+
+/** Deleting asks once more, on the button itself, as there may be no file of the map. */
+const asked = ref('')
+async function forget({ kept, name }: Listed) {
+  if (!kept) return
+  if (asked.value !== kept) return void (asked.value = kept)
+  asked.value = problem.value = ''
+  await dropMap(kept).catch(() => (problem.value = `${name} couldn’t be deleted.`))
+  await look()
 }
 
 const ago = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
@@ -135,6 +148,7 @@ onBeforeUnmount(() => {
               <span class="picture"><img v-if="x.picture" :src="x.picture" alt="" /><Mountain v-else :size="20" /></span>
               <span class="what"><b>{{ x.name }}</b><small>{{ x.about }} {{ since(x.time) }}</small></span>
             </component>
+            <button v-if="x.kept" type="button" class="forget" :class="{ asked: asked === x.kept }" :title="asked === x.kept ? undefined : `Delete ${x.name} and its earlier versions. A saved file stays.`" :aria-label="asked === x.kept ? undefined : `Delete ${x.name}`" @click="forget(x)" @blur="asked = ''"><template v-if="asked === x.kept">Delete it</template><Trash2 v-else :size="15" /></button>
           </li>
         </ul>
         <p v-else-if="isReady" class="none">Maps you work on show up here.</p>
@@ -299,7 +313,11 @@ ul {
   list-style: none;
 }
 
-li > * {
+li {
+  position: relative;
+}
+
+li > :first-child {
   display: flex;
   align-items: center;
   gap: 11px;
@@ -310,12 +328,38 @@ li > * {
   text-align: left;
 }
 
-li > :hover {
+li:hover > :first-child {
   background: var(--raised);
 }
 
 li > :focus-visible {
   outline-offset: -2px;
+}
+
+.forget {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  padding: 0 14px;
+  color: var(--muted);
+  font-size: 12.5px;
+  font-weight: 560;
+  opacity: 0;
+}
+
+li:hover > .forget,
+.forget:focus-visible,
+.forget.asked {
+  background: var(--raised);
+  opacity: 1;
+}
+
+li > .forget:hover,
+li > .forget.asked {
+  background: #7a3226;
+  color: #fff;
 }
 
 .picture {
