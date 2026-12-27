@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import type { Spot } from '../../control-panel/map3d/render/map-tools'
+import { isInDeepSea } from '../../control-panel/map3d/world/deep-sea-bounds'
 import { gridSquare } from '../../control-panel/map3d/world/places'
 
 /** Along the bottom: what the mouse and the keys do at the left, where the pointer is at the right. */
@@ -17,7 +18,7 @@ const percent = computed(() => (props.loading.total ? Math.floor((props.loading.
         <span class="bar" :class="{ unknown: percent === null }" role="progressbar" :aria-label="loading.text" aria-valuemin="0" aria-valuemax="100" :aria-valuenow="percent ?? undefined"><i :style="percent === null ? undefined : { width: `${percent}%` }" /></span>
         <template v-if="percent !== null"><b class="percent">{{ percent }}%</b><span>{{ loading.done.toLocaleString('en') }} of {{ loading.total.toLocaleString('en') }} groups</span></template>
       </span>
-      <template v-if="spot"><b>{{ gridSquare(spot.position, size) }}</b><slot name="place" :position="spot.position"><span>{{ spot.position[0].toFixed(1) }}, {{ spot.position[2].toFixed(1) }}</span><span>{{ spot.position[1].toFixed(1) }} m high</span></slot><span>{{ Math.round(spot.slope) }}° slope</span></template>
+      <template v-if="spot"><b>{{ isInDeepSea(spot.position[0], spot.position[2]) ? 'Deep sea' : gridSquare(spot.position, size) }}</b><slot name="place" :position="spot.position"><span>{{ spot.position[0].toFixed(1) }}, {{ spot.position[2].toFixed(1) }}</span><span>{{ spot.position[1].toFixed(1) }} m high</span></slot><span>{{ Math.round(spot.slope) }}° slope</span></template>
       <slot />
     </p>
   </footer>

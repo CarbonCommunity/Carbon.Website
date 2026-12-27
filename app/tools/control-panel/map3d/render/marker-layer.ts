@@ -1,4 +1,5 @@
 import * as THREE from 'three'
+import { DEEP_SEA, isInDeepSea } from '../world/deep-sea-bounds'
 import type { Monument } from '../world/map-data'
 import { MarkerSprites } from './marker-sprites'
 import type { TerrainField } from './terrain-field'
@@ -31,6 +32,8 @@ interface Marker {
   /** Pin position, three.js world space. */
   world: THREE.Vector3
   occluded: boolean
+  /** The deep sea and the map can't be seen from each other. */
+  isInDeepSea: boolean
   x: number
   y: number
   distance: number
@@ -88,7 +91,7 @@ export class MarkerLayer {
       }
       const [x, y, z] = monument.position
       const ground = field ? field.surfaceAt(x, z) : y
-      this.markers.push({ monument, label: names.length, world: new THREE.Vector3(x, Math.max(y, ground) + PIN_HEIGHT, -z), occluded: false, x: 0, y: 0, distance: 0 })
+      this.markers.push({ monument, label: names.length, world: new THREE.Vector3(x, Math.max(y, ground) + PIN_HEIGHT, -z), occluded: false, isInDeepSea: isInDeepSea(x, z), x: 0, y: 0, distance: 0 })
       names.push(monument.label)
     }
     this.sprites.setNames(names)
@@ -172,9 +175,11 @@ export class MarkerLayer {
 
     const { visible, placed, hovered, sprites } = this
     visible.length = placed.length = 0
+    // From above and around it as well: the map is never this far west.
+    const isDeepSea = cam.x < DEEP_SEA.x + DEEP_SEA.size / 2
     for (const m of this.markers) {
       m.distance = m.world.distanceTo(cam)
-      if (m.distance > MAX_DISTANCE || m.occluded) continue
+      if (m.isInDeepSea !== isDeepSea || m.distance > MAX_DISTANCE || m.occluded) continue
       // In front of the camera, tested in view space: with the reversed depth buffer the projected z of
       // a point behind the camera can land inside the clip range, mirroring it onto the screen.
       if (this.tmp.copy(m.world).applyMatrix4(camera.matrixWorldInverse).z >= -0.1) continue

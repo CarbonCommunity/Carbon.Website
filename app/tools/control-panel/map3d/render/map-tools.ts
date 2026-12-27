@@ -93,7 +93,7 @@ export class MapTools {
   get whereabouts() {
     const { camera } = this.scene
     camera.getWorldDirection(this.looking)
-    return { x: camera.position.x, z: -camera.position.z, heading: Math.atan2(this.looking.x, -this.looking.z) }
+    return { x: camera.position.x, y: camera.position.y, z: -camera.position.z, heading: Math.atan2(this.looking.x, -this.looking.z) }
   }
 
   private drawLines() {
@@ -207,6 +207,8 @@ export class MapTools {
     const at = walking ? camera.position : this.isOver && !this.navigation.isFlying ? this.scene.pickTerrain(this.pointer) : null
     if (!at) return null
     const [x, z] = [at.x, -at.z]
+    // There is no land there, so it's the water, or its floor from below.
+    if (field.isOutlying(x, z)) return { position: [x, at.y, z], slope: 0 }
     const [left, , bottom] = field.position
     if (x < left || z < bottom || x > left + field.size[0] || z > bottom + field.size[2]) return null
     const step = field.size[0] / field.heightRes

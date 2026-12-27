@@ -24,6 +24,7 @@ uniform vec3 skyColor;
 uniform vec3 horizonColor;
 uniform vec3 shallowColor;
 uniform vec3 deepColor;
+uniform vec4 deepSea; // x0, z0, x1, z1
 
 uniform sampler2D tRipples;
 uniform sampler2D tBehind;
@@ -47,12 +48,19 @@ vec3 mirroredSky(vec3 d) {
   return mix(sky, vec3(0.8, 0.86, 0.94) * day, cloud * 0.7);
 }
 
+// 1 in the deep sea, where the water is clear and turquoise around the islands.
+float isTropical(vec2 xz) {
+  vec2 inside = min(xz - deepSea.xy, deepSea.zw - xz);
+  return smoothstep(0.0, 300.0, min(inside.x, inside.y));
+}
+
 // Shading in Unity space. viewDir points from the surface to the camera, waves holds the slope of the big
 // waves and how high this point stands on them.
 vec4 shadeWater(vec3 at, float depth, vec3 waves, vec3 viewDir, float viewDistance, float flow) {
   vec2 p = at.xz + vec2(0.0, -time * flow);
   bool below = viewDir.y < 0.0;
   float isSea = flow > 0.0 ? 0.0 : 1.0;
+  float tropical = isSea * isTropical(at.xz);
 
   // Ripples of three sizes drifting across each other. Far off, their picture's smaller versions even them out.
   vec2 fine = texture2D(tRipples, p * 0.19 + time * vec2(0.021, 0.016)).rg;
@@ -95,12 +103,15 @@ vec4 shadeWater(vec3 at, float depth, vec3 waves, vec3 viewDir, float viewDistan
   }
 
   // Water takes the red out of light first and the blue last, along the whole way it travels.
-  vec3 passed = exp(-(path * 0.6 + under) * vec3(0.62, 0.21, 0.15));
+  vec3 passed = exp(-(path * 0.6 + under) * mix(vec3(0.62, 0.21, 0.15), vec3(0.3, 0.06, 0.045), tropical));
   if (flow > 0.0) {
     // Fresh water carries mud and plants.
     passed = exp(-(path * 0.6 + under) * vec3(0.85, 0.5, 0.55));
   }
-  vec3 body = mix(flow > 0.0 ? vec3(0.07, 0.1, 0.085) : shallowColor, flow > 0.0 ? vec3(0.035, 0.07, 0.1) : deepColor, 1.0 - exp(-max(under, depth * 0.5) * 0.16)) * light;
+  // The islands there are models, so only what is seen under the surface tells how deep it is.
+  float deep = 1.0 - exp(-mix(max(under, depth * 0.5) * 0.16, under * 0.11, tropical));
+  vec3 shallows = mix(shallowColor, vec3(0.06, 0.36, 0.58), tropical);
+  vec3 body = mix(flow > 0.0 ? vec3(0.07, 0.1, 0.085) : shallows, flow > 0.0 ? vec3(0.035, 0.07, 0.1) : mix(deepColor, vec3(0.018, 0.085, 0.27), tropical), deep) * light;
   // Thin crests glow with the light behind them.
   float crest = clamp(waves.z * 1.6 + 0.35, 0.0, 1.0);
   float towards = pow(clamp(dot(-viewDir, sunDirection) * 0.5 + 0.5, 0.0, 1.0), 3.0);
@@ -163,12 +174,16 @@ vec4 shadeWater(vec3 at, float depth, vec3 waves, vec3 viewDir, float viewDistan
   // Foam: lines that roll up the shore, a rim around what stands in the water, crests and thin streaks at sea.
   float blotch = texture2D(tRipples, p * 0.09 + slope * 0.05 + time * 0.004).b;
   float lace = 1.0 - smoothstep(0.0, 0.1, abs(texture2D(tRipples, p * 0.23 - time * 0.006 + slope * 0.1).b - 0.53));
-  float roll = fract(depth * 0.55 + time * 0.1 + texture2D(tRipples, p * 0.012).b * 1.4);
-  float shore = isSea * smoothstep(0.72, 0.97, roll) * (1.0 - smoothstep(0.98, 1.0, roll)) * (1.0 - smoothstep(0.5, 2.4, depth));
+  float bed = tropical > 0.5 ? under : depth;
+  float roll = fract(bed * 0.55 + time * 0.1 + texture2D(tRipples, p * 0.012).b * 1.4);
+  float shore = isSea * smoothstep(0.72, 0.97, roll) * (1.0 - smoothstep(0.98, 1.0, roll)) * (1.0 - smoothstep(0.5, 2.4, bed));
   // Over a wide flat bed the water is shallow far from any shore: it takes the slope to tell the two apart.
   float ashore = 0.0;
   float edge = 0.0;
-  if (isSea > 0.5 && depth < 2.4) {
+  if (tropical > 0.5) {
+    ashore = 1.0;
+    edge = 1.0;
+  } else if (isSea > 0.5 && depth < 2.4) {
     float here = terrainHeight(at.xz);
     vec2 rise = vec2(terrainHeight(at.xz + vec2(4.0, 0.0)), terrainHeight(at.xz + vec2(0.0, 4.0))) - here;
     float run = depth * 4.0 / max(length(rise), 0.04);
@@ -179,7 +194,7 @@ vec4 shadeWater(vec3 at, float depth, vec3 waves, vec3 viewDir, float viewDistan
   }
   shore *= (0.35 + 0.65 * lace) * ashore;
   float standing = (1.0 - smoothstep(0.02, 0.3, under)) * (1.0 - smoothstep(0.3, 0.7, under / max(depth, 0.01))) * smoothstep(0.1, 0.35, depth);
-  float rim = isSea * max((1.0 - smoothstep(0.02, 0.3, depth)) * edge, standing) * smoothstep(0.4, 0.62, blotch);
+  float rim = isSea * max((1.0 - smoothstep(0.02, 0.3, bed)) * edge, standing) * smoothstep(0.4, 0.62, blotch);
   float caps = isSea * smoothstep(0.17, 0.4, waves.z) * lace * smoothstep(0.5, 0.65, blotch);
   float streak = texture2D(tRipples, vec2(p.x * 0.55 + p.y * 0.83, (p.y * 0.55 - p.x * 0.83) * 0.16) * 0.011 + time * 0.0007).b;
   float open = isSea * (1.0 - smoothstep(0.0, 0.014, abs(streak - 0.55))) * smoothstep(0.5, 0.68, blotch) * smoothstep(1.0, 5.0, depth);
@@ -345,6 +360,7 @@ export class WaterRenderer {
       horizonColor: { value: new THREE.Color(0.7, 0.8, 0.9) },
       shallowColor: { value: new THREE.Color(0.1, 0.215, 0.3) },
       deepColor: { value: new THREE.Color(0.06, 0.12, 0.29) },
+      deepSea: { value: new THREE.Vector4() },
       oceanLevel: { value: field.oceanLevel },
       tWaterHeight: { value: null },
       waterRes: { value: 1 },
@@ -631,6 +647,11 @@ void main() {
     this.copy.resize(target.width, target.height)
     this.uniforms.screenSize.value.set(target.width, target.height)
     this.frame++
+  }
+
+  /** Where the water is that of the deep sea (Unity space). */
+  setDeepSea({ x0, z0, x1, z1 }: { x0: number; z0: number; x1: number; z1: number }) {
+    this.uniforms.deepSea.value.set(x0, z0, x1, z1)
   }
 
   /** How far away everything solid is in this frame, where water is in front of it. Null without water in view. */

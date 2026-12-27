@@ -79,21 +79,32 @@ function toSet(list: Spawned[]): PrefabSet {
   return set
 }
 
+/** A part of the world to look in, when it isn't all of it. */
+export interface FixturePart {
+  /** A circle around all of it. */
+  area?: { x: number; z: number; radius: number }
+  isIn: (x: number, z: number) => boolean
+  /** What is on the map already. */
+  isKnown?: (path: string) => boolean
+}
+
 /**
  * What the server spawned as part of the map: recyclers, SAM sites, doors, lamps. The game's own bundles leave
  * these out of the monuments they belong to. Comes in two parts, as the last of it can take a while.
  */
-export async function* loadFixtures(server: ServerConnection, world: PrefabSet | null): AsyncGenerator<PrefabSet> {
+export async function* loadFixtures(server: ServerConnection, world: PrefabSet | null, { area, isIn, isKnown }: FixturePart = { isIn: () => true }): AsyncGenerator<PrefabSet> {
+  // A search finds things everywhere, so it takes the numbers of the whole world.
   const kinds = await entityKinds(server, {})
+  const around = area ? await entityKinds(server, { area }) : kinds
   const byId = new Map(kinds.map((x) => [x.prefabId, x]))
   const isInWorld = worldLookup(world)
 
   // Without an owner nobody placed it, so it came with the map.
   const waiting = new Map<string, EntityPlace>()
-  for (const batch of batches(kinds.filter((x) => isFixture(x) && x.count <= MAX_PLACES))) {
-    const { places } = await entityPlaces(server, {}, batch.map((x) => x.prefabId), MAX_PLACES)
+  for (const batch of batches(around.filter((x) => isFixture(x) && x.count <= MAX_PLACES && !isKnown?.(x.name)))) {
+    const { places } = await entityPlaces(server, { area }, batch.map((x) => x.prefabId), MAX_PLACES)
     for (const place of places) {
-      if (place.owner === '0' && !isInWorld(byId.get(place.prefabId)!.name, place.position)) waiting.set(place.netId, place)
+      if (place.owner === '0' && isIn(place.position[0], place.position[2]) && !isInWorld(byId.get(place.prefabId)!.name, place.position)) waiting.set(place.netId, place)
     }
   }
 

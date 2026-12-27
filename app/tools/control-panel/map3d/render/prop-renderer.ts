@@ -83,6 +83,8 @@ export interface PropSettings {
   stretch?: number
   /** Nothing is drawn farther away than the game does, and detail levels switch as early as there. */
   isAsInGame?: boolean
+  /** What the game's distances are multiplied by. In the deep sea it shows everything from further away. */
+  farther?: number
 }
 
 /** Where a segment's instances start to come in, start to go, and are gone (see fade.ts). */
@@ -637,7 +639,7 @@ export class PropRenderer {
 
   /** What the distances the game stops drawing at are multiplied by. More detail never shows more than the game does. */
   private get cullScale() {
-    return this.settings.isAsInGame ? Math.min(1, this.settings.detailFactor / DETAIL_UNIT) : Infinity
+    return this.settings.isAsInGame ? Math.min(1, this.settings.detailFactor / DETAIL_UNIT) * (this.settings.farther ?? 1) : Infinity
   }
 
   /** How far from a monument's edge its stand-in takes over. */

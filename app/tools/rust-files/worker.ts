@@ -106,17 +106,36 @@ function reply(message: AssetReply, transfer: Transferable[] = []) {
 
 /** The parts of a monument come in one by one and share most of their meshes, so the last ones used stay decoded. */
 const MERGE_CACHE_BYTES = 192 * 1024 * 1024
+/** How long to wait before reading a mesh again that could not be read (ms). */
+const MERGE_WAITS = [300, 1500]
 const mergeCache = new Map<string, Promise<MeshData | null>>()
 const mergeSizes = new Map<string, number>()
 let mergeCacheBytes = 0
+
+/** Reads can fail for a moment, and what is merged without a mesh stays without it. */
+async function readForMerge(from: NonNullable<typeof library>, key: string) {
+  for (const wait of MERGE_WAITS) {
+    try {
+      return await from.mesh(key)
+    } catch {
+      await new Promise((resolve) => setTimeout(resolve, wait))
+    }
+  }
+  return from.mesh(key)
+}
 
 function mergeMesh(from: NonNullable<typeof library>, key: string) {
   let pending = mergeCache.get(key)
   if (pending) {
     mergeCache.delete(key)
   } else {
-    pending = from.mesh(key).catch(() => null)
+    pending = readForMerge(from, key).catch(() => {
+      // Not for good: the next one that needs it tries again.
+      mergeCache.delete(key)
+      return null
+    })
     pending.then((mesh) => {
+      if (!mergeCache.has(key)) return
       const bytes = mesh ? [mesh.positions, mesh.normals, mesh.colors, mesh.uv0, mesh.uv1, mesh.indices].reduce((sum, array) => sum + (array?.byteLength ?? 0), 0) : 0
       mergeSizes.set(key, bytes)
       mergeCacheBytes += bytes

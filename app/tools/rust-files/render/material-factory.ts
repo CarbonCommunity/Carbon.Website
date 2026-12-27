@@ -415,19 +415,14 @@ struct RustGround {
   float smoothness;
 };
 
-// The ground at a point: the same layers, put over one another the same way, as the terrain draws.
-RustGround rustGround(vec2 xz) {
+// The ground's layers with these shares, put over one another the same way as the terrain draws them.
+RustGround rustGroundOf(vec2 xz, vec4 s0, vec4 s1, vec4 b, float jungle) {
   RustGround g;
   g.albedo = GROUND_FALLBACK;
   g.height = 0.0;
   g.normal = vec2(0.0);
   g.smoothness = 0.1;
-  vec2 uv = rustTerrainUv(xz);
-  vec4 s0 = texture2D(tSplat0Shared, uv);
-  vec4 s1 = texture2D(tSplat1Shared, uv);
   float weights[8] = float[8](s0.r, s0.g, s0.b, s0.a, s1.r, s1.g, s1.b, s1.a);
-  float jungle;
-  vec4 b = rustBiomeWeights(xz, jungle);
   if (terrainInfoShared.y < 0.5) {
     // Without its textures: about as bright as they are.
     vec3 sum = vec3(0.0);
@@ -454,6 +449,14 @@ RustGround rustGround(vec2 xz) {
     g.smoothness = mix(g.smoothness, mix(n.r, ovp.x, coat), w);
   }
   return g;
+}
+
+// The ground of the map at a point.
+RustGround rustGround(vec2 xz) {
+  vec2 uv = rustTerrainUv(xz);
+  float jungle;
+  vec4 b = rustBiomeWeights(xz, jungle);
+  return rustGroundOf(xz, texture2D(tSplat0Shared, uv), texture2D(tSplat1Shared, uv), b, jungle);
 }
 
 vec3 rustTerrainNormal(vec2 xz) {
@@ -1356,6 +1359,22 @@ function cliffFamily(b: Builder) {
   }
 }
 
+/** Rust/Standard Terrain (islands of the deep sea): a mesh that has the ground's layers on it, with maps of its own that say where each goes. Their map of biomes says arid, but the game gives them the jungle's brown earth and green grass. */
+function groundFamily(b: Builder) {
+  b.usesTerrainAlbedo = true
+  const map = (name: string, priority: number, without: string) => (b.has(name, priority) ? b.tex(name, 'vRustUv.xy', { placeholder: 'black' }) : without)
+  b.line(
+    `RustGround ground = rustGroundOf(vUnityWorld.xz, ${map('_TerrainOverride_Control0', 0, 'vec4(0.0, 1.0, 0.0, 0.0)')}, ${map('_TerrainOverride_Control1', 1, 'vec4(0.0)')}, vec4(0.0), 1.0);`,
+    's.albedo = ground.albedo;',
+    's.smoothness = ground.smoothness;',
+    // Its texture coordinates run along the world's axes.
+    's.normal = vec3(ground.normal, sqrt(max(0.0, 1.0 - dot(ground.normal, ground.normal))));'
+  )
+  if (b.hasKeyword('_SHOREWETNESSLAYER_ON')) {
+    shoreWetness(b)
+  }
+}
+
 /** Nature/Cliff_LOD: baked albedo / normal, with a baked mask of where the terrain shows through. */
 function cliffLodFamily(b: Builder) {
   const d = b.data
@@ -1496,11 +1515,14 @@ function paintedLayer(b: Builder) {
   b.line('}')
 }
 
-type Family = 'skin' | 'hair' | 'fur' | 'standard' | 'blendLayer' | 'fourWay' | 'packedMask' | 'foliage' | 'cliff' | 'cliffLod'
+type Family = 'skin' | 'hair' | 'fur' | 'standard' | 'blendLayer' | 'fourWay' | 'packedMask' | 'foliage' | 'cliff' | 'cliffLod' | 'ground'
 
 function familyOf(data: MaterialData, kind: MaterialKind): Family {
   if (kind === 'cliffLod' || kind === 'cliff' || kind === 'foliage') {
     return kind
+  }
+  if (data.shader === 'Rust/Standard Terrain') {
+    return 'ground'
   }
   if (data.shader === 'Core/Skin') {
     return 'skin'
@@ -1546,6 +1568,9 @@ function generate(data: MaterialData, family: Family, granted: Set<string> | nul
       break
     case 'cliffLod':
       cliffLodFamily(b)
+      break
+    case 'ground':
+      groundFamily(b)
       break
     case 'fourWay':
       fourWayFamily(b)

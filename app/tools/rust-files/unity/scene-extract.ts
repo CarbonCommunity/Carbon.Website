@@ -180,6 +180,8 @@ const CLASS_RECTTRANSFORM = 224
 
 /** VolumeType.Dry of the 3D map. */
 const DRY = 1 << 30
+/** The ground and the cliffs of these hang from points deep below the sea (up to 500 m), as if they were buried and far away. */
+const ISLANDS = '/deepsea/islands/'
 const SHADOWS_ONLY = 3
 // Unity derives LOD switch distances from screen height; this is the vertical FOV we assume (Rust's default).
 const ASSUMED_FOV_DEGREES = 75
@@ -888,6 +890,10 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     if (replaced) {
       replaced.drawn = true
     }
+  }
+
+  if (name.includes(ISLANDS)) {
+    for (const item of items) item.lodCenter = [item.lodCenter[0], Math.max(0, item.lodCenter[1]), item.lodCenter[2]]
   }
 
   // A master whose replacement mesh didn't resolve leaves its children unlimited, rather than

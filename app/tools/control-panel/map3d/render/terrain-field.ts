@@ -31,6 +31,8 @@ export const BIOME_TEMPERATE = 2
 export const BIOME_TUNDRA = 4
 export const BIOME_ARCTIC = 8
 export const BIOME_JUNGLE = 16
+/** All of the deep sea. The terrain itself never has it. */
+export const BIOME_DEEP_SEA = 32
 
 /** The height the game gives water that isn't there (m). */
 export const NO_WATER = -1000
@@ -86,6 +88,9 @@ export class TerrainField {
   alphaTexture: THREE.DataTexture | null = null
   topologyTexture: THREE.DataTexture | null = null
   macroTexture: THREE.DataTexture | null = null
+
+  /** The deep sea has a flat floor of its own, west of the map and never on it. */
+  outlying: { x0: number; z0: number; x1: number; z1: number; floor: number } | null = null
 
   /** Where the sea is, as land below it can be dry. */
   readonly sea = new SeaMask(this)
@@ -367,8 +372,14 @@ export class TerrainField {
     }
   }
 
+  isOutlying(x: number, z: number) {
+    const { outlying } = this
+    return outlying !== null && x <= outlying.x1 && x >= outlying.x0 && z >= outlying.z0 && z <= outlying.z1
+  }
+
   /** World height at (x, z), bilinear, like TerrainHeightMap.GetHeight. */
   heightAt(x: number, z: number): number {
+    if (this.isOutlying(x, z)) return this.outlying!.floor
     return this.sample(this.heights!, this.heightRes, x, z)
   }
 
@@ -423,6 +434,11 @@ export class TerrainField {
     if (!biome) {
       return false
     }
+    if (this.isOutlying(x, z)) {
+      // As clear as over a temperate land.
+      for (let c = 0; c < out.length; c++) out[c] = c === 1 ? 255 : 0
+      return true
+    }
     const res = this.biomeRes
     const ix = Math.min(res - 1, Math.max(0, Math.floor(((x - this.position[0]) / this.size[0]) * res)))
     const iz = Math.min(res - 1, Math.max(0, Math.floor(((z - this.position[2]) / this.size[2]) * res)))
@@ -435,6 +451,7 @@ export class TerrainField {
 
   /** The biome with the largest weight at (x, z), as a TerrainBiome bit: what BiomeVisuals picks. */
   dominantBiome(x: number, z: number): number {
+    if (this.isOutlying(x, z)) return BIOME_DEEP_SEA
     const biome = this.biome
     if (!biome) {
       return BIOME_TEMPERATE

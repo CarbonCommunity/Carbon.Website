@@ -1,7 +1,9 @@
 import * as THREE from 'three'
 import { MapControls } from 'three/examples/jsm/controls/MapControls.js'
 import type { AssetClient } from '../../../rust-files/client'
+import { DEEP_SEA, type DeepSeaPlace } from '../world/deep-sea-bounds'
 import type { MapPath, MapWorldInfo, Monument, PrefabSet } from '../world/map-data'
+import { DeepSeaLayer } from './deep-sea-layer'
 import { FrameBudget, WorkPriority } from './frame-budget'
 import { emptyProfile, frameProfiler, GpuTimer, type ProfileReport } from '../../../rust-files/render/frame-profiler'
 import { createTexture, detectCaps, dropPixels, type GpuCaps } from '../../../rust-files/render/gpu-textures'
@@ -159,6 +161,13 @@ interface Flight {
 }
 /** This far under the ground (m), in a place without daylight, nothing of the surface can be seen. */
 const DEEP = 15
+/** Nothing in the deep sea is higher than this above the water (m). */
+const LAND_FROM = 120
+/** There has to be this much room above a place to stand on (m). */
+const HEADROOM = 2
+const LAND_TIME = 6
+/** The game counts a quarter of every distance in the deep sea. */
+const DEEP_SEA_FARTHER = 4
 /** What reaches less far down than this (m) belongs to the surface. */
 const UNDER_SURFACE = 5
 type Vec3 = [number, number, number]
@@ -557,6 +566,27 @@ export class MapScene {
     return { biome, topology: this.field?.topologyAt(x, z) ?? 0, environment: environment & ~VolumeType.Dry, isUnderWater: environment === 0 && y > this.ground.heightAt(x, z) && y < this.ground.waterAt(x, z), hour: this.hour }
   }
 
+  /** Over the deep sea there is no land, only models: whoever steps down there waits for what is below them, for this long at most (s). */
+  private landing = 0
+
+  /** Puts who walks on what is lowest at their place and still out of the water, or into the sea. */
+  private land(dt: number) {
+    const { walker, collision } = this
+    this.landing -= dt
+    if (collision && !collision.covers(walker.x, walker.z) && this.landing > 0) return
+    this.landing = 0
+    const { x, z } = walker
+    const sea = this.field!.oceanLevel
+    let ground = sea - 1.1
+    let above = Infinity
+    for (let from = sea + LAND_FROM, hit; (hit = collision?.raycast(x, from, z, 0, -1, 0, from - sea)); from -= hit.distance + 0.1) {
+      const y = from - hit.distance
+      if (Math.abs(hit.ny) > 0.65 && above - y > HEADROOM) ground = y
+      above = y
+    }
+    walker.place(x, ground, z)
+  }
+
   /** Flying through everything while walking. */
   isNoclip = false
   onNoclipChange: ((on: boolean) => void) | null = null
@@ -611,6 +641,7 @@ export class MapScene {
   setWalking(on: boolean, isHere = false) {
     if (on === this.walking) return
     this.walking = on
+    this.landing = 0
     this.flight = null
     this.zoomPending = 0
     this.keys.clear()
@@ -639,7 +670,10 @@ export class MapScene {
         this.walkYaw = this.leftFrom.yaw
         this.walkPitch = this.leftFrom.pitch
       } else if (isHere) this.placeWalker(x, y - EYES, -z)
-      else this.walker.place(t.x, this.walkGround(t.x, t.z), -t.z)
+      else if (this.field?.isOutlying(t.x, -t.z)) {
+        this.walker.place(t.x, this.field.oceanLevel, -t.z)
+        this.landing = LAND_TIME
+      } else this.walker.place(t.x, this.walkGround(t.x, t.z), -t.z)
       this.player.enter(-this.walkYaw)
       this.walk(0)
       this.renderer.domElement.focus()
@@ -756,6 +790,9 @@ export class MapScene {
       }
       world.update(this.walker.x, this.walker.z)
     }
+    if (this.landing > 0) this.land(dt)
+    // The view stays where it was until then.
+    if (this.landing > 0) return
     if (this.isNoclip) this.walker.fly(input, dt, eye)
     else this.walker.update(input, world, dt, eye)
     this.camera.position.set(eye.x, eye.y, -eye.z)
@@ -1058,7 +1095,18 @@ export class MapScene {
 
   private propSettings() {
     const { detail, viewDistance, shadows, stretch, gameDistances } = this.settings
-    return { detailFactor: 160 * detail, maxDistance: viewDistance, shadows, stretch, isAsInGame: gameDistances }
+    return { detailFactor: 160 * detail, maxDistance: viewDistance, shadows, stretch, isAsInGame: gameDistances, farther: this.isAtDeepSea ? DEEP_SEA_FARTHER : 1 }
+  }
+
+  private isAtDeepSea = false
+
+  /** Things are seen from further away there. */
+  private adaptDistances() {
+    const isThere = this.deepSea !== null && this.camera.position.x < DEEP_SEA.x + DEEP_SEA.size / 2
+    if (isThere === this.isAtDeepSea) return
+    this.isAtDeepSea = isThere
+    this.props.setSettings(this.propSettings())
+    this.loader?.invalidateRanges()
   }
 
   private postSettings(settings: ViewerSettings) {
@@ -1074,14 +1122,42 @@ export class MapScene {
   }
 
   setMonuments(monuments: Monument[]) {
-    this.markers.setMonuments(monuments, this.field)
+    this.monuments = monuments
+    this.markMonuments()
+  }
+
+  private monuments: Monument[] = []
+  private deepSeaPlaces: DeepSeaPlace[] = []
+  private deepSea: DeepSeaLayer | null = null
+
+  private markMonuments() {
+    this.markers.setMonuments([...this.monuments, ...this.deepSeaPlaces], this.field)
+  }
+
+  /** What is in the deep sea and how to get there and back. The sea itself is there from the first time on. */
+  setDeepSea(places: DeepSeaPlace[]) {
+    const { field } = this
+    if (!field) return
+    this.deepSeaPlaces = places
+    this.markMonuments()
+    if (this.deepSea) return
+    const { x, z, size, floor } = DEEP_SEA
+    field.outlying = { x0: x - size / 2, x1: x + size / 2, z0: z - size / 2, z1: z + size / 2, floor: field.oceanLevel + floor }
+    this.water?.setDeepSea(field.outlying)
+    this.deepSea = new DeepSeaLayer(field)
+    this.root.add(this.deepSea.floor)
+  }
+
+  /** Puts the models of the deep sea there, once there are any files to read them from. */
+  fillDeepSea(set: PrefabSet, hasMore = false) {
+    if (this.loader) this.deepSea?.fill(this.loader, set, hasMore)
   }
 
   /** Builds terrain and water for a world, and frames the camera on it. */
   setWorld(info: MapWorldInfo, field: TerrainField) {
     this.clearWorld()
     this.field = field
-    this.markers.setMonuments(info.monuments, field)
+    this.setMonuments(info.monuments)
     this.terrain = new TerrainRenderer(field, (objects) => this.warmup.prepare(objects), this.terrainOverlay)
     this.terrain.setSplats(info.config?.splats ?? null)
     this.root.add(this.terrain.mesh, this.terrain.caster.mesh)
@@ -1150,6 +1226,8 @@ export class MapScene {
 
   /** Called by `loadAssets` once it knows everything there is to draw, long before all of it is loaded. */
   onPlaced: (() => void) | null = null
+  /** Called before that, once the placed prefabs are known: the roads and the grass take longer. */
+  onListed: (() => void) | null = null
 
   /**
    * Starts streaming bundle content: terrain texture arrays, then the level scene or placed prefabs,
@@ -1250,7 +1328,10 @@ export class MapScene {
     const world = level ? null : prefabs().catch(() => null)
     const placed = Promise.all([level ? loader.loadLevel(level).catch(() => false) : world!.then((x) => addSet(x)).catch(() => null), resources().then((x) => addSet(x, true)).catch(() => null)])
     await Promise.all([
-      placed.then(() => (loader.isListed = true)),
+      placed.then(() => {
+        loader.isListed = true
+        if (this.loader === loader) this.onListed?.()
+      }),
       extras.catch(() => {
         if (this.loader === loader) {
           onProblem('Some roads, rails or grass could not be read from the game files.')
@@ -1320,6 +1401,12 @@ export class MapScene {
       this.water.dispose()
       this.water = null
     }
+    if (this.deepSea) {
+      this.root.remove(this.deepSea.floor)
+      this.deepSea.dispose()
+      this.deepSea = null
+    }
+    this.deepSeaPlaces = []
     this.field?.dispose()
     this.field = null
   }
@@ -1700,6 +1787,7 @@ export class MapScene {
     this.props.isPatient = isFilming
     this.props.setReach(isFilming ? 1 : this.pacer.reach)
     this.props.setLeast(isFilming ? 0 : this.pacer.least)
+    this.adaptDistances()
     this.props.update(this.camera, this.cameraUnity, isMoving)
     profiler.lap('props')
     this.loader?.update(this.cameraUnity, this.frustum)

@@ -167,6 +167,11 @@ export class UnityBundle {
         throw new Error(`${this.source.name}: unsupported block compression ${compression === COMPRESSION_LZMA ? 'LZMA' : compression}`)
       })
       this.blockCache.set(index, pending)
+      // One that couldn't be read is read again the next time.
+      const failed = pending
+      failed.catch(() => {
+        if (this.blockCache.get(index) === failed) this.blockCache.delete(index)
+      })
       // Keep a handful of decompressed blocks around; LZ4 blocks are ~128 KB each.
       if (this.blockCache.size > 64) {
         const oldest = this.blockCache.keys().next().value as number

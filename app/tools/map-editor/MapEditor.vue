@@ -92,6 +92,7 @@ import { useKeeping } from './ui/use-keeping'
 import { useMapTest } from './ui/use-map-test'
 import { useWindow } from './ui/use-window'
 import WorldMap from './ui/WorldMap.vue'
+import { poseInside } from '../control-panel/map3d/world/underground'
 import VersionsWindow from './ui/VersionsWindow.vue'
 import { Workspace } from './ui/workspace'
 
@@ -739,9 +740,10 @@ function toggleMap(isOpen = !isMapOpen.value) {
   isMapOpen.value = isOpen
 }
 
-function goFromMap(at: Vec3) {
+function goFromMap(at: Vec3, ahead?: Vec3) {
   toggleMap(false)
   walk(false)
+  if (ahead && view) return void (view.pose = poseInside(at, ahead))
   editor.focus(at, 220)
 }
 
