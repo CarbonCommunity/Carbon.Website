@@ -569,7 +569,15 @@ const TRANSLUCENCY = /* glsl */ `
   float rustBack = saturate( dot( -normal, rustL ) );
   float rustThrough = pow( saturate( dot( -geometryViewDir, rustL ) ), 6.0 );
   // Saturated like albedo: Icicles_SSS carries an HDR _Translucency (≈ 6) that would glow.
-  reflectedLight.directDiffuse += saturate( rustSurf.translucency ) * directionalLights[ 0 ].color * rustShadow * min( rustBack + rustThrough, 1.0 ) * 0.75 * RECIPROCAL_PI;
+  vec3 rustThin = saturate( rustSurf.translucency );
+  // Some jungle trees let through a green without any blue, and as much of it as they reflect: whole crowns glow with the sun
+  // behind them. Of theirs, no more than half of what they reflect gets through, half of it in the color of the leaf.
+  const vec3 RUST_EYE = vec3( 0.2126, 0.7152, 0.0722 );
+  float rustPure = smoothstep( 0.7, 0.95, 1.0 - rustThin.b / max( rustMax3( rustThin ), 0.0001 ) );
+  float rustGray = max( dot( diffuseColor.rgb, RUST_EYE ), 0.0001 );
+  float rustMuch = max( dot( rustThin, RUST_EYE ), 0.0001 );
+  rustThin = mix( rustThin, mix( rustThin, diffuseColor.rgb * rustMuch / rustGray, 0.5 ) * min( 1.0, 0.5 * rustGray / rustMuch ), rustPure );
+  reflectedLight.directDiffuse += rustThin * directionalLights[ 0 ].color * rustShadow * min( rustBack + rustThrough, 1.0 ) * 0.75 * RECIPROCAL_PI;
 }
 #endif
 `

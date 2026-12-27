@@ -5,8 +5,9 @@ import type { AssetClient } from '../../rust-files/client'
 import { type EffectData, splitEffect } from '../../rust-files/effect'
 import { ModelAssets } from '../../rust-files/render/model-assets'
 import { ParticleLook } from '../../rust-files/render/particle-look'
-import { ParticleEffect, type ShapeMesh } from '../../rust-files/render/particles'
+import { ParticleEffect, type ShapeMesh, withRandom } from '../../rust-files/render/particles'
 import { splitSkin } from '../../rust-files/skin'
+import { randomFrom } from '../terrain/noise'
 
 /** Effects farther away than this don't play (m). */
 const RANGE = 160
@@ -30,6 +31,7 @@ const PAUSE = 0.6
 /** A slow frame doesn't make things jump (s). */
 const MAX_FRAME = 0.1
 const TEXTURE_SIZE = 512
+const SEED = 7
 /** How bright the sun and the sky are together at noon. */
 const NOON = 7
 const brightness = ({ r, g, b }: THREE.Color) => r * 0.2126 + g * 0.7152 + b * 0.0722
@@ -81,7 +83,24 @@ class Playing {
     for (let time = 0; time < seconds; time += MAX_FRAME) this.particles.advance(MAX_FRAME)
   }
 
-  advance(seconds: number, camera: THREE.Vector3, daylight: number) {
+  /** What it looks like at a moment is the same every time: how many steps from its start that is, and the random numbers it goes on with. */
+  private held: { steps: number; numbers: () => number } | null = null
+
+  private hold(at: number) {
+    const wanted = Math.round((at + (this.isRepeated ? 0 : HEAD_START)) / MAX_FRAME)
+    if (this.held?.steps === wanted) return
+    const isNew = !this.held || this.held.steps > wanted
+    const held = isNew ? (this.held = { steps: 0, numbers: randomFrom(SEED) }) : this.held!
+    withRandom(held.numbers, () => {
+      if (isNew) {
+        this.rested = 0
+        this.particles.restart()
+      }
+      for (; held.steps < wanted; held.steps++) this.step(MAX_FRAME)
+    })
+  }
+
+  private step(seconds: number) {
     this.particles.advance(seconds)
     if (this.isRepeated && this.particles.isFinished) {
       this.rested += seconds
@@ -89,6 +108,15 @@ class Playing {
         this.rested = 0
         this.particles.restart()
       }
+    }
+  }
+
+  /** Goes on for so long, or stands still at `still` seconds. */
+  advance(seconds: number, still: number | null, camera: THREE.Vector3, daylight: number) {
+    if (still !== null) this.hold(still)
+    else {
+      this.held = null
+      this.step(seconds)
     }
     // What is in front of what goes by the closest one.
     let eye: THREE.Vector3 | null = null
@@ -255,8 +283,9 @@ export class EffectLayer {
     }
     const { sunColor, ambient } = this.scene.environment.volumetricInput
     const daylight = Math.min(1, Math.max(0.03, (brightness(sunColor) + brightness(ambient)) / NOON))
-    for (const playing of this.ready.values()) if (playing.isUsed) playing.advance(Math.min(seconds, MAX_FRAME), this.scene.camera.position, daylight)
-    for (const parts of this.parts.values()) for (const { playing } of parts ?? []) if (playing?.isUsed) playing.advance(Math.min(seconds, MAX_FRAME), this.scene.camera.position, daylight)
+    const still = this.scene.still?.at ?? null
+    for (const playing of this.ready.values()) if (playing.isUsed) playing.advance(Math.min(seconds, MAX_FRAME), still, this.scene.camera.position, daylight)
+    for (const parts of this.parts.values()) for (const { playing } of parts ?? []) if (playing?.isUsed) playing.advance(Math.min(seconds, MAX_FRAME), still, this.scene.camera.position, daylight)
   }
 
   /** The fires and smoke of barrels, monuments and everything else that is close by. */
@@ -286,7 +315,7 @@ export class EffectLayer {
       }
     }
     close.sort((a, b) => a.far - b.far)
-    const wanted = new Map(close.slice(0, MOST_PARTS).map((x) => [x.key, x]))
+    const wanted = new Map(close.slice(0, this.scene.isFilming ? Infinity : MOST_PARTS).map((x) => [x.key, x]))
     for (const [key, { playing, root }] of this.shownParts) {
       if (wanted.has(key)) continue
       playing.drop(root)
@@ -348,7 +377,7 @@ export class EffectLayer {
       if (far < RANGE) close.push({ far, one })
     }
     close.sort((a, b) => a.far - b.far)
-    const wanted = new Map(close.slice(0, MOST).map(({ one }) => [one.key, one]))
+    const wanted = new Map(close.slice(0, this.scene.isFilming ? Infinity : MOST).map(({ one }) => [one.key, one]))
     for (const [key, { path, root }] of this.shown) {
       if (wanted.get(key)?.path === path) continue
       this.ready.get(path)?.drop(root)

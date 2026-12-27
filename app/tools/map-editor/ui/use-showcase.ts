@@ -9,9 +9,9 @@ const KEY = 'showcase-brand'
 const QUALITY_KEY = 'showcase-quality'
 
 export const QUALITIES: { id: RenderQuality; name: string; about: string }[] = [
-  { id: 'low', name: 'Low', about: 'The fastest, and takes the least memory. Things far away are simpler, and textures smaller.' },
+  { id: 'low', name: 'Low', about: 'The fastest, and takes the least memory. Things far away are simpler, and textures smaller, but nothing is a flat picture.' },
   { id: 'medium', name: 'Medium', about: 'Takes as much memory as the editor does. Good for most computers.' },
-  { id: 'high', name: 'High', about: 'The finest models and textures of the game. Takes a lot of memory, and longer.' },
+  { id: 'high', name: 'High', about: 'The finest models of the game, also far away, with textures as sharp as they show. Takes a lot of memory, and longer.' },
 ]
 
 /** The watermark, outro and logo somebody had last, for their next map. */

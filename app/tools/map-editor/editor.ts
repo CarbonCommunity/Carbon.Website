@@ -17,7 +17,7 @@ import type { MapObject } from './model/objects'
 import { categoryOf, isUseful } from './model/kinds'
 import { Prefabs, readableName } from './model/prefabs'
 import type { RouteKind } from './model/routes'
-import { FOV, type Look, type Scene, type Shot } from './model/showcase'
+import { FOV, type Look, type Scene, type Shot, type Still } from './model/showcase'
 import { Skins } from './model/skins'
 import { areaOf, outlineOf, type ZoneShape } from './model/zones'
 import { noteUsed } from './model/favourites'
@@ -147,7 +147,7 @@ export class Editor {
   /** The shape zones are drawn in, and what they start with. */
   readonly zones = reactive({ shape: 'sphere' as ZoneShape, preset: 'safe' })
   /** The camera for pictures and videos. `frame.part` is how much of the height of the canvas the picture gets, and `size` how large the file will be. */
-  readonly showcase = shallowReactive({ tab: 'pictures' as 'pictures' | 'video' | 'look' | 'brand', shot: null as number | null, scene: null as number | null, fov: FOV.usual, /** How the camera leans to the right (degrees). */ roll: 0, frame: { part: 1 }, size: { width: 1920, height: 1080 }, isPlaying: false,
+  readonly showcase = shallowReactive({ tab: 'pictures' as 'pictures' | 'video' | 'look' | 'brand', shot: null as number | null, scene: null as number | null, fov: FOV.usual, /** How the camera leans to the right (degrees). */ roll: 0, /** The moment at which everything that moves by itself stands still. */ still: null as Still | null, frame: { part: 1 }, size: { width: 1920, height: 1080 }, isPlaying: false,
     /** Which part of the brand is worked on. */
     brand: 'mark' as 'mark' | 'outro',
     /** How far into the outro what plays is (s), and how black a fade makes it. */

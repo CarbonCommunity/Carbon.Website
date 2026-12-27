@@ -9,6 +9,15 @@ export interface CameraView {
   roll: number
 }
 
+/** Wind, water, fire and everything else that moves by itself stands still, `at` seconds into a stretch of time that begins at `from`. */
+export interface Still {
+  from: number
+  at: number
+}
+/** How long that stretch is (s), and in which steps it can be gone through. Whoever pauses is in the middle of it. */
+export const STILL = { seconds: 30, step: 0.1 }
+export const stillNow = (now: number): Still => ({ from: Math.round((now - STILL.seconds / 2) * 10) / 10, at: STILL.seconds / 2 })
+
 /** A view that is kept for a picture. */
 export interface Shot extends CameraView {
   id: number
@@ -16,6 +25,7 @@ export interface Shot extends CameraView {
   hour: number
   /** What it looks like, small, as an address with the picture in it. */
   thumb: string
+  still?: Still
   /** Its own, instead of those for all. */
   look?: Look
   mark?: Watermark
@@ -36,6 +46,8 @@ export interface Scene {
   keys: Keyframe[]
   /** Stays in the map, but not in the video. */
   isOff?: boolean
+  /** Only the camera moves. */
+  still?: Still
   /** Its own, instead of those for all. */
   look?: Look
   mark?: Watermark
@@ -220,6 +232,7 @@ export function readShowcase(file: unknown): { data: ShowcaseData; logo: string 
   const usual = newShowcase()
   const all = lookOf(look, usual.look)
   const ofItsOwn = (x: any) => ({
+    ...(Number.isFinite(x.still?.from) && Number.isFinite(x.still?.at) ? { still: { from: number(x.still.from, -1e6, 1e6, 0), at: number(x.still.at, 0, STILL.seconds, 0) } } : {}),
     ...(x.look && typeof x.look === 'object' ? { look: lookOf(x.look, all) } : {}),
     ...(x.mark && typeof x.mark === 'object' ? { mark: { ...readBrand({ mark: x.mark }).mark, onPictures: true, onVideo: true } } : {}),
   })

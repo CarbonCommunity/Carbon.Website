@@ -78,6 +78,26 @@ interface Emitter {
 }
 
 const mix = (a: number, b: number, t: number) => a + (b - a) * t
+let random: () => number = Math.random
+
+/** Runs something with other random numbers, like ones that are the same each time. */
+export function withRandom(numbers: () => number, run: () => void) {
+  random = numbers
+  try {
+    run()
+  } finally {
+    random = Math.random
+  }
+}
+
+/** Like three.js's own, with the numbers from above. */
+function anyDirection(out: THREE.Vector3) {
+  const around = random() * Math.PI * 2
+  const up = random() * 2 - 1
+  const wide = Math.sqrt(1 - up * up)
+  return out.set(wide * Math.cos(around), up, wide * Math.sin(around))
+}
+
 /** Another number from 0 to 1 for each use of the same seed. */
 const chance = (seed: number, use: number) => {
   const x = Math.sin(seed * 9301.7 + use * 78.233) * 43758.5453
@@ -150,7 +170,7 @@ export class ParticleSystem {
   restart() {
     this.particles.length = 0
     this.emitters = []
-    this.delay = this.data.isPrewarmed && this.data.isLooping ? 0 : Math.max(0, read(this.data.delay, 0, Math.random()))
+    this.delay = this.data.isPrewarmed && this.data.isLooping ? 0 : Math.max(0, read(this.data.delay, 0, random()))
     if (!this.data.isSub) {
       this.addEmitter()
     }
@@ -173,7 +193,7 @@ export class ParticleSystem {
     this.emitters.push({
       time: 0,
       due: 0,
-      seed: Math.random(),
+      seed: random(),
       parent: null,
       origin: new THREE.Vector3(),
       velocity: new THREE.Vector3(),
@@ -187,7 +207,7 @@ export class ParticleSystem {
 
   private startSubs(event: number, particle: Particle) {
     for (const { system, event: on, probability, inherits } of this.subs) {
-      if (on === event && Math.random() <= probability) {
+      if (on === event && random() <= probability) {
         system.addEmitter({
           parent: event === When.Birth ? particle : null,
           origin: particle.position.clone(),
@@ -252,7 +272,7 @@ export class ParticleSystem {
           if (at > to || at - round * duration > duration) {
             break
           }
-          if (Math.random() <= burst.probability) {
+          if (random() <= burst.probability) {
             const count = Math.round(read(burst.count, (at % duration) / duration, chance(emitter.seed, i + round * 7 + cycle)))
             for (let n = 0; n < count; n++) {
               this.add(emitter, at, to - at, count > 1 ? n / count : 0)
@@ -284,7 +304,7 @@ export class ParticleSystem {
     if (this.particles.length >= data.maxParticles) {
       return
     }
-    const seed = Math.random()
+    const seed = random()
     const at = (time % data.duration) / data.duration
     const lifetime = read(data.lifetime, at, chance(seed, 0))
     if (!(lifetime > 0)) {
@@ -354,14 +374,14 @@ export class ParticleSystem {
     /** Evenly spread over what isn't left empty in the middle. */
     const reach = (dimensions: number) => {
       const inner = 1 - thickness
-      return Math.pow(mix(inner ** dimensions, 1, Math.random()), 1 / dimensions)
+      return Math.pow(mix(inner ** dimensions, 1, random()), 1 / dimensions)
     }
     switch (type) {
       case Shape.Sphere:
       case Shape.SphereShell:
       case Shape.Hemisphere:
       case Shape.HemisphereShell: {
-        direction.randomDirection()
+        anyDirection(direction)
         if (type === Shape.Hemisphere || type === Shape.HemisphereShell) {
           direction.z = Math.abs(direction.z)
         }
@@ -377,7 +397,7 @@ export class ParticleSystem {
         position.set(Math.cos(turn) * out * radius, Math.sin(turn) * out * radius, 0)
         direction.set(Math.cos(turn) * Math.sin(tilt), Math.sin(turn) * Math.sin(tilt), Math.cos(tilt))
         if (type === Shape.ConeVolume || type === Shape.ConeVolumeShell) {
-          position.addScaledVector(direction, Math.random() * shape.length)
+          position.addScaledVector(direction, random() * shape.length)
         }
         break
       }
@@ -387,37 +407,37 @@ export class ParticleSystem {
         position.copy(direction).multiplyScalar(radius * reach(2))
         break
       case Shape.Donut: {
-        const around = Math.random() * TURN
+        const around = random() * TURN
         const out = shape.donutRadius * reach(2)
         direction.set(Math.cos(turn) * Math.cos(around), Math.sin(turn) * Math.cos(around), Math.sin(around))
         position.set(Math.cos(turn) * radius, Math.sin(turn) * radius, 0).addScaledVector(direction, out)
         break
       }
       case Shape.Edge:
-        position.x = (Math.random() * 2 - 1) * radius
+        position.x = (random() * 2 - 1) * radius
         direction.set(0, 1, 0)
         break
       case Shape.Box:
-        position.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
+        position.set(random() - 0.5, random() - 0.5, random() - 0.5)
         break
       case Shape.BoxShell:
       case Shape.BoxEdge: {
-        position.set(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5)
-        const side = Math.floor(Math.random() * 3)
-        position.setComponent(side, Math.random() < 0.5 ? -0.5 : 0.5)
+        position.set(random() - 0.5, random() - 0.5, random() - 0.5)
+        const side = Math.floor(random() * 3)
+        position.setComponent(side, random() < 0.5 ? -0.5 : 0.5)
         if (type === Shape.BoxEdge) {
-          position.setComponent((side + 1) % 3, Math.random() < 0.5 ? -0.5 : 0.5)
+          position.setComponent((side + 1) % 3, random() < 0.5 ? -0.5 : 0.5)
         }
         break
       }
       case Shape.Rectangle:
-        position.set(Math.random() - 0.5, Math.random() - 0.5, 0)
+        position.set(random() - 0.5, random() - 0.5, 0)
         break
       case Shape.Mesh:
       case Shape.MeshRenderer:
       case Shape.SkinnedMeshRenderer:
         if (this.mesh) {
-          const vertex = Math.floor(Math.random() * (this.mesh.positions.length / 3)) * 3
+          const vertex = Math.floor(random() * (this.mesh.positions.length / 3)) * 3
           position.fromArray(this.mesh.positions, vertex)
           if (this.mesh.normals) {
             direction.fromArray(this.mesh.normals, vertex)
@@ -432,7 +452,7 @@ export class ParticleSystem {
       direction.lerp(new THREE.Vector3().randomDirection(), shape.randomDirection)
     }
     if (shape.randomPosition > 0) {
-      position.addScaledVector(new THREE.Vector3().randomDirection(), shape.randomPosition * Math.random())
+      position.addScaledVector(new THREE.Vector3().randomDirection(), shape.randomPosition * random())
     }
     position.applyMatrix4(this.shapeMatrix)
     direction.transformDirection(this.shapeTurn)
@@ -442,7 +462,7 @@ export class ParticleSystem {
   private arc(time: number, spread: number) {
     const { arc, arcMode, arcSpeed } = this.data.shape!
     if (arcMode === 0) {
-      return Math.random() * arc
+      return random() * arc
     }
     if (arcMode === 3) {
       return spread * arc

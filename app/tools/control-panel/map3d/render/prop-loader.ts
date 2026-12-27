@@ -60,12 +60,15 @@ const SHARP_BELOW = 0.4
 const TEXTURE_NEAR = 90
 const TEXTURE_MIDDLE = 280
 const TEXTURE_LEAST = 256
+/** In pictures and videos a texture is taken to cover this much (m), or all of what it is on if that is larger. Hardly any covers more, so none looks blurred. */
+const TEXTURE_SPAN = 48
 /** From this tier on content is coarse. Up to this far (m) it counts as nearer than it is when memory is short. */
 const COARSE_TIER = 2
 const COARSE_KEPT = 600
 const COARSE_WEIGHT = 0.25
 /** Textures changing size at a time. */
 const RESIZES = 6
+const STAGE_RESIZES = 24
 /** Placements stream in square cells this big (a multiple of the prop renderer's static cell). */
 const STREAM_CELL = 96
 /** Prefabs placed this close may reach the walker: they are read whatever the reach, and waited for. */
@@ -82,6 +85,11 @@ const KEEP_BELOW = 0.7
 const STAGE_KEEP_BELOW = 0.35
 /** With this much in use and more to come, it won't fit. */
 const STAGE_FULL = 0.9
+/** With this much of it in use, how much all of a stage takes can be guessed from what is there, and this many times the budget is surely too much. */
+const STAGE_GUESS = 0.4
+const STAGE_OVER = 1.2
+/** Close to full, the guess is good, and has to stay below this. */
+const STAGE_MOST = 0.97
 /** Off-screen content waits behind on-screen content as if it were this much farther away. */
 const OFFSCREEN_WEIGHT = 2.5
 const OFFSCREEN_PAD = 150
@@ -271,6 +279,9 @@ const materialKeysOf = ({ items }: TemplateData, visible: Uint8Array) => {
   return [...new Set([...shown].flatMap((i) => i.materials).filter((k): k is string => !!k))]
 }
 
+/** The game leaves out the shapes that cast a tree's shadow from 40 m on. From above, those trees would stand there without a shadow. */
+const everCasting = (item: RenderItem): RenderItem => (item.isShadowOnly && (item.lodChain ?? -1) < 0 ? { ...item, lodMax: Infinity, lodCull: undefined } : item)
+
 /**
  * Streams prefab content from the asset workers into the prop renderer as the camera comes near it,
  * and takes it out again once the camera is well past it.
@@ -408,7 +419,7 @@ export class PropLoader implements PathResources {
     this.textureRefs.set(cacheKey, (this.textureRefs.get(cacheKey) ?? 0) + 1)
     let pending = this.textures.get(cacheKey)
     if (!pending) {
-      const asked = this.used > this.memoryBudget * SHARP_BELOW ? this.sizeAt(this.makingAt) : this.textureSize
+      const asked = this.stage || this.used > this.memoryBudget * SHARP_BELOW ? this.sizeAt(this.makingAt) : this.textureSize
       pending = this.readTexture(key, asked)
         .then((data) => {
           // Released again while it was being read: nobody is waiting for it.
@@ -449,7 +460,10 @@ export class PropLoader implements PathResources {
 
   /** How large a texture has to be at a distance. */
   private sizeAt(distance: number) {
-    if (this.stage) return this.textureSize
+    if (this.stage) {
+      const pixels = (this.stage.focal * TEXTURE_SPAN) / Math.max(1, distance)
+      return Math.min(this.textureSize, Math.max(TEXTURE_LEAST, 2 ** Math.ceil(Math.log2(pixels))))
+    }
     const part = distance < TEXTURE_NEAR ? 1 : distance < TEXTURE_MIDDLE ? 2 : 4
     return Math.max(Math.min(TEXTURE_LEAST, this.textureSize), this.textureSize / part)
   }
@@ -457,7 +471,7 @@ export class PropLoader implements PathResources {
   /** Reads textures again at the size their distance asks for: nearest first while there is room, else those that are too large. */
   private resizeTextures() {
     this.resizes = []
-    if (this.used < this.memoryBudget * SHARP_BELOW && ![...this.textureLevels.values()].some((x) => x.asked !== this.textureSize)) {
+    if (!this.stage && this.used < this.memoryBudget * SHARP_BELOW && ![...this.textureLevels.values()].some((x) => x.asked !== this.textureSize)) {
       return
     }
     const distances = new Map<string, { key: string; linear: boolean; distance: number }>()
@@ -472,7 +486,7 @@ export class PropLoader implements PathResources {
       }
     }
     const isRoomy = this.used < this.memoryBudget * GROW_BELOW
-    const isSpare = this.used < this.memoryBudget * SHARP_BELOW
+    const isSpare = !this.stage && this.used < this.memoryBudget * SHARP_BELOW
     const jobs = this.resizes
     for (const [id, { key, linear, distance }] of distances) {
       const level = this.textureLevels.get(id)
@@ -499,7 +513,7 @@ export class PropLoader implements PathResources {
 
   /** Keeps a few going; the next plan lists them anew. */
   private pumpResizes() {
-    while (this.resizing < RESIZES && this.resizes.length > 0 && !this.cancelled) {
+    while (this.resizing < (this.stage ? STAGE_RESIZES : RESIZES) && this.resizes.length > 0 && !this.cancelled) {
       const job = this.resizes.pop()!
       if (job.size > (this.textureLevels.get(job.id)?.asked ?? Infinity) && this.used >= this.memoryBudget * GROW_BELOW) {
         continue
@@ -626,7 +640,7 @@ export class PropLoader implements PathResources {
     let pending = this.templates.get(path)
     if (!pending) {
       pending = this.read(() => this.client.prefab(path))
-        .then((x) => x && { ...x, items: [...x.items, ...x.shadows] })
+        .then((x) => x && { ...x, items: [...x.items, ...(x.items.some((item) => item.lodCull === undefined) ? x.shadows.map(everCasting) : x.shadows)] })
         .catch(() => {
           // Not for good: whatever was in the way may be gone the next time.
           this.templates.delete(path)
@@ -1378,7 +1392,17 @@ export class PropLoader implements PathResources {
   /** Even with everything out that matters less, there is too little memory for all of it. */
   get isShort() {
     if (this.isStageNew) return false
-    return this.reach < 1 || this.full || (this.used > this.memoryBudget * STAGE_FULL && this.waiting > 0)
+    if (this.reach < 1 || this.full) return true
+    // How much all of it takes shows long before the memory is full, and what barely fits still does.
+    const { used, memoryBudget: budget } = this
+    const most = !this.stage || this.waiting === 0 || used < budget * STAGE_GUESS ? Infinity : used < budget * STAGE_FULL ? STAGE_OVER : STAGE_MOST
+    return this.guess > budget * most
+  }
+
+  /** How much everything takes that is or will be there, going by what is. */
+  private get guess() {
+    const { length: loaded } = this.loaded
+    return (this.used * (loaded + this.waiting + this.inFlight)) / Math.max(1, loaded)
   }
 
   /** How many things came in so far, and how many are still to come. Null until it is known what a new scene needs. */
@@ -1410,6 +1434,15 @@ export class PropLoader implements PathResources {
     const dy = Math.max(chunk.min.y - camera.y, 0, camera.y - chunk.max.y)
     const dz = Math.max(chunk.min.z - camera.z, 0, camera.z - chunk.max.z)
     return Math.sqrt(dx * dx + dy * dy + dz * dz)
+  }
+
+  /** How far away its textures are. Those of pictures and videos count as nearer when they are on something large, as one may cover all of it. */
+  private textureDistance(chunk: Chunk, camera: THREE.Vector3) {
+    const distance = this.distanceTo(chunk, camera)
+    if (!this.stage || !chunk.template) return distance
+    let radius = 0
+    for (const item of chunk.template.items) radius = Math.max(radius, (this.meshRadius.get(item.mesh) ?? 0) * itemScale(item))
+    return Math.max(0, distance - chunk.extent) * Math.min(1, TEXTURE_SPAN / (2 * radius * chunk.maxScale || 1))
   }
 
   /** How far out the chunk is within the range it loads in: 0 at the camera, 1 where it starts to load. */
@@ -1535,7 +1568,7 @@ export class PropLoader implements PathResources {
       this.resized = now
       const distances = new Map<string, number>()
       for (const chunk of this.loaded.slice()) {
-        const distance = this.distanceTo(chunk, camera)
+        const distance = this.textureDistance(chunk, camera)
         for (const key of chunk.materialKeys) {
           if (distance < (distances.get(key) ?? Infinity)) {
             distances.set(key, distance)
@@ -1844,7 +1877,7 @@ export class PropLoader implements PathResources {
       }
       let materials: Map<string, MaterialEntry | null>
       try {
-        materials = await this.acquireMaterials(materialKeys, this.distanceTo(chunk, this.camera))
+        materials = await this.acquireMaterials(materialKeys, this.textureDistance(chunk, this.camera))
       } catch (ex) {
         this.releaseMeshes(meshKeys)
         throw ex
@@ -1860,7 +1893,7 @@ export class PropLoader implements PathResources {
     } else {
       // Merged content: decoded and baked in the merge worker by mesh key, so its meshes never
       // pass through the render thread; only the finished buffers come back.
-      const materials = await this.acquireMaterials(materialKeys, this.distanceTo(chunk, this.camera))
+      const materials = await this.acquireMaterials(materialKeys, this.textureDistance(chunk, this.camera))
       if (this.cancelled || !this.inRange(chunk, this.camera)) {
         this.releaseMaterials(materialKeys)
         this.learned(group, learning)

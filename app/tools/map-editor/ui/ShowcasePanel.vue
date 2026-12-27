@@ -5,7 +5,7 @@ import { editorKey } from '../editor'
 import { makeLogo } from '../model/brand'
 import { keysOf, type Move, MOVES } from '../model/camera-path'
 import { urlOf } from '../model/pictures'
-import { CORNERS, DISTANCE, FOV, freeName, type Keyframe, lengthOf, type Look, markOf, nextId, PICTURE_SIZES, ROLL, type Scene, SECONDS, shapeOf, SHAPES, type Shot, type ShowcaseData, sizeIn, sizeOf, usedOf, VIDEO_SIZES } from '../model/showcase'
+import { CORNERS, DISTANCE, FOV, freeName, type Keyframe, lengthOf, type Look, markOf, nextId, PICTURE_SIZES, ROLL, type Scene, SECONDS, shapeOf, SHAPES, type Shot, type ShowcaseData, sizeIn, sizeOf, STILL, type Still, stillNow, usedOf, VIDEO_SIZES } from '../model/showcase'
 import RangeField from './RangeField.vue'
 import ShowcaseTarget from './ShowcaseTarget.vue'
 import { askQuality, QUALITIES, useShowcase } from './use-showcase'
@@ -28,6 +28,9 @@ async function viewNow(): Promise<Keyframe | null> {
   return { ...here, thumb: await own.snap() }
 }
 
+/** Keeps the moment everything stands still at, if it does. */
+const stillHere = (): { still?: Still } => ({ still: showcase.still ?? undefined })
+
 // ---------- Pictures ----------
 
 const shot = computed(() => data.value.shots.find((x) => x.id === showcase.shot) ?? null)
@@ -42,19 +45,19 @@ async function keepShot() {
   if (!here) return
   const { shots } = data.value
   const id = nextId(shots)
-  set('Keep shot', { shots: [...shots, { ...here, id, hour, name: freeName(shots, 'Shot'), ...lookHere(shot.value) }] })
+  set('Keep shot', { shots: [...shots, { ...here, id, hour, name: freeName(shots, 'Shot'), ...stillHere(), ...lookHere(shot.value) }] })
   showcase.shot = id
 }
 
 async function updateShot() {
   const { hour } = view
   const here = await viewNow()
-  if (here) setShot({ ...here, hour })
+  if (here) setShot({ ...here, hour, ...stillHere() })
 }
 
 function goToShot(x: Shot) {
   showcase.shot = x.id
-  studio.value?.go(x, x.hour)
+  studio.value?.go(x, x.hour, x.still)
 }
 
 // ---------- Video ----------
@@ -80,7 +83,7 @@ const setScene = (change: Partial<Scene>, series = '') => set('Change scene', { 
 function addScene(keys: Keyframe[], label: string) {
   const { scenes } = data.value
   const id = nextId(scenes)
-  set('Add scene', { scenes: [...scenes, { id, name: label || freeName(scenes, 'Scene'), hour: view.hour, seconds: SECONDS.usual, isEased: true, keys, ...lookHere(scene.value) }] })
+  set('Add scene', { scenes: [...scenes, { id, name: label || freeName(scenes, 'Scene'), hour: view.hour, seconds: SECONDS.usual, isEased: true, keys, ...stillHere(), ...lookHere(scene.value) }] })
   showcase.scene = id
 }
 
@@ -113,7 +116,7 @@ async function addKey() {
 async function updateKey() {
   const { hour } = view
   const here = await viewNow()
-  if (here && scene.value) setScene({ hour, keys: scene.value.keys.map((x, i) => (i === key.value ? here : x)) })
+  if (here && scene.value) setScene({ hour, ...stillHere(), keys: scene.value.keys.map((x, i) => (i === key.value ? here : x)) })
 }
 
 function removeKey() {
@@ -126,13 +129,13 @@ function goToKey(i: number) {
   const { value: own } = scene
   if (!own) return
   key.value = i
-  studio.value?.go(own.keys[i], own.hour)
+  studio.value?.go(own.keys[i], own.hour, own.still)
 }
 
 function pickScene(x: Scene) {
   if (showcase.scene === x.id) return void (showcase.scene = null)
   showcase.scene = x.id
-  if (x.keys[0]) studio.value?.go(x.keys[0], x.hour)
+  if (x.keys[0]) studio.value?.go(x.keys[0], x.hour, x.still)
 }
 
 function switchScene(id: number, isUsed: boolean) {
@@ -152,6 +155,18 @@ function copyScene() {
   set('Duplicate scene', { scenes: scenes.toSpliced(place.value + 1, 0, { ...scene.value!, id, name: freeName(scenes, 'Scene') }) })
   showcase.scene = id
 }
+
+/** Belongs to the shot or scene that is picked, like its time of day. */
+function setStill(still: Still | null) {
+  showcase.still = still
+  const change = { still: still ?? undefined }
+  if (showcase.isVideo) return void (scene.value && setScene(change, 'still'))
+  if (shot.value) setShot(change, 'still')
+}
+const pause = (isPaused: boolean) => setStill(isPaused ? stillNow(studio.value?.now ?? 0) : null)
+// Also follows what is undone.
+const picked = computed(() => (showcase.isVideo ? scene.value : shot.value))
+watch(() => picked.value && JSON.stringify(picked.value.still ?? null), (still) => still && (showcase.still = JSON.parse(still)))
 
 const playScene = () => scene.value && studio.value?.play([scene.value], data.value.look)
 const playAll = () => (showcase.isPlaying ? studio.value?.stop() : studio.value?.play(used.value, data.value.look, data.value.video.join, data.value.outro.isOn ? data.value.outro.seconds : 0))
@@ -215,6 +230,8 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
       <RangeField :model-value="showcase.fov" label="Field of view" :min="FOV.least" :max="FOV.most" unit="°" @update:model-value="(value) => (showcase.fov = value)" />
       <RangeField :model-value="showcase.roll" label="Tilt" :min="ROLL.least" :max="ROLL.most" unit="°" @update:model-value="(value) => (showcase.roll = value)" />
       <RangeField v-model="view.hour" label="Time of day" :min="0" :max="24" :step="0.25" is-clock />
+      <label class="check" title="Trees, plants, water, clouds, fire, smoke and windmills stand still. It is saved with the shot or scene that is picked"><input type="checkbox" :checked="!!showcase.still" :disabled="!studio" @change="pause(isOn($event))" /> Pause wind and motion</label>
+      <RangeField v-if="showcase.still" :model-value="showcase.still.at" label="Moment" :min="0" :max="STILL.seconds" :step="STILL.step" unit="s" @update:model-value="(at) => setStill({ from: showcase.still!.from, at })" />
     </section>
 
     <template v-if="showcase.tab === 'pictures'">

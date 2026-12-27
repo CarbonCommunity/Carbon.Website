@@ -671,8 +671,9 @@ export class PropRenderer {
     if (band.min * this.stretch > bySize) {
       return 0
     }
+    if (this.stage && isStandIn(item)) return 0
     const end = band.max * this.stretch
-    return Math.min(bySize, band.standIn > 0 && !isStandIn(item) ? Math.min(end, this.standInAt(band) + band.standInRadius * 2 * Math.max(1, this.stretch)) : end)
+    return Math.min(bySize, band.standIn > 0 && !this.stage && !isStandIn(item) ? Math.min(end, this.standInAt(band) + band.standInRadius * 2 * Math.max(1, this.stretch)) : end)
   }
 
   /** From where to where such an item is drawn. */
@@ -841,7 +842,7 @@ export class PropRenderer {
         }
         batch.segments++
         batch.instances += shown.length
-        record.segments.push({ id: nextSegment++, batch, band, isStandIn: isStandIn(item), lod: owner.lod, count: shown.length, matrices, spheres, centers, wholes, seen: new Int32Array(shown.length), minRadius, maxRadius, isBuried, impostor: band.max === Infinity ? cards : null })
+        record.segments.push({ id: nextSegment++, batch, band, isStandIn: isStandIn(item), lod: owner.lod, count: shown.length, matrices, spheres, centers, wholes, seen: new Int32Array(shown.length), minRadius, maxRadius, isBuried, impostor: band.max === Infinity && !item.isShadowOnly ? cards : null })
       }
       // A mesh none of whose submeshes had a material draws nothing: don't keep its buffers.
       for (const key of [geometryKey, item.mesh]) {
@@ -1256,6 +1257,11 @@ export class PropRenderer {
     this.pickAnew()
   }
 
+  /** Whether a monument is far enough away for its stand-in. In pictures and videos none ever is. */
+  private isWholeFar(x: number, y: number, z: number, band: LodBand, cx: number, cy: number, cz: number) {
+    return !this.stage && Math.hypot(x - cx, y - cy, z - cz) - band.standInRadius > this.standInAt(band)
+  }
+
   private away(x: number, y: number, z: number, cx: number, cy: number, cz: number) {
     return this.stage ? this.stage.distance(x, y, z) : Math.hypot(x - cx, y - cy, z - cz)
   }
@@ -1379,7 +1385,7 @@ export class PropRenderer {
           this.pickFrom(next, segment, near, near + o.radius * 2, seen === 2, cx, cy, cz)
         }
       }
-      if (o.cards?.impostor.ready) {
+      if (o.cards?.impostor.ready && !stage) {
         this.writeCards(o.cards, near, near + o.radius * 2, seen === 2, cx, cy, cz)
       }
       for (const s of o.statics) {
@@ -1501,7 +1507,7 @@ export class PropRenderer {
     const stretch = this.stretch
     const { band, whole, cell } = s
     if (whole) {
-      const isFar = this.away(whole.x, whole.y, whole.z, cx, cy, cz) - band.standInRadius > this.standInAt(band)
+      const isFar = this.isWholeFar(whole.x, whole.y, whole.z, band, cx, cy, cz)
       if (s.isStandIn) {
         return isFar || (!this.stage && !isWholeReady(s.owner.lod))
       }
@@ -1583,8 +1589,10 @@ export class PropRenderer {
     const detailFactor = this.settings.detailFactor * this.reach
     const stretch = this.stretch
     const fade = this.fadeOf(segment)
+    // Pictures and videos have the real model at any distance.
+    const last = segment.impostor?.ready && !this.stage ? segment.impostor.start * this.cardStretch : band.max * stretch
     // The shader has the exact distances of what fades. The list only has to have it for as long as it holds.
-    const end = fade ? fade[2] + reach.slack : Math.min(segment.impostor?.ready ? segment.impostor.start * this.cardStretch : band.max * stretch, band.cull * this.cullScale)
+    const end = fade ? fade[2] + reach.slack : Math.min(last, band.cull * this.cullScale)
     if (near >= end || near > segment.maxRadius * detailFactor) return
     const start = fade ? fade[0] - reach.slack : bandStart(band, segment.lod) * stretch
     if (far < start) return
@@ -1610,7 +1618,7 @@ export class PropRenderer {
         continue
       }
       if (wholes) {
-        const isFar = this.away(wholes[i * 3], wholes[i * 3 + 1], wholes[i * 3 + 2], cx, cy, cz) - band.standInRadius > this.standInAt(band)
+        const isFar = this.isWholeFar(wholes[i * 3], wholes[i * 3 + 1], wholes[i * 3 + 2], band, cx, cy, cz)
         if (segment.isStandIn ? !isFar && (!!this.stage || isWholeReady(segment.lod)) : isFar) {
           continue
         }
@@ -1693,7 +1701,7 @@ export class PropRenderer {
             continue
           }
           if (wholes) {
-            const isFar = this.away(wholes[i * 3], wholes[i * 3 + 1], wholes[i * 3 + 2], cx, cy, cz) - band.standInRadius > this.standInAt(band)
+            const isFar = this.isWholeFar(wholes[i * 3], wholes[i * 3 + 1], wholes[i * 3 + 2], band, cx, cy, cz)
             if (segment.isStandIn ? !isFar && (!!this.stage || isWholeReady(segment.lod)) : isFar) {
               continue
             }

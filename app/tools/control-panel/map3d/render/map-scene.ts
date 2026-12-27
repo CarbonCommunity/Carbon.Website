@@ -122,6 +122,15 @@ const STAGE_VIEWS = 40
 
 const MIRROR = new THREE.Matrix4().makeScale(1, 1, -1)
 
+/** One moment of all that moves by itself: `at` seconds into a stretch of time that begins `from` seconds after the map was opened. */
+export interface Still {
+  from: number
+  at: number
+}
+
+/** How many pixels a metre takes up from a metre away, in a picture this high (px) with this angle from top to bottom (degrees). */
+export const focalOf = (height: number, fov: number) => height / 2 / Math.tan((fov * THREE.MathUtils.DEG2RAD) / 2)
+
 /**
  * A readable name for a three.js program: built-in shaders start their cache key with the shader
  * id (depth, physical, …); custom ones go by material name.
@@ -1495,7 +1504,8 @@ export class MapScene {
       camera.updateMatrixWorld()
       return new THREE.Frustum().setFromProjectionMatrix(new THREE.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse).multiply(MIRROR))
     })
-    return new Stage(way.map(({ position: [x, y, z] }) => [x, y, -z]), focus, shadows, views, () => this.environment.lightDirection)
+    const focal = way.reduce((most, { fov }) => Math.max(most, focalOf(this.canvasSize.y, fov)), 0)
+    return new Stage(way.map(({ position: [x, y, z] }) => [x, y, -z]), focus, shadows, views, () => this.environment.lightDirection, focal)
   }
 
   /** Of the things on the map, how many came in so far and how many are still to come. */
@@ -1507,6 +1517,20 @@ export class MapScene {
   get isShortOfMemory() {
     return !!this.loader?.isShort
   }
+
+  /** Wind, water, clouds and everything else that moves by itself stand still at this moment, until it is null again. */
+  get still() {
+    return this.stillAt
+  }
+
+  set still(still: Still | null) {
+    this.stillAt = still
+    this.pacer.wake()
+  }
+
+  private stillAt: Still | null = null
+  /** The time everything that moves by itself is at (s). */
+  now = 0
 
   private isBlind = false
   private shadowView: ShadowView | null = null
@@ -1620,6 +1644,7 @@ export class MapScene {
 
   private draw(dt: number, time: number, frameStart: number, interval: number) {
     const { isFilming } = this
+    const moment = (this.now = this.still ? this.still.from + this.still.at : time)
     const profiler = frameProfiler
     profiler.begin()
     if (isFilming || this.ride) {
@@ -1679,7 +1704,7 @@ export class MapScene {
     profiler.lap('props')
     this.loader?.update(this.cameraUnity, this.frustum)
     profiler.lap('loader')
-    this.loader?.motion?.update(dt, this.cameraUnity, this.frustum, isFilming)
+    this.loader?.motion?.update(moment, this.cameraUnity, this.frustum, isFilming)
     this.loader?.lights.setHour(this.hour)
     this.loader?.lights.update(this.cameraUnity)
     const { x, y, z } = this.cameraUnity
@@ -1689,10 +1714,10 @@ export class MapScene {
     if (this.water) this.water.group.visible = hasWater && !this.isSurfaceHidden
     const isInWater = hasWater && this.field && type === 0 && y > this.ground.heightAt(x, z)
     this.environment.setCamera(hasVolumes ? type : 0, dt, isInWater ? Math.max(0, this.ground.waterAt(x, z) - y) : 0)
-    this.environment.update(this.camera, this.controls.target, time, dt)
-    this.water?.update(time, this.environment.waterLighting, this.frustum, volumes?.dry ?? [], this.cameraUnity)
+    this.environment.update(this.camera, this.controls.target, moment, dt)
+    this.water?.update(moment, this.environment.waterLighting, this.frustum, volumes?.dry ?? [], this.cameraUnity)
     this.shared.rustWind.value.z = 1
-    this.shared.rustWind.value.w = time
+    this.shared.rustWind.value.w = moment
     profiler.lap('sky')
 
     // All main-thread streaming work shares one budget a frame, in order of what matters most:
@@ -1726,7 +1751,7 @@ export class MapScene {
       this.terrain?.caster.place(shadowView.center.x, shadowView.center.z, shadowView.radius)
     }
     const { sceneTarget } = this.post
-    this.environment.updateClouds(this.settings.clouds, this.camera, time, this.canvasSize.x, this.canvasSize.y, sceneTarget)
+    this.environment.updateClouds(this.settings.clouds, this.camera, moment, this.canvasSize.x, this.canvasSize.y, sceneTarget)
     this.water?.beforeDraw(sceneTarget)
     this.renderer.setRenderTarget(this.post.sceneTarget)
     this.post.begin(this.camera)
