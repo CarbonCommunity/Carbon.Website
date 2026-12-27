@@ -127,6 +127,8 @@ export interface ShadowTiles {
   setFilm: (size: number | null) => void
   /** Before one of those for pictures and videos is drawn, with how far it reaches and how far the next finer one does (m). */
   onTile: ((radius: number, inner: number) => void) | null
+  /** Once, after the shadows of the next picture: `draw` draws those of another light, without what moves. */
+  next: ((draw: (light: THREE.DirectionalLight) => void) => void) | null
 }
 
 /** Has the renderer draw all sizes whenever the light's shadows are drawn. The camera is set up for the widest one. */
@@ -195,6 +197,7 @@ export function useShadowTiles(renderer: THREE.WebGLRenderer, light: THREE.Direc
   const tiles: ShadowTiles = {
     moving,
     onTile: null,
+    next: null,
     setFilm(size) {
       if (size === (isFilm ? shadow.mapSize.x : null)) return
       moving.reset()
@@ -205,7 +208,7 @@ export function useShadowTiles(renderer: THREE.WebGLRenderer, light: THREE.Direc
     },
   }
 
-  map.render = (lights, scene, view) => {
+  const drawShadows: typeof map.render = (lights, scene, view) => {
     if (!map.enabled || !lights.includes(light)) return render(lights, scene, view)
     if (!shadow.needsUpdate) {
       render(lights, scene, view)
@@ -240,6 +243,21 @@ export function useShadowTiles(renderer: THREE.WebGLRenderer, light: THREE.Direc
       moving.show()
     }
     drawMoving(lights, view)
+  }
+
+  map.render = (lights, scene, view) => {
+    drawShadows(lights, scene, view)
+    const { next } = tiles
+    if (!next) return
+    tiles.next = null
+    // Things may have been sent to the graphics card for the shadows already, and three.js does that once a frame.
+    renderer.info.render.frame++
+    moving.hide()
+    try {
+      next((other) => render([other], scene, view))
+    } finally {
+      moving.reveal()
+    }
   }
   return tiles
 }

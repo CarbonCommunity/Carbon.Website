@@ -537,7 +537,7 @@ const SPECULAR_SETUP = /* glsl */ `
 material.metalness = 0.0;
 material.specularColor = rustSurf.specular;
 material.specularColorBlended = rustSurf.specular;
-material.diffuseContribution = diffuseColor.rgb * ( 1.0 - rustMax3( rustSurf.specular ) );
+material.diffuseContribution = material.diffuseColor * ( 1.0 - rustMax3( rustSurf.specular ) );
 `
 
 // Unity applies occlusion to indirect light only.

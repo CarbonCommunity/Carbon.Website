@@ -147,8 +147,8 @@ if (hasHoles > 0.5 && texture2D(tAlpha, vCasterUv).r < 0.5) discard;`
     return mesh
   }
 
-  /** Around a point (Unity space) for shadows that reach this far from it, and with the rest of the map if it `isWhole`. */
-  place(x: number, z: number, radius: number, isWhole = false) {
+  /** Around a point (Unity space) for shadows that reach this far from it, with the rest of the map if it `isWhole`, and as high as it is seen if it `isExact`. */
+  place(x: number, z: number, radius: number, isWhole = false, isExact = false) {
     if (isWhole && !this.whole) {
       this.whole = this.make(WHOLE_QUADS, this.wholeBox)
       this.mesh.add(this.whole)
@@ -163,7 +163,7 @@ if (hasHoles > 0.5 && texture2D(tAlpha, vCasterUv).r < 0.5) discard;`
     const size = radius * 2 * CASTER_WIDE
     const cell = size / CASTER_QUADS
     // On its own grid, so its shadows don't move along.
-    this.box.value.set(Math.round(x / cell) * cell, Math.round(z / cell) * cell, size, 0.5 + cell * 0.35)
+    this.box.value.set(Math.round(x / cell) * cell, Math.round(z / cell) * cell, size, isExact ? 0 : 0.5 + cell * 0.35)
   }
 
   dispose() {

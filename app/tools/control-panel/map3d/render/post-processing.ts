@@ -485,6 +485,14 @@ function pass(fragmentShader: string, uniforms: Record<string, THREE.IUniform>, 
   return new THREE.ShaderMaterial({ vertexShader: FULLSCREEN_VERTEX, fragmentShader, uniforms, defines, depthTest: false, depthWrite: false, toneMapped: false })
 }
 
+/** The weather between the camera and the scene (see Precipitation). */
+export interface AirLook {
+  scene: THREE.Scene
+  isFalling: boolean
+  mirror: THREE.ShaderMaterial
+  isWet: boolean
+}
+
 /**
  * The scene renders into a multisampled HDR target (linear, no tone mapping) with a depth texture;
  * this turns it into the final image: shaded corners and volumetric haze at half resolution, bloom, colour grading
@@ -499,6 +507,8 @@ export class PostProcessing {
   private readonly fogBlurTarget = target(1, 1)
   /** Rain and snow, which smoothing over several frames would wipe away: its light, and in alpha what it lets through. */
   private readonly airTarget = target(1, 1)
+  private readonly mirrorTarget = target(1, 1)
+  private readonly mirrorBlurTarget = target(1, 1)
   private readonly occlusionTarget = target(1, 1)
   private readonly occlusionBlurTarget = target(1, 1)
   /** The shading so far, and the target the next frame's goes to. */
@@ -515,6 +525,7 @@ export class PostProcessing {
   private readonly quadCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1)
   private readonly fog: THREE.ShaderMaterial
   private readonly blur: THREE.ShaderMaterial
+  private readonly lay: THREE.ShaderMaterial
   private readonly prefilter: THREE.ShaderMaterial
   private readonly down: THREE.ShaderMaterial
   private readonly up: THREE.ShaderMaterial
@@ -581,6 +592,7 @@ export class PostProcessing {
     )
     this.occlusion = pass(OCCLUSION_FRAGMENT, { tDepth: { value: depthTexture }, unproject: { value: new THREE.Vector4() }, texel: { value: new THREE.Vector2() }, frame: { value: 0 }, sunView: { value: new THREE.Vector3() } }, { SAMPLES: OCCLUSION_SAMPLES, CONTACT_STEPS })
     this.blur = pass(FOG_BLUR, { tInput: { value: this.fogTarget.texture }, texel: { value: new THREE.Vector2() }, tDepth: { value: depthTexture }, unproject: { value: this.occlusion.uniforms.unproject.value } })
+    this.lay = pass('uniform sampler2D tInput;\nvarying vec2 vUv;\nvoid main() {\n  gl_FragColor = texture2D(tInput, vUv);\n}', { tInput: { value: this.mirrorBlurTarget.texture } })
     this.occlusionBlur = pass(OCCLUSION_BLUR, { tInput: { value: this.occlusionTarget.texture }, texel: { value: new THREE.Vector2() } })
     this.steady = pass(OCCLUSION_STEADY, {
       tInput: { value: this.occlusionTarget.texture },
@@ -684,6 +696,8 @@ export class PostProcessing {
     this.fogTarget.setSize(hw, hh)
     this.fogBlurTarget.setSize(hw, hh)
     this.airTarget.setSize(width, height)
+    this.mirrorTarget.setSize(hw, hh)
+    this.mirrorBlurTarget.setSize(hw, hh)
     this.occlusionTarget.setSize(hw, hh)
     this.occlusionBlurTarget.setSize(hw, hh)
     for (let i = 0; i < BLOOM_LEVELS; i++) {
@@ -700,13 +714,15 @@ export class PostProcessing {
     this.renderer.render(this.quadScene, this.quadCamera)
   }
 
-  /** For what is drawn over the finished scene: how far away that is, by its depth. */
-  get depth() {
-    return { tDepth: { value: this.sceneTarget.depthTexture }, unproject: this.occlusion.uniforms.unproject }
+  private readonly finished = { value: null as THREE.Texture | null }
+
+  /** For what is drawn over the finished scene: that itself, and how far away it is, by its depth. */
+  get picture() {
+    return { tFinished: this.finished, tDepth: { value: this.sceneTarget.depthTexture }, unproject: this.occlusion.uniforms.unproject }
   }
 
-  /** `air` is what falls in front of the scene, in a scene of its own. Its materials multiply what is behind by 1 - alpha. */
-  private drawAir(air: THREE.Scene | null, camera: THREE.PerspectiveCamera) {
+  /** What lies over the scene: what wet floors mirror of it, and in front of that what falls, in a scene of its own. Its materials multiply what is behind by 1 - alpha. */
+  private drawAir(air: AirLook | null, camera: THREE.PerspectiveCamera) {
     this.composite.uniforms.hasAir.value = air ? 1 : 0
     if (!air) return
     const { renderer } = this
@@ -715,8 +731,25 @@ export class PostProcessing {
     renderer.setClearColor(0, 1)
     renderer.setRenderTarget(this.airTarget)
     renderer.clear()
-    renderer.render(air, camera)
     renderer.setClearColor(this.clearColor, alpha)
+    if (air.isWet) {
+      // Its shader needs the camera's turn as well as its place.
+      const { mirrorTarget, mirrorBlurTarget, quadCamera, blur } = this
+      air.mirror.uniforms.toView.value.setFromMatrix4(camera.matrixWorldInverse)
+      this.draw(air.mirror, mirrorTarget)
+      const input = blur.uniforms.tInput.value
+      blur.uniforms.tInput.value = mirrorTarget.texture
+      blur.uniforms.texel.value.set(1 / mirrorTarget.width, 1 / mirrorTarget.height)
+      this.draw(blur, mirrorBlurTarget)
+      blur.uniforms.tInput.value = input
+      this.draw(this.lay, this.airTarget)
+    }
+    if (!air.isFalling) return
+    const { autoClear } = renderer
+    renderer.autoClear = false
+    renderer.setRenderTarget(this.airTarget)
+    renderer.render(air.scene, camera)
+    renderer.autoClear = autoClear
   }
 
   private readonly clearColor = new THREE.Color()
@@ -741,12 +774,12 @@ export class PostProcessing {
    * Call after the scene was rendered into sceneTarget: draws the finished frame to the canvas.
    * groundHeight is the ground (or sea) right under the camera.
    */
-  render(camera: THREE.PerspectiveCamera, groundHeight: number, input: VolumetricInput, look: LensLook | null = null, isFilming = false, air: THREE.Scene | null = null) {
+  render(camera: THREE.PerspectiveCamera, groundHeight: number, input: VolumetricInput, look: LensLook | null = null, isFilming = false, air: AirLook | null = null) {
     this.frame = (this.frame + 1) % 64
     // What shaders get as the camera's place is that of the one that draws.
     this.quadCamera.position.copy(camera.position)
     const scene = this.smoothing.resolve(camera, (material, output) => this.draw(material, output)) ?? this.sceneTarget.texture
-    this.composite.uniforms.tScene.value = this.prefilter.uniforms.tScene.value = scene
+    this.composite.uniforms.tScene.value = this.prefilter.uniforms.tScene.value = this.finished.value = scene
     // Smoothed over time it is as large as the canvas already.
     if (scene === this.sceneTarget.texture) this.composite.uniforms.texel.value.set(1 / this.width, 1 / this.height)
     else this.composite.uniforms.texel.value.set(1 / this.fullWidth, 1 / this.fullHeight)
@@ -855,6 +888,9 @@ export class PostProcessing {
     this.fogTarget.dispose()
     this.fogBlurTarget.dispose()
     this.airTarget.dispose()
+    this.mirrorTarget.dispose()
+    this.mirrorBlurTarget.dispose()
+    this.lay.dispose()
     this.occlusionTarget.dispose()
     this.occlusionBlurTarget.dispose()
     this.steadyTargets.forEach((history) => history.dispose())

@@ -1,9 +1,8 @@
 import * as THREE from 'three'
-import { COVER_GLSL, COVER_REACH, type RainCover } from './rain-cover'
-import type { WeatherState } from './weather'
+import { COVER_GLSL, type RainCover } from './rain-cover'
+import { WET, type WeatherState } from './weather'
+import { createWetMirror } from './wet-mirror'
 
-/** The most a drop's streak grows while the camera flies (m/s). */
-const FASTEST = 30
 /** Kinds of drops and flakes that differ in speed. */
 const PACES = [0.8, 0.95, 1.1, 1.25]
 /** Clouds are up there (m): nothing falls above them. */
@@ -42,7 +41,7 @@ float inFront(float soft) {
 
 const DROP_VERTEX = /* glsl */ `
 ${SEEDS}
-uniform vec3 way; // a drop's own, less the camera's (m/s)
+uniform vec3 way; // where a drop falls to (m/s)
 uniform vec4 look; // width, how long it is drawn (s), and how much of it shows
 varying float vFar;
 varying vec2 vUv;
@@ -51,7 +50,7 @@ void main() {
   vUv = uv;
   vec3 at = placeOf(seed, vec3(0.0));
   float far = distance(at, cameraPosition);
-  bool isIn = seed.w * 4.0 - floor(seed.w * 4.0) < amount && coverOf(at.xz).z < at.y;
+  bool isIn = seed.w * 4.0 - floor(seed.w * 4.0) < amount && isOpen(at);
   // Never thinner than a pixel, only fainter.
   float width = look.x * (0.8 + 0.4 * seed.x);
   float least = far * height * 1.1;
@@ -87,17 +86,27 @@ void main() {
   float number = floor(turn);
   vAge = turn - number;
   vec2 chance = fract(sin(number * vec2(12.9898, 78.233) + seed.zw * 311.7) * 43758.5453);
-  // More of them close by, where they are seen.
-  float far = ${COVER_REACH.toFixed(2)} * pow(chance.x, 0.8);
-  vec4 land = coverOf(cameraPosition.xz + far * vec2(cos(chance.y * 6.2832), sin(chance.y * 6.2832)));
-  vec3 at = vec3(land.x, land.z, land.y);
+  // Half of them close by, where they are seen. Each stays where it is while the camera moves on.
+  float reach = seed.x < 0.5 ? 14.0 : 48.0;
+  vec2 middle = vec2(dot(cameraPosition, rainRight), dot(cameraPosition, rainUp));
+  vec2 spot = chance * reach;
+  spot += reach * floor((middle - spot) / reach + 0.5);
+  vec2 off = abs(spot - middle) / reach;
+  vShown = seed.w < amount ? mix(0.12, 0.34, seed.y) * (1.0 - smoothstep(0.35, 0.5, max(off.x, off.y))) : 0.0;
+  vec3 at;
+  vec3 normal;
+  if (vShown <= 0.0 || !findLanding(rainRight * spot.x + rainUp * spot.y, at, normal)) {
+    vShown = 0.0;
+    gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+    return;
+  }
   float size = mix(0.08, 0.22, seed.z);
-  vShown = land.w > 0.5 && seed.w < amount ? mix(0.12, 0.34, seed.y) * (1.0 - smoothstep(0.6, 1.0, far / ${COVER_REACH.toFixed(2)})) : 0.0;
   vUv = uv;
-  vec3 right = vec3(viewMatrix[0].x, viewMatrix[1].x, viewMatrix[2].x);
-  vec3 up = normalize(mix(vec3(0.0, 1.0, 0.0), vec3(viewMatrix[0].y, viewMatrix[1].y, viewMatrix[2].y), 0.35));
-  vec3 p = at + (right * (uv.x - 0.5) + up * (uv.y - 0.3)) * size;
-  gl_Position = vShown > 0.0 ? projectionMatrix * viewMatrix * vec4(p, 1.0) : vec4(2.0, 2.0, 2.0, 1.0);
+  // It stands on what it hit, turned to the camera.
+  vec3 up = normalize(mix(normal, vec3(viewMatrix[0].y, viewMatrix[1].y, viewMatrix[2].y), 0.3));
+  vec3 right = normalize(cross(up, cameraPosition - at) + 1e-5);
+  vec3 p = at + normal * 0.03 + (right * (uv.x - 0.5) + up * (uv.y - 0.3)) * size;
+  gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0);
   vFar = gl_Position.w;
 }`
 
@@ -140,7 +149,7 @@ void main() {
   float far = distance(at, cameraPosition);
   float size = mix(look.x, look.y, seed.y);
   float least = far * height * 2.4;
-  bool isIn = seed.w * 4.0 - floor(seed.w * 4.0) < amount && coverOf(at.xz).z < at.y;
+  bool isIn = seed.w * 4.0 - floor(seed.w * 4.0) < amount && isOpen(at);
   float share = min(1.0, size / least);
   vShown = isIn ? look.w * (0.5 + 0.5 * seed.z) * share * share * edge(at) * smoothstep(softness * 0.3, softness, far) : 0.0;
   size = max(size, least);
@@ -215,8 +224,18 @@ const quad = (count: number, random: () => number) => {
 export class Precipitation {
   /** Drawn over the finished one. */
   readonly scene = new THREE.Scene()
-  /** Whether there is anything to draw in it. */
   isFalling = false
+  /** Draws what puddles and wet floors mirror. */
+  readonly mirror: THREE.ShaderMaterial
+  /** Whether anything is wet enough for that. */
+  isWet = false
+  /** Whether there is anything to draw over the scene: water mirrors for as long as it hasn't dried. */
+  get isSeen() {
+    return this.isFalling || this.isWet
+  }
+
+  /** Where it falls to (m/s). */
+  readonly falls = new THREE.Vector3(0, -9, 0)
   private readonly layers: Layer[]
   private readonly light = { value: new THREE.Color() }
   private readonly snow = { value: new THREE.Color() }
@@ -224,17 +243,16 @@ export class Precipitation {
   private readonly time = { value: 0 }
   private readonly height = { value: 0.001 }
   private moment: number | null = null
-  private readonly lastCamera = new THREE.Vector3()
-  private readonly speed = new THREE.Vector3()
   private readonly way = new THREE.Vector3()
   private looks: PrecipitationLooks = {}
 
-  /** `depth` is that of what stands behind it. */
+  /** `picture` is what stands behind it. */
   constructor(
-    private readonly cover: RainCover,
-    depth: Record<string, THREE.IUniform>
+    cover: RainCover,
+    picture: Record<string, THREE.IUniform>
   ) {
     this.scene.name = 'Weather'
+    this.mirror = createWetMirror(cover, picture)
     let state = 7
     // The same ones every time.
     const random = () => {
@@ -247,12 +265,12 @@ export class Precipitation {
         vertexShader: shaders[0],
         fragmentShader: shaders[1],
         uniforms: {
-          ...depth,
+          ...picture,
           box: { value: new THREE.Vector3(...box) },
           moved: { value: moved },
           amount: { value: 0 },
           height: this.height,
-          tCover: { value: cover.texture },
+          ...cover.uniforms,
           way: { value: this.way },
           look: { value: new THREE.Vector4(...look) },
           light: rest.isDust ? this.sand : rest.isSnow ? this.snow : this.light,
@@ -286,7 +304,7 @@ export class Precipitation {
       layer(5200, [20, 14, 20], [DROP_VERTEX, DROP_FRAGMENT], [0.012, 0.05, 0.5, 0], { falls: 9, carried: 1, amount: rain }),
       // Further off they are only seen many at a time.
       layer(11000, [64, 32, 64], [DROP_VERTEX, DROP_FRAGMENT], [0.02, 0.08, 0.5, 0], { falls: 10, carried: 1, amount: rain }),
-      layer(900, [1, 1, 1], [SPLASH_VERTEX, SPLASH_FRAGMENT], [0, 0, 0, 0], { picture: 'splash', falls: 0, carried: 0, amount: rain }),
+      layer(1600, [1, 1, 1], [SPLASH_VERTEX, SPLASH_FRAGMENT], [0, 0, 0, 0], { picture: 'splash', falls: 0, carried: 0, amount: rain }),
       layer(7000, [26, 16, 26], [FLAKE_VERTEX, FLAKE_FRAGMENT], [0.07, 0.16, 0.35, 1], { picture: 'flake', falls: 1.6, carried: 0.8, amount: snow, isSnow: true, tiles: 4 }),
       layer(12000, [70, 32, 70], [FLAKE_VERTEX, FLAKE_FRAGMENT], [0.12, 0.24, 0.5, 1], { picture: 'flake', falls: 1.8, carried: 0.8, amount: snow, isSnow: true, tiles: 4, softness: 10 }),
       layer(70, [44, 16, 44], [FLAKE_VERTEX, FLAKE_FRAGMENT], [7, 9, 0.6, 0.22], { picture: 'puff', falls: 0.7, carried: 1.2, amount: snow, tiles: 5, softness: 6 }),
@@ -307,7 +325,7 @@ export class Precipitation {
   }
 
   /** `wind` is where it blows (three.js's x and z), `fall` what comes down here, `air` the color of the haze and `sun` what the sun adds to it. */
-  update(camera: THREE.PerspectiveCamera, moment: number, dt: number, weather: WeatherState, fall: { rain: number; snow: number }, wind: THREE.Vector2, light: { air: THREE.Color; sun: THREE.Color }, pixels: number, isPatient: boolean) {
+  update(camera: THREE.PerspectiveCamera, moment: number, weather: WeatherState, fall: { rain: number; snow: number }, wind: THREE.Vector2, light: { air: THREE.Color; sun: THREE.Color }, pixels: number) {
     const { position } = camera
     const isHere = position.y < CLOUDS
     let isAny = false
@@ -328,17 +346,12 @@ export class Precipitation {
       })
     }
     this.isFalling = isAny
-    if (!isAny) {
-      this.lastCamera.copy(position)
-      return
-    }
-    this.cover.update(position, isPatient)
-    // Streaks lean against whoever flies through them. A jump to somewhere else isn't flying.
-    const flown = this.lastCamera.sub(position).negate()
-    if (dt > 0 && flown.length() < 200 * dt) this.speed.lerp(flown.divideScalar(dt).clampLength(0, FASTEST), 1 - Math.exp(-dt * 8))
-    else this.speed.set(0, 0, 0)
-    this.lastCamera.copy(position)
-    this.way.set(wind.x * drift, -9, wind.y * drift).sub(this.speed)
+    this.isWet = isHere && WET.x > 0.02
+    // Snow drifts about, and dust is everywhere: neither comes from one side.
+    this.falls.set(wind.x * drift * fall.rain, -9, wind.y * drift * fall.rain)
+    if (!isAny) return
+    // Only the wind has them lean, also for whoever flies through them.
+    this.way.set(wind.x * drift, -9, wind.y * drift)
     // Far too large for what the graphics card counts with, after a day.
     this.time.value = moment % 3600
     this.height.value = (2 * Math.tan((camera.fov * THREE.MathUtils.DEG2RAD) / 2)) / Math.max(1, pixels)
@@ -349,6 +362,7 @@ export class Precipitation {
 
   dispose() {
     this.setLooks({})
+    this.mirror.dispose()
     for (const { mesh } of this.layers) {
       mesh.geometry.dispose()
       mesh.material.dispose()

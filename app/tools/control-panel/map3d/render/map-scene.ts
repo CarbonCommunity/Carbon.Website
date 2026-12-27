@@ -168,9 +168,8 @@ interface Flight {
 const DEEP = 15
 /** Nothing in the deep sea is higher than this above the water (m). */
 const LAND_FROM = 120
-/** A camera this low (m) that stays for this long (ms) has rain stop at the roofs around it. */
-const ROOFS_FROM = 60
-const ROOFS_WAIT = 400
+/** From this far above the ground (m) nobody sees where rain lands. */
+const RAIN_LANDS = 150
 /** There has to be this much room above a place to stand on (m). */
 const HEADROOM = 2
 const LAND_TIME = 6
@@ -368,7 +367,7 @@ export class MapScene {
     this.environment = new SkyEnvironment(this.renderer, this.scene)
     this.environment.setShadows(settings.shadows)
     this.post = new PostProcessing(this.renderer, this.postSettings(settings))
-    this.precipitation = new Precipitation(this.rainCover, this.post.depth)
+    this.precipitation = new Precipitation(this.rainCover, this.post.picture)
     this.environment.setFogAmount(settings.fog ?? 1)
     this.pacer.goal = settings.frameGoal
     this.warmup = new ShaderWarmup(this.renderer, this.scene, this.camera, this.budget)
@@ -582,15 +581,10 @@ export class MapScene {
     return { rain: rain * fall.rain, snow: rain * fall.snow, wind: Math.max(CALM.wind, Math.min(1, wind)), waves: Math.max(CALM.waves, ocean) }
   }
 
-  private readonly rainCover = new RainCover(
-    (x, z, out) => {
-      const land = this.ground.heightAt(x, z)
-      const water = this.ground.waterAt(x, z)
-      out.y = Math.max(land, water)
-      out.isWater = water > land + 0.02
-    },
-    (x, from, z, length) => this.collision?.raycast(x, from, z, 0, -1, 0, length)?.distance ?? null
-  )
+  private readonly rainCover = new RainCover((x, z) => {
+    const water = this.ground.waterAt(x, z)
+    return water > this.ground.heightAt(x, z) + 0.02 ? water : null
+  })
   private readonly precipitation: Precipitation
   private readonly lightning = new Lightning()
   private readonly windWay = new THREE.Vector2()
@@ -618,22 +612,44 @@ export class MapScene {
       this.struck = strike.id
       if (strike.age < 0.2) this.ambience?.thunder(strike)
     }
-    WET.x = weather.wetness * environment.fall.rain
+    // The desert gets half the rain, and is soaked by that too.
+    WET.x = weather.wetness * Math.min(1, environment.fall.rain * 2)
+    WET.y = Math.min(1, weather.fall * environment.fall.rain)
+    // Far too large for what the graphics card counts with, after a day.
+    WET.z = moment % 3600
     this.water?.setWeather(weather.swell, weather.fall * environment.fall.rain)
     const wind = this.shared.rustWind.value
     wind.z = weather.sway
     wind.w = moment
   }
 
-  private updatePrecipitation(dt: number, moment: number) {
-    const { environment, camera, cameraUnity, collision } = this
+  private updatePrecipitation(moment: number) {
+    const { environment, camera } = this
     const { weather, fall } = environment
-    // Roofs around a camera that flies are only looked for where it stays a while.
-    const isFalling = weather.fall > 0 || weather.dust > 0
-    if (isFalling && collision && !this.walking && cameraUnity.y - this.ground.heightAt(cameraUnity.x, cameraUnity.z) < ROOFS_FROM && (this.isFilming || performance.now() - this.movedAt > ROOFS_WAIT)) collision.update(cameraUnity.x, cameraUnity.z)
     const { x, y } = this.shared.rustWind.value
     this.windWay.set(x, -y)
-    this.precipitation.update(camera, moment, dt, weather, fall, this.windWay, environment.airLight, this.canvasSize.y, this.isFilming)
+    this.precipitation.update(camera, moment, weather, fall, this.windWay, environment.airLight, this.canvasSize.y)
+  }
+
+  /** Has what rain lands on drawn along with the next picture, when it is elsewhere or something changed. */
+  private findRainCover() {
+    const { precipitation, rainCover, props, terrain, cameraUnity, environment } = this
+    const { position } = this.camera
+    const height = cameraUnity.y - this.ground.heightAt(cameraUnity.x, cameraUnity.z)
+    if (!precipitation.isSeen || height > RAIN_LANDS || !rainCover.isDue(position, precipitation.falls, props.version, this.isFilming)) return
+    environment.shadowTiles.next = (draw) => {
+      const view = rainCover.viewFrom(position)
+      props.updateCasters(view)
+      props.beginShadows()
+      if (!this.isInShadowPass) this.paths?.beginShadows()
+      this.isInShadowPass = true
+      if (terrain?.canCast) {
+        const { x, y, z } = view.direction
+        terrain.caster.mesh.visible = true
+        terrain.caster.place(cameraUnity.x - (x / y) * height, cameraUnity.z - (z / y) * height, view.radius * 1.3, false, true)
+      }
+      rainCover.draw(position, props.version, this.renderer.capabilities.reversedDepthBuffer, draw)
+    }
   }
 
   private readonly isCalm = matchMedia('(prefers-reduced-motion: reduce)').matches
@@ -1896,7 +1912,7 @@ export class MapScene {
     this.environment.setCamera(hasVolumes ? type : 0, dt, isInWater ? Math.max(0, this.ground.waterAt(x, z) - y) : 0)
     this.updateWeather(dt, moment)
     this.environment.update(this.camera, this.controls.target, moment, dt)
-    this.updatePrecipitation(dt, moment)
+    this.updatePrecipitation(moment)
     this.water?.update(moment, this.environment.waterLighting, this.frustum, volumes?.dry ?? [], this.cameraUnity)
     profiler.lap('sky')
 
@@ -1935,6 +1951,7 @@ export class MapScene {
     this.water?.beforeDraw(sceneTarget)
     this.renderer.setRenderTarget(this.post.sceneTarget)
     this.post.begin(this.camera)
+    this.findRainCover()
     this.renderer.render(this.scene, this.camera)
     if (this.isInShadowPass) {
       this.isInShadowPass = false
@@ -1949,7 +1966,7 @@ export class MapScene {
     const sceneTriangles = this.renderer.info.render.triangles
     const field = this.field
     const groundUnderCamera = field ? field.surfaceAt(this.camera.position.x, -this.camera.position.z) : this.controls.target.y
-    this.post.render(this.camera, groundUnderCamera, this.environment.volumetricInput, this.lensLook, isFilming, this.precipitation.isFalling ? this.precipitation.scene : null)
+    this.post.render(this.camera, groundUnderCamera, this.environment.volumetricInput, this.lensLook, isFilming, this.precipitation.isSeen ? this.precipitation : null)
     if (!isFilming) this.onDrawn?.()
     this.gpuTimer.end()
     if (programList.length > programs) {

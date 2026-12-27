@@ -141,7 +141,7 @@ export function fallOf(weights: ArrayLike<number>) {
   return { rain: (1 - arid / 2) * (1 - arctic), snow: arctic }
 }
 
-/** For every lit material: x is how wet everything under the open sky is. */
+/** For every lit material: x is how wet everything under the open sky is, y how much rain falls on it, and z the time (s). */
 export const WET = { x: 0, y: 0, z: 0, w: 0 }
 export const WET_UNIFORMS = { weatherWet: { value: WET } }
 
@@ -154,25 +154,76 @@ float wetNoise( vec2 p ) {
 	vec4 h = fract( sin( vec4( dot( i, vec2( 12.9898, 78.233 ) ), dot( i + vec2( 1.0, 0.0 ), vec2( 12.9898, 78.233 ) ), dot( i + vec2( 0.0, 1.0 ), vec2( 12.9898, 78.233 ) ), dot( i + 1.0, vec2( 12.9898, 78.233 ) ) ) ) * 43758.5453 );
 	return mix( mix( h.x, h.y, f.x ), mix( h.z, h.w, f.x ), f.y );
 }
+// Where water stands on level ground.
+float wetPuddles( vec2 at ) {
+	return smoothstep( 0.5, 0.66, wetNoise( at * 0.23 ) * 0.65 + wetNoise( at * 0.9 ) * 0.35 );
+}
+// The slope of the rings that drops make in standing water: one at a time in each cell.
+vec2 wetRings( vec2 p ) {
+	vec2 cell = floor( p );
+	vec2 chance = fract( sin( vec2( dot( cell, vec2( 127.1, 311.7 ) ), dot( cell, vec2( 269.5, 183.3 ) ) ) ) * 43758.5453 );
+	float turn = weatherWet.z * mix( 1.1, 1.7, chance.y ) + chance.x * 9.0;
+	float age = fract( turn );
+	vec2 spot = 0.3 + 0.4 * fract( chance.yx * 17.0 + floor( turn ) * vec2( 0.618, 0.414 ) );
+	vec2 away = p - cell - spot;
+	float far = length( away );
+	float ring = ( far - age * 0.3 ) * 14.0;
+	return away / max( far, 1e-3 ) * sin( ring * 3.0 ) * exp( - ring * ring ) * ( 1.0 - age ) * step( chance.x, weatherWet.y );
+}
 `
 
-/** Goes where a lit material knows what it is made of. Rain makes it darker and smooth, and stands in puddles where it is level. */
+/** Goes where a lit material knows what it is made of. Rain makes it darker and smooth, covers it in a film of water, and stands in puddles where it is level. */
 export const WET_SURFACE = /* glsl */ `
+float wetFilm = 0.0;
+vec3 wetNormal = normal;
+float wetRough = 1.0;
+float wetSmooth = 0.0;
 if ( weatherWet.x > 0.0 ) {
 	vec3 wetAt = cameraPosition - transpose( mat3( viewMatrix ) ) * vViewPosition;
 	float wetUp = ( vec4( normal, 0.0 ) * viewMatrix ).y;
 	// Snow stays as it is, and so does what is indoors.
 	float wet = weatherWet.x * envVolumeLight( vec3( wetAt.xy, - wetAt.z ) ).x;
-	wet *= 1.0 - smoothstep( 0.45, 0.75, min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ) );
+	wet *= 1.0 - smoothstep( 0.72, 0.9, min( diffuseColor.r, min( diffuseColor.g, diffuseColor.b ) ) );
 	float wetSoaked = wet * ( 0.3 + 0.7 * smoothstep( -0.2, 0.5, wetUp ) );
 	vec3 wetFlat = normalize( cross( dFdx( vViewPosition ), dFdy( vViewPosition ) ) );
 	float wetLevel = smoothstep( 0.965, 0.995, abs( ( vec4( wetFlat, 0.0 ) * viewMatrix ).y ) );
-	float wetPuddle = wetLevel <= 0.0 ? 0.0 : wet * wetLevel * smoothstep( 0.56, 0.74, wetNoise( wetAt.xz * 0.23 ) * 0.65 + wetNoise( wetAt.xz * 0.9 ) * 0.35 ) * ( 1.0 - smoothstep( 60.0, 160.0, length( vViewPosition ) ) );
+	float wetPuddle = wetLevel <= 0.0 ? 0.0 : wet * wetLevel * wetPuddles( wetAt.xz ) * ( 1.0 - smoothstep( 60.0, 160.0, length( vViewPosition ) ) );
 	float wetDark = mix( 1.0, 0.62, wetSoaked ) * mix( 1.0, 0.72, wetPuddle );
 	material.diffuseColor *= wetDark;
 	material.diffuseContribution *= wetDark;
-	material.roughness = mix( material.roughness, max( 0.24, material.roughness * 0.5 ), wetSoaked * 0.8 );
+	float wetFar = length( vViewPosition );
+	material.roughness = mix( material.roughness, max( 0.2, material.roughness * 0.38 ), wetSoaked );
 	material.roughness = mix( material.roughness, 0.07, wetPuddle );
-	normal = normalize( mix( normal, ( viewMatrix * vec4( 0.0, 1.0, 0.0, 0.0 ) ).xyz, wetPuddle * 0.9 ) );
+	vec3 wetTop = vec3( 0.0, 1.0, 0.0 );
+	if ( wetPuddle > 0.01 && weatherWet.y > 0.0 && wetFar < 30.0 ) {
+		vec2 slope = wetRings( wetAt.xz * 3.1 ) + wetRings( wetAt.zx * 4.3 + 7.7 );
+		wetTop.xz += slope * 0.3 * ( 1.0 - smoothstep( 12.0, 30.0, wetFar ) );
+	}
+	normal = normalize( mix( normal, ( viewMatrix * vec4( wetTop, 0.0 ) ).xyz, wetPuddle * 0.9 ) );
+	// The film lies over the small bumps, thinner in some places than in others.
+	wetNormal = normalize( mix( normal, nonPerturbedNormal, 0.6 * ( 1.0 - wetPuddle ) ) );
+	wetFilm = wetSoaked * mix( 0.45, 1.0, max( wetPuddle, smoothstep( 0.25, 0.65, wetNoise( wetAt.xz * 1.7 + wetAt.y * 1.3 ) ) ) );
+	wetSmooth = wetPuddle;
+	wetRough = min( 1.0, mix( 0.1, 0.32, smoothstep( 15.0, 150.0, wetFar ) ) * ( 1.0 - 0.4 * wetPuddle ) + geometryRoughness );
 }
+`
+
+/** Goes where a lit material has added up its light, before rooms dim it: what the water on it mirrors of the sky. */
+export const WET_SHINE = /* glsl */ `
+#if defined( STANDARD ) && defined( USE_ENVMAP ) && defined( RE_IndirectSpecular )
+if ( wetFilm > 0.0 ) {
+	float wetFacing = saturate( dot( wetNormal, geometryViewDir ) );
+	float wetMirror = wetFilm * min( 0.11 + 0.89 * pow( 1.0 - wetFacing, 4.5 ), mix( 0.6, 0.95, wetSmooth ) );
+	#ifdef RUST_WIND
+		// Blades and leaves only hold drops.
+		wetMirror = min( wetMirror, 0.05 );
+	#endif
+	// Low over the ground there are hills and trees to mirror, not the sky.
+	float wetSky = ( vec4( reflect( - geometryViewDir, wetNormal ), 0.0 ) * viewMatrix ).y;
+	float wetUnder = 1.0 - wetMirror;
+	reflectedLight.directDiffuse *= wetUnder;
+	reflectedLight.indirectDiffuse *= wetUnder;
+	reflectedLight.indirectSpecular = reflectedLight.indirectSpecular * wetUnder + getIBLRadiance( geometryViewDir, wetNormal, wetRough ) * mix( 0.35, 1.15, smoothstep( -0.05, 0.4, wetSky ) ) * wetMirror;
+}
+#endif
 `

@@ -70,10 +70,14 @@ export class MovingShadows {
     }
   }
 
-  /** All shadows of the world were drawn again. */
-  show() {
+  reveal() {
     for (const object of this.hidden) object.visible = true
     this.hidden.length = 0
+  }
+
+  /** All shadows of the world were drawn again. */
+  show() {
+    this.reveal()
     for (const { patches } of this.movers.values()) for (const patch of patches) if (patch) patch.isUsed = false
     for (const patch of this.left) patch.isUsed = false
     this.hasNews = true
