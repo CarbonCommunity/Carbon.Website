@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, inject, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef, watch } from 'vue'
 import { editorKey } from '../editor'
+import { addNote } from '../model/notes'
 import { readableName } from '../model/prefabs'
 import type { MenuItem } from './menus'
 
@@ -29,6 +30,7 @@ const items = computed<MenuItem[]>(() => {
         { name: 'Paste here', key: 'Ctrl V', isOff: !editor.canPaste.value, run: () => ((editor.tool.value = 'select'), editor.paste(spot)) },
         { name: 'Place a prefab here', key: 'Shift P', isOff: !editor.prefabs.isKnown.value, run: () => (editor.quick.value = { use: 'place', at: spot }) },
         { name: 'Measure from here', key: 'D', run: () => ((editor.tool.value = 'measure'), (editor.measured.value = [spot])) },
+        { name: 'Pin a note here', key: 'Q', run: () => addNote(editor, spot) },
       ]
     : []
   const shows: MenuItem[] = [

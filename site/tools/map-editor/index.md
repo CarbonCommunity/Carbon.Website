@@ -72,9 +72,19 @@ Everyone can change everything, and Ctrl Z only takes back what you did yourself
 
 The map goes directly from your computer to theirs, so the people you share with can see your IP address, and you theirs. A small relay run by Carbon helps the computers find each other and never sees the map. To learn its own address, your browser asks a public server of Cloudflare or Google. Some company and mobile networks don't allow direct connections. Joining doesn't work there.
 
+## Pin notes to the map
+
+Open **Notes** on the left, or press Q, and click a place to pin a note there: what is still to do, why something stands where it does, or a question for somebody else. Give it a title, a text and a color. A right click on the map has **Pin a note here** too.
+
+The pins are small so they don’t cover the map. Point at one to read it, click it to change it, and drag it to move it. The list in the panel, the search (Ctrl K) and the **Hierarchy** take you to each of them, and they show on the whole map (M). Shift Q hides them. They are never in the pictures and videos of **Showcase**.
+
+Notes are saved in the map file, and everyone who edits the map with you sees them. The game doesn't show them to players, but anyone who has the file can read them in the editor. Delete what shouldn't get out before you put the map on a server.
+
 ## Make pictures and a video for a store page
 
 Open **Showcase** on the left, or press Y. The bright frame is what the picture will show. Shots, scenes, the watermark and the outro are saved in the map file, so they are there again when you or somebody else opens it. Servers ignore them.
+
+**Pause wind and motion** makes trees, water, clouds, fire and smoke stand still. Slide **Moment** to pick how they look, over 30 seconds. It is saved with the shot or scene that is picked.
 
 **Pictures**
 
@@ -105,7 +115,7 @@ Set how much **vignette**, **motion blur** and **depth of field** there is, or d
 
 Put your name or logo in a corner of the pictures and the video. The outro comes at the end of the video, with a title, a line of text and your logo. Your next map starts with the same ones. A shot or scene can have its own watermark, or none: pick it at **For**, as with the look.
 
-**Quality** is about your computer, not the map. **High** uses the finest models and textures of the game and a lot of memory, **Low** is for computers with little of it. In each of them, everything a scene shows is loaded before its first frame, so nothing pops in. Deep in tunnels and bunkers the world above is left out, as nobody can see it, so those are ready much sooner. A video takes longer to make than it plays. Open Rust's folder first, or the pictures only show the land and plain shapes.
+**Quality** is about your computer, not the map. **High** uses the finest models of the game, also far away, with textures as sharp as they show, and a lot of memory. **Low** is for computers with little of it. Trees far away are real models in all of them. If not everything fits into the memory, things far away get a little simpler. In each of them, everything a scene shows is loaded before its first frame, so nothing pops in. Deep in tunnels and bunkers the world above is left out, as nobody can see it, so those are ready much sooner. A video takes longer to make than it plays. Open Rust's folder first, or the pictures only show the land and plain shapes.
 
 ## Show Steam skins
 

@@ -18,13 +18,14 @@ export class Stage {
 
   private readonly sphere = new THREE.Sphere()
 
-  /** `path` are places along the way, close to each other, and `views` what the camera sees at some of them (Unity space). `focus` is what is looked at (three.js space), `shadows` how far around it everything counts (m), and `sun` is where the light comes from (Unity space). */
+  /** `path` are places along the way, close to each other, and `views` what the camera sees at some of them (Unity space). `focus` is what is looked at (three.js space), `shadows` how far around it everything counts (m), `sun` is where the light comes from (Unity space), and `focal` how many pixels a metre takes up from a metre away. */
   constructor(
     path: [number, number, number][],
     readonly focus: THREE.Vector3,
     readonly shadows: number,
     private readonly views: THREE.Frustum[],
-    private readonly sun: () => THREE.Vector3
+    private readonly sun: () => THREE.Vector3,
+    readonly focal: number
   ) {
     const step = Math.max(1, (path.length - 1) / (MOST - 1))
     for (let at = 0; at < path.length; at += step) this.places.push(...path[Math.round(at)])

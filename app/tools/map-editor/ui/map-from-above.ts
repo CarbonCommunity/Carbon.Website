@@ -6,6 +6,7 @@ import type { Vec3 } from '../format/world-file'
 import type { MapDocument } from '../model/document'
 import { heightOf } from '../model/grids'
 import { namedOn } from '../model/named'
+import { noteName, notesIn } from '../model/notes'
 import { routeKind, type RouteKind } from '../model/routes'
 import { MapPicture } from '../terrain/map-picture'
 
@@ -36,6 +37,8 @@ export interface MapFromAbove {
   underground: MapLayer<Underground>
   /** Only servers have one. */
   deepSea?: MapLayer<DeepSeaPlace[]>
+  /** Only in the editor. */
+  notes?: ComputedRef<{ name: string; color: string; position: Vec3 }[]>
 }
 
 const pictures = new WeakMap<MapDocument, MapPicture>()
@@ -97,6 +100,10 @@ export function fromAbove({ document, prefabs, selected }: Editor, isSea: MapFro
         if (!prefabs.isKnown.value) return { shows: null, why: 'Open Rust’s folder first. Its files say which tunnels these are' }
         const shows = buriedIn(map, prefabs)
         return shows ? { shows } : { shows: null, why: 'This map has no train tunnels or underwater labs' }
+      }),
+      notes: computed(() => {
+        void map.revision.value
+        return notesIn(map.logic.values()).map((x) => ({ name: noteName(x), color: x.color, position: x.position }))
       }),
     }
   })

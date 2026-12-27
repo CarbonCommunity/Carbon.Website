@@ -1,6 +1,6 @@
 import * as THREE from 'three'
 import { effectScope, watch } from 'vue'
-import type { FilmView, MapScene, ViewerSettings } from '../../control-panel/map3d/render/map-scene'
+import { type FilmView, focalOf, type MapScene, type ViewerSettings } from '../../control-panel/map3d/render/map-scene'
 import type { Navigation } from '../../control-panel/map3d/render/navigation'
 import { QUALITY, viewerSettings } from '../../control-panel/map3d/settings'
 import { skyAt } from '../../control-panel/map3d/world/places'
@@ -8,26 +8,37 @@ import type { Editor, RenderQuality } from '../editor'
 import type { Vec3 } from '../format/world-file'
 import { drawMark, drawOutro, drawVignette, loadLetters, logoImage } from '../model/brand'
 import { pathOf } from '../model/camera-path'
-import { type CameraView, FOV, type Join, lengthOf, type Look, markOf, PICTURE_SIZES, type Scene, type Shot, type ShowcaseData, coveredOf, sizeOf, VIDEO_SIZES, usedOf } from '../model/showcase'
+import { type CameraView, FOV, type Join, lengthOf, type Look, markOf, PICTURE_SIZES, type Scene, type Shot, type ShowcaseData, type Still, coveredOf, sizeOf, VIDEO_SIZES, usedOf } from '../model/showcase'
 import { startVideo } from './video-file'
 
 /**
- * Better than Max: nobody waits for the next frame. The first one has the largest textures there are, and the finest model
- * of everything taller than a dozen pixels in 4K: small things up to 500 m away, trees up to 3 km. Finer ones farther
- * away took twice the memory a card has, for nothing anyone could see. What still needs more memory than there is gets
- * the next one, for the whole scene.
+ * Better than Max: nobody waits for the next frame. Detail levels switch `stretch` times as far away as in the game, and
+ * what would be less than `least` pixels high is left out, both in a 4K picture with a usual lens. Textures are never larger
+ * than they show. What still needs more memory than there is gets the next one, for the whole scene, so the steps are small.
  */
 const BEST = [
-  { stretch: 40, textureSize: 8192, detail: 4 },
-  { stretch: 20, textureSize: 8192, detail: 3 },
-  { stretch: 12, textureSize: 4096, detail: 3 },
-  { stretch: 6, textureSize: 2048, detail: 2.4 },
-  { stretch: 2.4, textureSize: 1024, detail: 2.4 },
-  { stretch: 1.8, textureSize: 512, detail: 1.8 },
-].map((x) => ({ ...QUALITY.at(-1)!.values, environmentVolumes: true, frameGoal: 0, ...x }))
+  { stretch: 20, least: 2, textureSize: 8192 },
+  { stretch: 12, least: 3, textureSize: 4096 },
+  { stretch: 8, least: 4, textureSize: 4096 },
+  { stretch: 5, least: 5, textureSize: 2048 },
+  { stretch: 3.5, least: 7, textureSize: 2048 },
+  { stretch: 2.4, least: 9, textureSize: 1024 },
+  { stretch: 1.8, least: 12, textureSize: 512 },
+]
+/** That 4K picture: so many pixels for a metre from a metre away. Closer lenses and larger pictures show more. */
+const USUAL_FOCAL = 2000
+/** Of the scene's settings, 1 draws things up to this many times their radius away. */
+const DETAIL_UNIT = 160
+/** The other end of the largest map, from high up (m). */
+const VIEW_DISTANCE = 20_000
+
+function settingsFor({ stretch, least, textureSize }: (typeof BEST)[number], focal: number) {
+  return { ...QUALITY.at(-1)!.values, environmentVolumes: true, gameDistances: false, frameGoal: 0, viewDistance: VIEW_DISTANCE, textureSize, stretch: Math.max(1.6, (stretch * focal) / USUAL_FOCAL), detail: (focal * 2) / least / DETAIL_UNIT }
+}
+
 /** Where in the list above each quality begins, how much of the usual memory it takes, and how often a picture and a frame of a video are drawn. */
 const LEVELS: Record<RenderQuality, { from: number; memory: number; passes: number; framePasses: number }> = {
-  low: { from: 4, memory: 0.5, passes: 24, framePasses: 2 },
+  low: { from: 5, memory: 0.5, passes: 24, framePasses: 2 },
   medium: { from: 3, memory: 1, passes: 32, framePasses: 3 },
   high: { from: 0, memory: 2, passes: 48, framePasses: 3 },
 }
@@ -38,6 +49,8 @@ const LOOK_SHARE = 8
 const PLACES = 240
 /** Everything in view has to be there first. After this long it goes on without (ms). */
 const OPENING_MOST = 240_000
+/** So long for a map that was just opened to say what is on it (ms). */
+const LISTING_MOST = 60_000
 /** Light, fog and shadows follow the camera a moment later, so it always takes this long (ms). */
 const OPENING_LEAST = 1600
 /** So often in a row nothing more came in. */
@@ -133,6 +146,7 @@ export class Studio {
       watch([tool, () => showcase.roll], () => {
         if (!this.isPlaying) scene.setRoll(tool.value === 'showcase' ? showcase.roll : 0)
       })
+      watch([tool, () => showcase.still], () => (scene.still = tool.value === 'showcase' ? showcase.still : null))
       watch([tool, () => showcase.fov, () => showcase.frame], () => {
         if (tool.value !== 'showcase') this.stop()
         if (!this.isPlaying) scene.setLens(tool.value === 'showcase' ? this.widened(showcase.fov) : null)
@@ -168,13 +182,18 @@ export class Studio {
     return { position: flipped(camera.position.toArray()), target: flipped(controls.target.toArray()), fov: this.editor.showcase.fov, roll: this.editor.showcase.roll }
   }
 
+  /** The time wind and everything else that moves by itself is at (s). */
+  get now() {
+    return this.scene.now
+  }
+
   /** The height of the land or the sea. */
   heightAt = (x: number, z: number) => this.scene.field?.surfaceAt(x, z) ?? 0
 
   /** Flies there. */
-  go({ position, target, fov, roll }: CameraView, hour: number) {
+  go({ position, target, fov, roll }: CameraView, hour: number, still: Still | null = null) {
     this.stop()
-    Object.assign(this.editor.showcase, { fov, roll })
+    Object.assign(this.editor.showcase, { fov, roll, still })
     this.editor.view.hour = hour
     this.navigation.goTo({ position: flipped(position), target: flipped(target) })
   }
@@ -241,6 +260,7 @@ export class Studio {
       showcase.playing = parts[i]
       this.setLook(wayAt(parts[i].path, at, parts[i].seconds, look, showcase.fps), look)
       if (view.hour !== parts[i].hour) view.hour = parts[i].hour
+      showcase.still = parts[i].still ?? null
       showcase.fov = here.fov
       showcase.roll = here.roll
       showcase.dark = join === 'fade' ? darkness(at, parts[i].seconds, i === parts.length - 1 && rest > 0) : 0
@@ -278,16 +298,24 @@ export class Studio {
     this.stop()
     const most = scene.renderer.capabilities.maxTextureSize
     if (Math.max(width, height) > most) throw new Error('The graphics card can’t draw pictures that large.')
-    const settings = BEST.map((x) => ({ ...viewerSettings({ ...editor.graphics, fog: editor.view.fog }), ...x }))
-    scene.beginFilming(width, height, settings[LEVELS[editor.showcase.quality].from])
+    // Right after a map was opened, its objects aren't known yet, and it would look finished without them.
+    const start = performance.now()
+    while (editor.client.value && !scene.loader?.isListed && performance.now() - start < LISTING_MOST) {
+      signal.throwIfAborted()
+      await new Promise((resolve) => setTimeout(resolve, 100))
+    }
+    const usual = viewerSettings({ ...editor.graphics, fog: editor.view.fog })
+    const settingsAt = (quality: number, fov: number): ViewerSettings => ({ ...usual, ...settingsFor(BEST[quality], focalOf(height, fov)) })
+    scene.beginFilming(width, height, settingsAt(LEVELS[editor.showcase.quality].from, FOV.usual))
     try {
-      return await run(new FilmCamera(scene, signal, settings, LEVELS[editor.showcase.quality]))
+      return await run(new FilmCamera(scene, signal, settingsAt, LEVELS[editor.showcase.quality]))
     } finally {
       if (!scene.renderer.getContext().isContextLost()) {
         scene.endFilming()
         this.setLook(null)
         const { sun, moon } = skyAt(editor.view.hour)
         scene.setTime(sun, moon, editor.view.hour)
+        scene.still = editor.tool.value === 'showcase' ? editor.showcase.still : null
       }
     }
   }
@@ -303,6 +331,7 @@ export class Studio {
         const text = shots.length > 1 ? `${shot.name}, ${i + 1} of ${shots.length}` : shot.name
         const toLoad = shots.length - i
         camera.setHour(shot.hour)
+        this.scene.still = shot.still ?? null
         await camera.arrive([shot], (loading, canvas) => onProgress({ text, part: i / shots.length, loading, toLoad }, canvas))
         const { passes } = camera.level
         const look = shot.look ?? data.look
@@ -345,6 +374,7 @@ export class Studio {
           const text = `${scene.name}, ${i + 1} of ${scenes.length}`
           const toLoad = scenes.length - i
           camera.setHour(scene.hour)
+          this.scene.still = scene.still ?? null
           await camera.arrive(Array.from({ length: PLACES + 1 }, (_, x) => path(x / PLACES)), (loading, canvas) => onProgress({ text, part: done / all, loading, toLoad }, canvas))
           for (let frame = 0; frame < count; frame++) {
             const view = path(count > 1 ? frame / (count - 1) : 0)
@@ -404,7 +434,8 @@ class FilmCamera {
   constructor(
     private readonly scene: MapScene,
     private readonly signal: AbortSignal,
-    private readonly settings: ViewerSettings[],
+    /** For one of the list, and the closest lens (degrees). */
+    private readonly settingsAt: (quality: number, fov: number) => ViewerSettings,
     readonly level: (typeof LEVELS)[RenderQuality]
   ) {
     this.quality = level.from
@@ -435,11 +466,12 @@ class FilmCamera {
   /** After a cut: waits until everything is there that shows anywhere on the way, so nothing comes in later. */
   async arrive(way: CameraView[], onLoading: OnLoading) {
     const view = way[0]
+    const fov = Math.min(...way.map((x) => x.fov))
     let note = ''
     // What the last scene had no room for won't fit for this one either.
     for (; ; this.quality++) {
-      const isLast = this.quality === this.settings.length - 1
-      this.scene.setStage(way.map(filmView), this.settings[this.quality], this.level.memory)
+      const isLast = this.quality === BEST.length - 1
+      this.scene.setStage(way.map(filmView), this.settingsAt(this.quality, fov), this.level.memory)
       await this.settle(view, (loading, canvas) => onLoading({ ...loading, note }, canvas), !isLast)
       if (isLast || !this.scene.isShortOfMemory) break
       note = 'Not all of it fits into the memory, so things far away get simpler.'

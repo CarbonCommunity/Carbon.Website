@@ -398,9 +398,9 @@ export class MotionLayer {
     unit.shown = []
   }
 
-  /** Call every frame, before the lamps are updated. All in Unity's space. */
-  update(seconds: number, camera: THREE.Vector3, frustum: THREE.Frustum, isPatient: boolean) {
-    this.time += seconds
+  /** Call every frame, before the lamps are updated, with the time everything is at (s). All in Unity's space. */
+  update(time: number, camera: THREE.Vector3, frustum: THREE.Frustum, isPatient: boolean) {
+    this.time = time
     const now = performance.now()
     if (isPatient || now - this.looked > LOOK_EVERY || this.lookedFrom.distanceToSquared(camera) > 25) {
       this.looked = now

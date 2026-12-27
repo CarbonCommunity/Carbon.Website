@@ -54,8 +54,12 @@ const full = (n) => Math.round(n).toLocaleString('en-US')
 const hourText = (hour, long) => `${long ? `${dayText(dayOf(hour))}, ` : ''}${hour.slice(8)}:00`
 const short = (n) => (n < 10_000 ? full(n) : new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 }).format(n))
 const percent = (part, whole) => (whole ? `${((part / whole) * 100).toFixed(part / whole < 0.1 ? 1 : 0)}%` : '0%')
+/** A part of a whole, or null without a whole. */
+const shareOf = (part, whole) => (whole ? part / whole : null)
+const shareText = (share) => percent(share, 1)
 const dayText = (day, long) => new Date(`${day}T00:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric', ...(long && { year: 'numeric' }) })
 const kilobytes = (n) => (n < 1024 ? `${full(n)} KB` : n < 1024 ** 2 ? `${(n / 1024).toFixed(1)} MB` : `${(n / 1024 ** 2).toFixed(1)} GB`)
+const longDay = (day) => dayText(day, true)
 /** 20261226 as 2026-12-26. */
 const dayOf = (text) => `${text.slice(0, 4)}-${text.slice(4, 6)}-${text.slice(6, 8)}`
 const nameOf = (text) => (!text || text === '(not set)' ? UNKNOWN : text)
@@ -74,21 +78,60 @@ const hideTip = () => (tip.hidden = true)
 
 // ---------- Cards ----------
 
-function table(heads, rows) {
-  const isNumber = (i) => heads[i][1]
-  return el('div', { class: 'scroll', tabindex: 0 }, el('table', {},
-    el('thead', {}, el('tr', {}, ...heads.map(([name], i) => el('th', { class: isNumber(i) ? 'number' : undefined }, name)))),
-    el('tbody', {}, ...rows.map((row) => el('tr', {}, ...row.map((x, i) => el('td', { class: isNumber(i) ? 'number' : undefined }, x)))))))
+/** What each table is sorted by, for the title of its card, so that it stays when new numbers come in. */
+const sorts = new Map()
+const { compare } = new Intl.Collator('en-US', { numeric: true, sensitivity: 'base' })
+
+/**
+ * A table that can be sorted by each column. Heads are [name, how to write a value, if it reads as words], and columns without a way to write them are words.
+ * Rows have the plain values, null for unknown ones. Gives a function that makes the table for the card with some title.
+ */
+const table = (heads, rows) => (title) => {
+  const classOf = ([, write, isWords]) => (write && !isWords ? 'number' : undefined)
+  const body = el('tbody', {})
+  const cells = heads.map((head, i) => el('th', { class: classOf(head), scope: 'col' }, el('button', { type: 'button', onclick: () => sortBy(i) }, head[0])))
+  /** Numbers start with the largest, words with A. */
+  const startsDown = (i) => typeof rows.find((row) => row[i] !== null)?.[i] === 'number'
+
+  /** The first click sorts, the second turns it around, and the third goes back to how it was. */
+  function sortBy(i) {
+    const [name] = heads[i]
+    const sort = sorts.get(title)
+    if (sort?.name !== name) sorts.set(title, { name, isDown: startsDown(i) })
+    else if (sort.isDown === startsDown(i)) sorts.set(title, { name, isDown: !sort.isDown })
+    else sorts.delete(title)
+    fill()
+  }
+  function fill() {
+    const sort = sorts.get(title)
+    const at = heads.findIndex(([name]) => name === sort?.name)
+    cells.forEach((cell, i) => (i === at ? cell.setAttribute('aria-sort', sort.isDown ? 'descending' : 'ascending') : cell.removeAttribute('aria-sort')))
+    const sorted = at < 0 ? rows : [...rows].sort(({ [at]: a }, { [at]: b }) => {
+      // Unknown values stay at the end both ways.
+      if (a === null || b === null) return (a === null) - (b === null)
+      return (typeof a === 'number' ? a - b : compare(a, b)) * (sort.isDown ? -1 : 1)
+    })
+    body.replaceChildren(...sorted.map((row) => el('tr', {}, ...row.map((x, i) => el('td', { class: classOf(heads[i]) }, x === null ? '–' : (heads[i][1]?.(x) ?? x))))))
+  }
+  fill()
+  return el('div', { class: 'scroll', tabindex: 0 }, el('table', {}, el('thead', {}, el('tr', {}, ...cells)), body))
 }
 
 /** A chart that can also be read as a table. */
 function card(title, hint, size, chart, asTable) {
-  const node = el('section', { class: `card ${size}` })
+  const node = el('section', { class: `card ${size}`, 'data-title': title })
   const body = el('div', {})
-  const top = el('div', { class: 'top' }, el('div', {}, el('h3', {}, title), hint ? el('p', { class: 'hint' }, hint) : null))
+  const grip = el('button', { type: 'button', class: 'grip', title: 'Drag to move', 'aria-label': `Move ${title}. Use the arrow keys.`, onkeydown: (event) => {
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key]
+    if (!step) return
+    event.preventDefault()
+    nudge(node, step)
+    grip.focus()
+  } })
+  const top = el('div', { class: 'top', onpointerdown: (event) => grab(event, node) }, el('div', {}, el('h3', {}, title), hint ? el('p', { class: 'hint' }, hint) : null), grip)
   node.append(top, body)
   if (!chart) {
-    body.append(asTable || el('p', { class: 'note' }, asTable === null ? 'Google couldn’t answer this one.' : 'Nothing in this range.'))
+    body.append(asTable ? asTable(title) : el('p', { class: 'note' }, asTable === null ? 'Google couldn’t answer this one.' : 'Nothing in this range.'))
     return node
   }
   let isTable = false
@@ -98,10 +141,232 @@ function card(title, hint, size, chart, asTable) {
     hideTip()
     draw()
   } }, 'Table')
-  top.append(toggle)
-  const draw = () => body.replaceChildren(isTable ? asTable() : chart())
+  grip.before(toggle)
+  const draw = () => body.replaceChildren(isTable ? asTable()(title) : chart())
   draw()
   return node
+}
+
+// ---------- Arranging ----------
+
+/** How someone arranged the panels, as titles. Now and the ranges have different ones. */
+const layouts = (() => {
+  try { return JSON.parse(localStorage.getItem('layouts')) ?? {} } catch { return {} }
+})()
+/** The panels on the page: where they are, which view it is, and their usual order. */
+let panel = { grid: null, view: '', usual: [] }
+/** Done when the panel that is being dragged is let go. */
+let dragged = null
+const isMedium = matchMedia('(max-width: 1100px)')
+const isSmall = matchMedia('(max-width: 720px)')
+const isCalm = matchMedia('(prefers-reduced-motion: reduce)')
+const titleOf = (node) => node.dataset.title
+const resetLayout = el('button', { type: 'button', class: 'quiet reset', hidden: true, onclick: () => {
+  delete layouts[panel.view]
+  keep()
+  glide(() => {
+    panel.grid.append(...inOrder([...panel.grid.children], panel.usual))
+    snap()
+  })
+} }, 'Reset layout')
+
+function keep() {
+  try { localStorage.setItem('layouts', JSON.stringify(layouts)) } catch { /* Without storage it lasts until the page is closed. */ }
+  resetLayout.hidden = !layouts[panel.view]
+}
+
+/** Adds what only the second list has to the first, behind the same neighbor. */
+function merge(first, second) {
+  const all = [...first]
+  second.forEach((x, i) => { if (!all.includes(x)) all.splice(i ? all.indexOf(second[i - 1]) + 1 : 0, 0, x) })
+  return all
+}
+const inOrder = (cards, titles) => cards.sort((a, b) => titles.indexOf(titleOf(a)) - titles.indexOf(titleOf(b)))
+
+/** Remembers the order on the page. Panels that a filter hides right now keep their place. */
+function remember() {
+  layouts[panel.view] = merge([...panel.grid.children].map(titleOf), layouts[panel.view] ?? panel.usual)
+  keep()
+}
+
+/** Snaps panels to rows of 12 columns. Rows that aren't full are filled up by widening the narrowest panels in them. */
+function snap(cards = [...(panel.grid?.children ?? [])]) {
+  const [third, half] = isSmall.matches ? [12, 12] : isMedium.matches ? [6, 12] : [4, 6]
+  let row = []
+  const fill = () => {
+    for (let left = 12 - row.reduce((sum, x) => sum + x.span, 0); left > 0 && row.length; left--) row.reduce((a, b) => (b.span < a.span ? b : a)).span++
+    for (const { node, span } of row) {
+      node.style.gridColumn = `span ${span}`
+      node.classList.toggle('wide', span > third)
+    }
+    row = []
+  }
+  for (const node of cards) {
+    const span = node.classList.contains('full') ? 12 : node.classList.contains('half') ? half : third
+    if (row.reduce((sum, x) => sum + x.span, span) > 12) fill()
+    row.push({ node, span })
+  }
+  fill()
+}
+for (const x of [isMedium, isSmall]) x.addEventListener('change', () => snap())
+
+/** Lets panels glide to where a change puts them. */
+function glide(change) {
+  const cards = [...panel.grid.children]
+  const before = cards.map((x) => x.getBoundingClientRect())
+  for (const card of cards) for (const x of card.getAnimations()) x.cancel()
+  change()
+  if (isCalm.matches) return
+  cards.forEach((card, i) => {
+    const { left, top } = card.getBoundingClientRect()
+    const [x, y] = [before[i].left - left, before[i].top - top]
+    if (x || y) card.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 180, easing: 'ease-out' })
+  })
+}
+
+/** Moves a panel by one place, for the keyboard. */
+function nudge(node, step) {
+  const other = step < 0 ? node.previousElementSibling : node.nextElementSibling
+  if (!other || dragged) return
+  glide(() => {
+    if (step < 0) other.before(node)
+    else other.after(node)
+    snap()
+  })
+  remember()
+  node.scrollIntoView({ block: 'nearest' })
+}
+
+/** Drags a panel by its top. Fingers need the grip, as they scroll the page elsewhere. */
+function grab(event, node) {
+  const button = event.target.closest('button')
+  const isGrip = button?.classList.contains('grip')
+  if (event.button !== 0 || dragged || (button && !isGrip) || (event.pointerType === 'touch' && !isGrip)) return
+  const { grid } = panel
+  const { pointerId, clientX: startX, clientY: startY } = event
+  let [x, y] = [startX, startY]
+  /** The panels as they are shown. They only move in the document at the end, which would interrupt the drag. */
+  let order = [...grid.children]
+  let ghost = null
+  let box
+  let over = node
+  let letGo
+  let frame = 0
+  let ticked = 0
+
+  const under = () => {
+    const base = grid.getBoundingClientRect()
+    return order.find((card) => {
+      const left = base.left + card.offsetLeft - grid.offsetLeft
+      const top = base.top + card.offsetTop - grid.offsetTop
+      return x >= left && x < left + card.offsetWidth && y >= top && y < top + card.offsetHeight
+    })
+  }
+  const put = (cards) => glide(() => {
+    order = cards
+    order.forEach((card, i) => (card.style.order = i))
+    snap(order)
+  })
+  function start() {
+    box = node.getBoundingClientRect()
+    ghost = node.cloneNode(true)
+    ghost.classList.add('ghost')
+    ghost.setAttribute('aria-hidden', 'true')
+    ghost.inert = true
+    Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` })
+    document.body.append(ghost)
+    node.classList.add('spot')
+    document.documentElement.classList.add('dragging')
+    dragged = new Promise((resolve) => (letGo = resolve))
+    hideTip()
+    frame = requestAnimationFrame(tick)
+  }
+  function follow() {
+    ghost.style.transform = `translate(${x - startX}px, ${y - startY}px)`
+    const card = under()
+    // Only reacts to reaching another panel, or panels of different sizes would swap back and forth below the pointer.
+    if (!card || card === over) return
+    over = card
+    if (card === node) return
+    const rest = order.filter((other) => other !== node)
+    rest.splice(rest.indexOf(card) + (order.indexOf(node) < order.indexOf(card) ? 1 : 0), 0, node)
+    put(rest)
+    over = under() ?? null
+  }
+  /** Scrolls the page while the pointer is close to its top or bottom. */
+  function tick(time) {
+    const passed = Math.min(50, time - (ticked || time))
+    ticked = time
+    const edge = 70
+    const speed = y < edge ? y - edge : y > innerHeight - edge ? y - innerHeight + edge : 0
+    if (speed) {
+      scrollBy(0, (Math.max(-edge, Math.min(edge, speed)) * passed) / 60)
+      follow()
+    }
+    frame = requestAnimationFrame(tick)
+  }
+  function onMove(e) {
+    if (e.pointerId !== pointerId) return
+    ;[x, y] = [e.clientX, e.clientY]
+    if (!ghost) {
+      if (Math.hypot(x - startX, y - startY) < 5) return
+      // New numbers may have replaced the panel in the meantime.
+      if (!node.isConnected) return stop()
+      start()
+    }
+    follow()
+  }
+  function stop() {
+    document.removeEventListener('pointermove', onMove)
+    document.removeEventListener('pointerup', onUp)
+    document.removeEventListener('pointercancel', onCancel)
+    document.removeEventListener('keydown', onKey)
+    cancelAnimationFrame(frame)
+  }
+  async function finish(isKept) {
+    stop()
+    if (!ghost) return
+    if (!isKept) put([...grid.children])
+    else if (order.some((card, i) => card !== grid.children[i])) {
+      const next = order[order.indexOf(node) + 1] ?? null
+      grid.insertBefore(node, next)
+      remember()
+    }
+    for (const card of order) card.style.order = ''
+    document.documentElement.classList.remove('dragging')
+    if (!isCalm.matches) {
+      const base = grid.getBoundingClientRect()
+      const to = { left: base.left + node.offsetLeft - grid.offsetLeft, top: base.top + node.offsetTop - grid.offsetTop }
+      const landing = ghost.animate([{}, { transform: `translate(${to.left - box.left}px, ${to.top - box.top}px)`, width: `${node.offsetWidth}px`, height: `${node.offsetHeight}px` }], { duration: 160, easing: 'ease-out' })
+      // Animations stand still in a hidden window, which must not hold up new numbers.
+      await Promise.race([landing.finished.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 250))])
+    }
+    ghost.remove()
+    node.classList.remove('spot')
+    dragged = null
+    letGo()
+  }
+  const onUp = (e) => { if (e.pointerId === pointerId) void finish(true) }
+  const onCancel = (e) => { if (e.pointerId === pointerId) void finish(false) }
+  const onKey = (e) => {
+    if (e.key !== 'Escape' || !ghost) return
+    e.preventDefault()
+    void finish(false)
+  }
+  document.addEventListener('pointermove', onMove)
+  document.addEventListener('pointerup', onUp)
+  document.addEventListener('pointercancel', onCancel)
+  document.addEventListener('keydown', onKey)
+}
+
+/** The panels of a view, in the order someone put them in. */
+function panels(view, ...cards) {
+  const usual = cards.map(titleOf)
+  const grid = el('div', { class: 'grid' }, ...inOrder(cards, merge(layouts[view] ?? [], usual)))
+  panel = { grid, view, usual }
+  resetLayout.hidden = !layouts[view]
+  snap()
+  return grid
 }
 
 function niceTop(max) {
@@ -197,7 +462,7 @@ function shareCard(title, answer, limit = 6, unknown = UNKNOWN, trait = null) {
   if (rest) shown.push(['Other', rest])
   return card(title, trait ? 'Share of servers. Click one to filter' : 'Share of servers', '',
     () => bars(shown.map(([name, n, value]) => [name, n, [[full(n), 'servers'], [percent(n, servers), 'of all']], trait && value ? () => { hideTip(); toggle(trait, value) } : null, trait && picked[trait].has(value)]), (n) => percent(n, servers)),
-    () => table([['Name'], ['Servers', true], ['Share', true]], rows.map((x) => [x.name, full(x.servers), percent(x.servers, servers)])))
+    () => table([['Name'], ['Servers', full], ['Share', shareText]], rows.map((x) => [x.name, x.servers, shareOf(x.servers, servers)])))
 }
 
 function tile(label, value, detail) {
@@ -311,7 +576,8 @@ function controls() {
   const chips = Object.entries(picked).flatMap(([trait, values]) => [...values].map((value) => el('button', { type: 'button', class: 'chip', 'aria-label': `Remove the filter ${TRAITS[trait]} ${nameOf(value)}`, onclick: () => toggle(trait, value) }, el('span', {}, TRAITS[trait]), ` ${nameOf(value)} ×`)))
   if (chips.length > 1) chips.push(el('button', { type: 'button', class: 'quiet', onclick: () => { for (const values of Object.values(picked)) values.clear(); void load() } }, 'Clear all'))
   const filters = el('div', { class: 'filters' },
-    el('div', { class: 'ranges', role: 'group', 'aria-label': 'Range' }, ...RANGES.map(([value, name]) => el('button', { type: 'button', 'aria-pressed': String(value === days), onclick: () => { days = value; void load() } }, name))), search.node)
+    el('div', { class: 'ranges', role: 'group', 'aria-label': 'Range' }, ...RANGES.map(([value, name]) => el('button', { type: 'button', 'aria-pressed': String(value === days), onclick: () => { days = value; void load() } }, name))), search.node, resetLayout)
+  resetLayout.hidden = true
   return { filters, chips: chips.length ? el('div', { class: 'filters chips' }, ...chips) : null }
 }
 
@@ -343,17 +609,17 @@ const rows = (answer, heads, line) => answer && (answer.length ? table(heads, an
 /** Which plugins cause trouble, and when that was. */
 const pluginTrouble = (answers, when = '') => [
   card('Plugins that failed', 'They didn’t compile, or crashed while loading' + when, 'full', null,
-    rows(answers.failed, [['Plugin'], ['Stage'], ['Error'], ['Servers', true], ['Times', true]], ([plugin, stage, code, error], [n, times]) => [nameOf(plugin), stage, error && error !== '(not set)' ? `${code}: ${error}` : code, full(n), full(times)])),
+    rows(answers.failed, [['Plugin'], ['Stage'], ['Error'], ['Servers', full], ['Times', full]], ([plugin, stage, code, error], [n, times]) => [nameOf(plugin), stage, error && error !== '(not set)' ? `${code}: ${error}` : code, n, times])),
   card('Slow hooks', 'Calls over 100 ms, by total time' + when, 'full', null,
-    rows(answers.slow, [['Hook'], ['Plugin'], ['Average', true], ['Calls', true], ['Total', true], ['Servers', true]], ([hook, plugin], [total, calls, n]) => [nameOf(hook), nameOf(plugin), duration(total / Math.max(1, calls)), full(calls), duration(total), full(n)])),
+    rows(answers.slow, [['Hook'], ['Plugin'], ['Average', duration], ['Calls', full], ['Total', duration], ['Servers', full]], ([hook, plugin], [total, calls, n]) => [nameOf(hook), nameOf(plugin), total / Math.max(1, calls), calls, total, n])),
 ]
 
 /** What happened today, next to all of yesterday. */
 function todayCard({ serversToday, serversYesterday, eventsToday, eventsYesterday }) {
-  const line = (name, today, yesterday, valueOf) => [name, today ? full(valueOf(today)) : '–', yesterday ? full(valueOf(yesterday)) : '–']
+  const line = (name, today, yesterday, valueOf) => [name, today ? valueOf(today) : null, yesterday ? valueOf(yesterday) : null]
   const event = (name, id) => line(name, eventsToday, eventsYesterday, (x) => timesOf(x, id))
   return card('Today and yesterday', 'Today is still running, and Google needs a few hours to fill in the latest', 'half', null, serversToday || serversYesterday || eventsToday || eventsYesterday
-    ? table([[''], ['Today so far', true], ['Yesterday', true]], [
+    ? table([['What'], ['Today so far', full], ['Yesterday', full]], [
       line('Servers', serversToday, serversYesterday, (x) => only(x)),
       line('New servers', serversToday, serversYesterday, (x) => only(x, 1)),
       event('Servers started', 'on_server_startup'),
@@ -372,12 +638,12 @@ function activityCard(answer) {
   const values = minutes.map((x) => counts.get(x) ?? 0)
   return card('Activity', 'Events that servers sent each minute. Each sends at least one every 5 minutes', 'half',
     counts.size ? () => lines(minutes, [['events', 'var(--ember)', values]], 'Events each minute', nameOfMinute) : null,
-    counts.size ? () => table([['Minute'], ['Events', true]], minutes.map((x, i) => [nameOfMinute(x), full(values[i])]).reverse()) : answer && '')
+    counts.size ? () => table([['Minute', nameOfMinute, true], ['Events', full]], minutes.map((x, i) => [x, values[i]]).reverse()) : answer && '')
 }
 
 const hoursCard = (hours, answer, size) => card('Servers each hour', 'Yesterday and today. Google needs a few hours to fill in the latest', size,
   hours.length > 1 ? () => lines(hours.map((x) => x[0][0]), [['servers', 'var(--ember)', hours.map((x) => x[1][0])]], 'Servers each hour', hourText) : null,
-  hours.length > 1 ? () => table([['Hour'], ['Servers', true]], hours.map((x) => [hourText(x[0][0], true), full(x[1][0])]).reverse()) : answer && '')
+  hours.length > 1 ? () => table([['Hour', (x) => hourText(x, true), true], ['Servers', full]], hours.map((x) => [x[0][0], x[1][0]]).reverse()) : answer && '')
 
 /** The last minutes. */
 function now({ at, answers }, filters) {
@@ -400,12 +666,12 @@ function now({ at, answers }, filters) {
       tile('Unclean shutdowns', times('unclean_shutdown'), `found at the next start, ${when}`),
       tile('Plugins that failed', times('plugin_failed'), when),
       tile('Carbon compiler errors', times('plugin_native_compile_fail'), when)),
-    el('div', { class: 'grid' },
+    panels('now',
       isNarrow ? hoursCard(hours, answers.hours, 'half') : activityCard(answers.minutes),
       todayCard(answers),
       card('Trouble by Carbon version', 'Versions online now, with what happened yesterday and today. Google needs a few hours to fill in the latest', 'full', null, answers.version && answers.trouble
-        ? versions.length ? table([['Carbon version'], ['Online', true], ['Started', true], ['Unclean shutdowns', true], ['Of all starts', true], ['Failed plugins', true], ['Compiler errors', true], ['Slow hooks', true]],
-          versions.map(([version, servers]) => [nameOf(version), full(servers), full(per(version, 'on_server_startup')), full(per(version, 'unclean_shutdown')), per(version, 'on_server_startup') ? percent(per(version, 'unclean_shutdown'), per(version, 'on_server_startup')) : '–', ...['plugin_failed', 'plugin_native_compile_fail', 'slow_hook'].map((x) => full(per(version, x)))])) : ''
+        ? versions.length ? table([['Carbon version'], ['Online', full], ['Started', full], ['Unclean shutdowns', full], ['Of all starts', shareText], ['Failed plugins', full], ['Compiler errors', full], ['Slow hooks', full]],
+          versions.map(([version, servers]) => [nameOf(version), servers, per(version, 'on_server_startup'), per(version, 'unclean_shutdown'), shareOf(per(version, 'unclean_shutdown'), per(version, 'on_server_startup')), ...['plugin_failed', 'plugin_native_compile_fail', 'slow_hook'].map((x) => per(version, x))])) : ''
         : null),
       ...pluginTrouble(answers, '. Yesterday and today'),
       ...(isNarrow ? [] : [hoursCard(hours, answers.hours, 'full')]),
@@ -441,26 +707,26 @@ function range({ answers }, filters) {
       tile('Plugins', full(plugins), 'on average'),
       tile('Plugin memory', kilobytes(memory), 'on average, at startup'),
       tile('Time to start', duration(startup * 1000), 'on average')),
-    el('div', { class: 'grid' },
+    panels('range',
       card('Servers', 'Different servers each day', 'half',
         () => lines(dates, [['servers', 'var(--ember)', servers]], 'Servers each day'),
-        () => table([['Day'], ['Servers', true], ['New', true]], dates.map((day, i) => [dayText(day, true), servers[i] === null ? '–' : full(servers[i]), fresh[i] === null ? '–' : full(fresh[i])]).reverse())),
+        () => table([['Day', longDay, true], ['Servers', full], ['New', full]], dates.map((day, i) => [day, servers[i], fresh[i]]).reverse())),
       card('Carbon versions over time', 'Servers on each of the four most used versions', 'half',
         versionLines.length ? () => lines(dates, versionLines, 'Servers on each version') : null,
-        versionLines.length ? () => table([['Day'], ...versionLines.map(([name]) => [name, true])], dates.map((day, i) => [dayText(day, true), ...versionLines.map((x) => (x[2][i] === null ? '–' : full(x[2][i])))]).reverse()) : answers.version && ''),
+        versionLines.length ? () => table([['Day', longDay, true], ...versionLines.map(([name]) => [name, full])], dates.map((day, i) => [day, ...versionLines.map((x) => x[2][i])]).reverse()) : answers.version && ''),
       ...shares(answers),
       shareCard('Plugins on a server', answers.size && [...answers.size].sort((a, b) => SIZES.indexOf(a[0][0]) - SIZES.indexOf(b[0][0])), 8),
       card('Unclean shutdowns', 'The server crashed or was killed. By the version that went down', 'half', null,
-        rows(answers.crashes, [['Carbon version'], ['Times', true], ['Servers', true], ['Of all starts', true]], ([version], [times, n]) => [nameOf(version), full(times), full(n), starts.get(version) ? percent(times, starts.get(version)) : '–'])),
+        rows(answers.crashes, [['Carbon version'], ['Times', full], ['Servers', full], ['Of all starts', shareText]], ([version], [times, n]) => [nameOf(version), times, n, shareOf(times, starts.get(version))])),
       card('Carbon compiler errors', 'Errors of Carbon itself, not of plugins', 'half', null,
-        rows(answers.errors, [['Error'], ['Place'], ['Servers', true], ['Times', true]], ([error, place], [n, times]) => [nameOf(error), nameOf(place), full(n), full(times)])),
+        rows(answers.errors, [['Error'], ['Place'], ['Servers', full], ['Times', full]], ([error, place], [n, times]) => [nameOf(error), nameOf(place), n, times])),
       ...pluginTrouble(answers),
       card('Features used', 'How often, in this range', 'half',
         events.length ? () => bars(events.map(([[name], [times, n]]) => [FEATURES[name], times, [[full(times), 'times'], [full(n), 'servers']]]), short) : null,
-        events.length ? () => table([['Feature'], ['Times', true], ['Servers', true]], events.map(([[name], [times, n]]) => [FEATURES[name], full(times), full(n)])) : answers.events && ''),
+        events.length ? () => table([['Feature'], ['Times', full], ['Servers', full]], events.map(([[name], [times, n]]) => [FEATURES[name], times, n])) : answers.events && ''),
       card('Plugins by base class', 'Plugins loaded at startup, on the latest day', 'half',
         types.length ? () => bars(types.map(([[name], [count, n]]) => [nameOf(name), count, [[full(count), 'plugins'], [percent(count, allPlugins), 'of all'], [full(n), 'servers']]]), short) : null,
-        types.length ? () => table([['Base class'], ['Plugins', true], ['Servers', true]], types.map(([[name], [count, n]]) => [nameOf(name), full(count), full(n)])) : answers.types && '')),
+        types.length ? () => table([['Base class'], ['Plugins', full], ['Servers', full]], types.map(([[name], [count, n]]) => [nameOf(name), count, n])) : answers.types && '')),
   ]
 }
 
@@ -491,6 +757,7 @@ async function load() {
     if (response.status === 401 || response.status === 403) return location.reload()
     const stats = response.ok || response.status === 502 ? await response.json() : null
     if (!response.ok) throw new Error(stats?.problems.join(' ') ?? `The server answered with an error (${response.status}).`)
+    await dragged
     if (mine !== asked) return
     loadedAt = Date.now()
     draw(stats)
@@ -502,13 +769,14 @@ async function load() {
   }
 }
 
-function drawDoor({ person, hasGoogle }) {
+function drawDoor({ person, hasGoogle, hasGitHub }) {
   const problem = PROBLEMS[new URLSearchParams(location.search).get('problem')]
   history.replaceState(null, '', '/')
   main.replaceChildren(person
     ? el('div', { class: 'door' }, el('h2', {}, 'You aren’t on the list yet'), el('p', {}, 'Ask someone who runs this page to add you to DEVELOPERS:'), el('code', {}, person.id))
     : el('div', { class: 'door' }, el('h2', {}, 'For Carbon’s developers'), el('p', {}, 'Sign in to see how Carbon is used.'), problem ? el('p', { class: 'problem', role: 'alert' }, problem) : null,
-        el('a', { class: 'button main', href: '/auth/steam' }, 'Sign in with Steam'), hasGoogle ? el('a', { class: 'button', href: '/auth/google' }, 'Sign in with Google') : null))
+        el('a', { class: 'button main', href: '/auth/steam' }, 'Sign in with Steam'), hasGoogle ? el('a', { class: 'button', href: '/auth/google' }, 'Sign in with Google') : null,
+        hasGitHub ? el('a', { class: 'button', href: '/auth/github' }, 'Sign in with GitHub') : null))
 }
 
 function refresh() {

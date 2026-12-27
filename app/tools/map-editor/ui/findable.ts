@@ -1,10 +1,11 @@
-import { ListChecks, Locate, MapPin, Paintbrush, Route, Sun } from '@lucide/vue'
+import { ListChecks, Locate, MapPin, Paintbrush, Route, StickyNote, Sun } from '@lucide/vue'
 import type { Component } from 'vue'
 import { formatHour, gridOf, gridSquare } from '../../control-panel/map3d/world/places'
 import { prefabId } from '../../server/protocol'
 import type { Editor } from '../editor'
 import type { Vec3 } from '../format/world-file'
 import { categoryOf, isUseful, kindOf } from '../model/kinds'
+import { lookAtNote, noteName, notesIn } from '../model/notes'
 import { readableName, searchNamed } from '../model/prefabs'
 import { routeColor, routeKind, routeLabel } from '../model/routes'
 import type { Command } from './commands'
@@ -81,6 +82,7 @@ export function placesOn(editor: Editor): Place[] {
       editor.focus(path.nodes[path.nodes.length >> 1], 200)
     } })
   }
+  for (const note of notesIn(document.logic.values())) add({ id: `at ${note.key}`, name: `Go to ${noteName(note)}`, kind: 'Note', note: gridSquare(note.position, document.size), icon: StickyNote, color: note.color, run: () => lookAtNote(editor, note) })
   for (const [prefab, count] of counts) {
     const path = prefabs.pathOf(prefab)
     if (!path) continue

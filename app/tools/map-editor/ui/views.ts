@@ -1,5 +1,5 @@
 /** Something to show on the map or not. The 3D map of the Control Panel has some of the same ones. */
-export type ViewId = 'grid' | 'contours' | 'labels' | 'growth' | 'spawns' | 'zones' | 'water' | 'motion'
+export type ViewId = 'grid' | 'contours' | 'labels' | 'notes' | 'growth' | 'spawns' | 'zones' | 'water' | 'motion'
 
 export interface View<Id extends ViewId = ViewId> {
   id: Id
@@ -18,6 +18,7 @@ export const VIEWS: (View & { key: string })[] = [
   { id: 'grid', name: 'Map squares', key: 'Shift S', about: 'The squares of the map in the game, A0 and so on' },
   { id: 'contours', name: 'Height lines', key: 'Shift H', about: 'Lines along places of the same height' },
   { id: 'labels', name: 'Monument names', key: 'Shift N', about: 'The names of monuments, over the map' },
+  { id: 'notes', name: 'Notes', key: 'Shift Q', about: 'What is written down at places on the map. With the Notes tool they always show' },
   { id: 'water', name: 'Water', key: 'Shift W', about: 'The sea, lakes and rivers. Without it the ground below shows, to look at and to work on' },
   { id: 'motion', name: 'Effects and movement', key: 'Shift F', about: 'Fire, smoke and sparks, and what moves by itself: windmills, fans, pump jacks, lanterns and warning lights' },
   { id: 'growth', name: 'Trees and bushes', key: 'Shift T', about: 'What a server grows by itself, by the game’s own rules. It isn’t saved in the map' },

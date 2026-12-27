@@ -10,8 +10,8 @@ const ORIGIN = 'https://analytics.test'
 const STEAM_ID = '76561190000000001'
 const FAKE = 'http://google.test'
 const env: any = {
-  SIGN_INS: { limit: async () => ({ success: true }) }, DEVELOPERS: `steam:${STEAM_ID}, google:dev@example.com`, PROPERTY: '1', FAKE_GOOGLE: FAKE,
-  GOOGLE_CLIENT_ID: 'client', GOOGLE_CLIENT_SECRET: 'secret', SESSION_SECRET: 'x'.repeat(40),
+  SIGN_INS: { limit: async () => ({ success: true }) }, DEVELOPERS: `steam:${STEAM_ID}, google:dev@example.com, github:583231`, PROPERTY: '1', FAKE_GOOGLE: FAKE,
+  GOOGLE_CLIENT_ID: 'client', GOOGLE_CLIENT_SECRET: 'secret', GITHUB_CLIENT_ID: 'hub', GITHUB_CLIENT_SECRET: 'hub-secret', SESSION_SECRET: 'x'.repeat(40),
 }
 
 const call = (path: string, init?: RequestInit) => worker.fetch(new Request(`${ORIGIN}${path}`, init) as any, env)
@@ -221,4 +221,32 @@ test('Google signs people in, with a verified address only', async () => {
     assert.equal(done.headers.get('Location') === '/', isOk)
     if (isOk) assert.equal((await call('/api/stats', { headers: { Cookie: cookiesOf(done) } })).status, 200)
   }
+})
+
+test('GitHub signs people in by the number of their account', async () => {
+  for (const [token, user, state, isOk] of [
+    [{ access_token: 'token' }, { id: 583231, login: 'Dev' }, null, true],
+    [{ access_token: 'token' }, { id: 7, login: '583231' }, null, false],
+    [{ access_token: 'token' }, { id: '583231', login: 'Dev' }, null, false],
+    [{ access_token: 'token' }, { id: 583231, login: 'Dev' }, 'other', false],
+    [{ error: 'bad_verification_code' }, { id: 583231, login: 'Dev' }, null, false],
+  ] as const) {
+    const started = await call('/auth/github')
+    const asked = new URL(started.headers.get('Location')!)
+    assert.equal(asked.origin, 'https://github.com')
+    assert.equal(asked.searchParams.get('redirect_uri'), `${ORIGIN}/auth/github/return`)
+    globalThis.fetch = (async (url: any, init: any) => {
+      if (String(url) !== 'https://api.github.com/user') return Response.json(token)
+      assert.equal(init.headers.Authorization, 'Bearer token')
+      return Response.json(user)
+    }) as any
+    const done = await call(`/auth/github/return?code=1&state=${state ?? asked.searchParams.get('state')}`, { headers: { Cookie: cookiesOf(started) } })
+    google()
+    assert.equal((await call('/api/stats', { headers: { Cookie: cookiesOf(done) } })).status === 200, isOk)
+  }
+})
+
+test('GitHub is off without its ID and secret', async () => {
+  const response = await worker.fetch(new Request(`${ORIGIN}/auth/github`) as any, { ...env, GITHUB_CLIENT_SECRET: undefined })
+  assert.equal(response.status, 404)
 })

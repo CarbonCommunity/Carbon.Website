@@ -217,8 +217,14 @@ export class Impostors {
 {
   // Light through the leaves, as the trees' own materials have it.
   vec3 cardL = directionalLights[ 0 ].direction;
-  float cardThrough = saturate(dot(-normal, cardL)) + pow(saturate(dot(-geometryViewDir, cardL)), 6.0);
-  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[ 0 ].color * cardThrough * RECIPROCAL_PI;
+  float cardShadow = 1.0;
+  #if defined( USE_SHADOWMAP ) && NUM_DIR_LIGHT_SHADOWS > 0
+    DirectionalLightShadow cardDls = directionalLightShadows[ 0 ];
+    cardShadow = receiveShadow ? getShadow( directionalShadowMap[ 0 ], cardDls.shadowMapSize, cardDls.shadowIntensity, cardDls.shadowBias, cardDls.shadowRadius, vDirectionalShadowCoord[ 0 ] ) : 1.0;
+  #endif
+  float cardThrough = min(saturate(dot(-normal, cardL)) + pow(saturate(dot(-geometryViewDir, cardL)), 6.0), 1.0);
+  // Less than they reflect gets through leaves.
+  reflectedLight.directDiffuse += diffuseColor.rgb * directionalLights[ 0 ].color * cardShadow * cardThrough * 0.45 * RECIPROCAL_PI;
 }
 #endif`
         )

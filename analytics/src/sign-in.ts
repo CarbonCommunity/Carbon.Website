@@ -12,7 +12,7 @@ const OPENID = 'http://specs.openid.net/auth/2.0'
 const STEAM_SIGNED = ['op_endpoint', 'claimed_id', 'identity', 'return_to', 'response_nonce', 'assoc_handle']
 
 export interface Person {
-  /** `steam:<Steam ID>` or `google:<email address>`, as in DEVELOPERS. */
+  /** `steam:<Steam ID>`, `google:<email address>` or `github:<number of the account>`, as in DEVELOPERS. */
   id: string
   name: string
 }
@@ -60,6 +60,7 @@ function goTo(address: string, ...cookies: string[]) {
 }
 
 export const hasGoogle = (env: Env) => !!env.GOOGLE_CLIENT_ID && !!env.GOOGLE_CLIENT_SECRET
+export const hasGitHub = (env: Env) => !!env.GITHUB_CLIENT_ID && !!env.GITHUB_CLIENT_SECRET
 
 export const personOf = (request: Request, env: Env) => open<Person>(env, 'session', cookieOf(request, SESSION))
 
@@ -82,6 +83,15 @@ async function start(provider: string, url: URL, env: Env) {
       'openid.realm': url.origin,
       'openid.identity': `${OPENID}/identifier_select`,
       'openid.claimed_id': `${OPENID}/identifier_select`,
+    })}`, pending)
+  }
+  if (provider === 'github') {
+    // Without a scope, GitHub only tells what everyone can see.
+    return goTo(`https://github.com/login/oauth/authorize?${new URLSearchParams({
+      client_id: env.GITHUB_CLIENT_ID,
+      redirect_uri: back,
+      state,
+      allow_signup: 'false',
     })}`, pending)
   }
   return goTo(`https://accounts.google.com/o/oauth2/v2/auth?${new URLSearchParams({
@@ -134,21 +144,50 @@ async function finishGoogle(url: URL, nonce: string, env: Env): Promise<Person |
   return { id: `google:${claims.email.toLowerCase()}`, name: claims.email }
 }
 
+/** Trades the code for a token, and asks GitHub whose it is. The token isn't kept. */
+async function finishGitHub(url: URL, env: Env): Promise<Person | null> {
+  const code = url.searchParams.get('code')
+  if (!code) return null
+  const response = await fetch('https://github.com/login/oauth/access_token', {
+    method: 'POST',
+    headers: { Accept: 'application/json' },
+    body: new URLSearchParams({
+      code,
+      client_id: env.GITHUB_CLIENT_ID,
+      client_secret: env.GITHUB_CLIENT_SECRET!,
+      redirect_uri: `${url.origin}/auth/github/return`,
+    }),
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!response.ok) return null
+  const { access_token } = await response.json<{ access_token?: string }>()
+  if (!access_token) return null
+  const answer = await fetch('https://api.github.com/user', {
+    headers: { Accept: 'application/vnd.github+json', Authorization: `Bearer ${access_token}`, 'User-Agent': 'carbon-analytics' },
+    signal: AbortSignal.timeout(10_000),
+  })
+  if (!answer.ok) return null
+  const { id, login } = await answer.json<{ id?: unknown; login?: unknown }>()
+  // The number stays the same. A name can be given up, and then belongs to whoever takes it next.
+  if (!Number.isSafeInteger(id) || typeof login !== 'string') return null
+  return { id: `github:${id}`, name: login }
+}
+
 export async function signIn(request: Request, url: URL, env: Env) {
   if (url.pathname === '/auth/sign-out') {
     if (request.method !== 'POST' || request.headers.get('Origin') !== url.origin) return new Response(null, { status: 405 })
     return new Response(null, { status: 204, headers: { 'Set-Cookie': setCookie(SESSION, '', 0) } })
   }
 
-  const [, provider, isReturn] = /^\/auth\/(steam|google)(\/return)?$/.exec(url.pathname) ?? []
-  if (!provider || request.method !== 'GET' || (provider === 'google' && !hasGoogle(env))) return new Response(null, { status: 404 })
+  const [, provider, isReturn] = /^\/auth\/(steam|google|github)(\/return)?$/.exec(url.pathname) ?? []
+  if (!provider || request.method !== 'GET' || (provider === 'google' && !hasGoogle(env)) || (provider === 'github' && !hasGitHub(env))) return new Response(null, { status: 404 })
   if (!(await env.SIGN_INS.limit({ key: request.headers.get('CF-Connecting-IP') ?? 'unknown' })).success) return new Response('Too many tries. Wait a minute.\n', { status: 429 })
   if (!isReturn) return start(provider, url, env)
 
   const clear = setCookie(PENDING, '', 0)
   const pending = await open<{ state: string; nonce: string }>(env, provider, cookieOf(request, PENDING))
   if (!pending || url.searchParams.get('state') !== pending.state) return goTo('/?problem=expired', clear)
-  const person = await (provider === 'steam' ? finishSteam(url, pending.state) : finishGoogle(url, pending.nonce, env)).catch(() => null)
+  const person = await (provider === 'steam' ? finishSteam(url, pending.state) : provider === 'github' ? finishGitHub(url, env) : finishGoogle(url, pending.nonce, env)).catch(() => null)
   if (!person) return goTo('/?problem=refused', clear)
   return goTo('/', clear, setCookie(SESSION, await seal(env, 'session', person, SESSION_LASTS), SESSION_LASTS))
 }

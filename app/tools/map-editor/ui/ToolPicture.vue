@@ -26,6 +26,10 @@ defineProps<{ tool: string }>()
       <path class="road" d="M14 56 C60 56 60 32 104 34 S150 50 184 26" />
       <circle v-for="[x, y] in [[14, 56], [61, 45], [104, 34], [184, 26]]" :key="x" class="dot" :cx="x" :cy="y" r="3.5" />
     </template>
+    <template v-else-if="tool === 'notes'">
+      <path class="land" d="M0 50 Q50 40 98 47 T196 44 V66 H0Z" />
+      <g class="drop"><rect class="thing" x="68" y="12" width="60" height="20" /><path class="arrow red" d="M98 32v15" /></g>
+    </template>
     <template v-else-if="tool === 'showcase'">
       <rect class="sea" width="196" height="66" />
       <path class="land" d="M0 48 L38 22 L64 42 L104 14 L146 44 L170 30 L196 46 V66 H0Z" />

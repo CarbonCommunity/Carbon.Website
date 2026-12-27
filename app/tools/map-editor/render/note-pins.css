@@ -1,0 +1,114 @@
+/* A note on the map: a small mark on a thin stem, with the place it is about at the lower end. */
+.note-pin {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 0;
+  height: 0;
+  opacity: 0.85;
+  transition: opacity 0.12s;
+  pointer-events: none;
+  user-select: none;
+}
+
+.note-pin i {
+  position: absolute;
+  bottom: 10px;
+  left: -4px;
+  width: 8px;
+  height: 8px;
+  background: var(--note);
+  box-shadow: 0 0 0 1px rgb(20 21 17 / 0.55), 0 1px 4px rgb(0 0 0 / 0.35);
+  transition: transform 0.12s;
+}
+
+.note-pin i::after {
+  content: '';
+  position: absolute;
+  top: 100%;
+  left: calc(50% - 0.5px);
+  width: 1px;
+  height: 10px;
+  background: linear-gradient(rgb(255 255 255 / 0.9), rgb(255 255 255 / 0.35));
+}
+
+/* From far away it is only a speck. */
+.note-pin.far {
+  opacity: 0.6;
+}
+
+.note-pin.far i {
+  bottom: -2.5px;
+  left: -2.5px;
+  width: 5px;
+  height: 5px;
+}
+
+.note-pin.far i::after {
+  display: none;
+}
+
+.note-pin:is(.open, .picked) {
+  z-index: 1;
+  opacity: 1;
+}
+
+.note-pin.open i {
+  transform: scale(1.25);
+}
+
+.note-pin.picked i {
+  box-shadow: 0 0 0 1.5px #fff, 0 1px 4px rgb(0 0 0 / 0.45);
+}
+
+/* What it says, only while it is pointed at or picked. */
+.note-pin > div {
+  visibility: hidden;
+  position: absolute;
+  bottom: 25px;
+  left: 0;
+  width: max-content;
+  max-width: 220px;
+  padding: 4px 8px 5px;
+  background: rgb(20 21 17 / 0.86);
+  color: #fff;
+  font-size: 11.5px;
+  line-height: 1.4;
+  opacity: 0;
+  transform: translateX(-50%);
+  transition: opacity 0.12s;
+}
+
+.note-pin.open > div {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* Close to the upper edge there is no room above it. */
+.note-pin.below > div {
+  top: 7px;
+  bottom: auto;
+}
+
+.note-pin :is(b, p) {
+  display: block;
+  overflow: hidden;
+  margin: 0;
+}
+
+.note-pin b {
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.note-pin p {
+  max-height: 160px;
+  color: rgb(255 255 255 / 0.72);
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.note-pin p:empty {
+  display: none;
+}
