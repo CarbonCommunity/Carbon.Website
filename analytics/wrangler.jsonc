@@ -14,7 +14,7 @@
     // Empty hides the Google button. The secret goes into GOOGLE_CLIENT_SECRET.
     "GOOGLE_CLIENT_ID": "",
     // Empty hides the GitHub button. The secret goes into GITHUB_CLIENT_SECRET.
-    "GITHUB_CLIENT_ID": ""
+    "GITHUB_CLIENT_ID": "Ov23livNiUUyySFYtFzP"
   },
   "ratelimits": [{ "name": "SIGN_INS", "namespace_id": "28602", "simple": { "limit": 20, "period": 60 } }],
   "observability": { "enabled": false }
