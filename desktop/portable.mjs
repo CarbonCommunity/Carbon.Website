@@ -10,9 +10,13 @@ if (!/^\d+\.\d+\.\d+$/.test(version ?? '')) throw new Error('Which version? Like
 const MOST = 40
 const git = (...args) => execFileSync('git', args, { encoding: 'utf8' }).split('\n').filter(Boolean)
 
+const TOOL = '(?:Carbon (?:Suite|Tools)|Map Editor(?: app)?|Control Panel|Layout Designer|Asset Explorer|Profiler|Server Browser|Changelog Generator|Rust files)'
+/** One tool, or several: "Control Panel and Map Editor: ...", "Control Panel, Map Editor and Profiler: ..." */
+const ABOUT_TOOLS = new RegExp(`^${TOOL}(?:(?:, | and |, and )${TOOL})*: (.+)$`)
+
 /** The commits about the tools in the app, written for the people who use it. */
 const changesOf = (range) => git('log', '--no-merges', '--format=%s', range).flatMap((x) => {
-  const [, text] = x.match(/^(?:Carbon (?:Suite|Tools)|Map Editor(?: app)?|Control Panel|Layout Designer|Asset Explorer|Profiler|Server Browser|Changelog Generator|Rust files): (.+)$/) ?? []
+  const [, text] = x.match(ABOUT_TOOLS) ?? []
   return text ? [text[0].toUpperCase() + text.slice(1)] : []
 })
 

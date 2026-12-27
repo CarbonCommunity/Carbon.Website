@@ -374,7 +374,7 @@ export class Studio {
     const all = Math.round(lengthOf({ scenes, outro }) * fps)
     const logo = await logoImage(brand.logo)
     const { canvas, context } = canvasOf(width, height)
-    const file = await startVideo(canvas, fps)
+    const file = await startVideo(canvas, fps, all)
     let done = 0
     let last: HTMLCanvasElement | null = null
     let isReduced = false
