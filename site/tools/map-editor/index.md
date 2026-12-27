@@ -72,6 +72,14 @@ Everyone can change everything, and Ctrl Z only takes back what you did yourself
 
 The map goes directly from your computer to theirs, so the people you share with can see your IP address, and you theirs. A small relay run by Carbon helps the computers find each other and never sees the map. To learn its own address, your browser asks a public server of Cloudflare or Google. Some company and mobile networks don't allow direct connections. Joining doesn't work there.
 
+## Pin notes to the map
+
+Open **Notes** on the left, or press Q, and click a place to pin a note there: what is still to do, why something stands where it does, or a question for somebody else. Give it a title, a text and a color. A right click on the map has **Pin a note here** too.
+
+The pins are small so they don’t cover the map. Point at one to read it, click it to change it, and drag it to move it. The list in the panel, the search (Ctrl K) and the **Hierarchy** take you to each of them, and they show on the whole map (M). Shift Q hides them. They are never in the pictures and videos of **Showcase**.
+
+Notes are saved in the map file, and everyone who edits the map with you sees them. The game doesn't show them to players, but anyone who has the file can read them in the editor. Delete what shouldn't get out before you put the map on a server.
+
 ## Make pictures and a video for a store page
 
 Open **Showcase** on the left, or press Y. The bright frame is what the picture will show. Shots, scenes, the watermark and the outro are saved in the map file, so they are there again when you or somebody else opens it. Servers ignore them.

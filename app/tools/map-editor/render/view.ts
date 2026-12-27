@@ -27,6 +27,8 @@ import { countOf, distance, drawnPath, evenly, flatDistance, isLoop, nextName, r
 import type { Axis } from '../model/arrange'
 import { noteUsed } from '../model/favourites'
 import { Near } from '../model/near'
+import { addNote } from '../model/notes'
+import { NotePins } from './note-pins'
 import { matrixOf, mirrored, placeOfMatrix, quaternionOf } from '../model/transform'
 import { isLabelled, namedOn } from '../model/named'
 import { reshaped } from '../model/zones'
@@ -145,6 +147,9 @@ export class EditorView {
   /** What the left button is doing. */
   private press: { x: number; y: number; isDrag: boolean; keys: { shift: boolean; ctrl: boolean } } | null = null
   private readonly brushes: BrushTool
+  private readonly notes: NotePins
+  /** From the pointer to the lower end of the pin it holds, in pixels. */
+  private grip: { x: number; y: number } | null = null
   private isScattering = false
   private lastSpot: Vec3 | null = null
   private spotShown = -Infinity
@@ -246,6 +251,7 @@ export class EditorView {
       pointer: () => this.pointerOnScreen,
       aim: () => (this.raycaster.setFromCamera(this.pointer, camera), this.raycaster),
     })
+    this.notes = new NotePins({ container, editor, document: () => this.document, onScreen: (at) => this.onScreen(at), pointer: () => this.pointerOnScreen })
     this.frame = document.createElement('div')
     this.frame.className = 'map-editor-frame'
     this.frame.hidden = true
@@ -396,7 +402,7 @@ export class EditorView {
       this.growth?.change(name, rect)
       this.spawns?.change(name, rect)
     } })
-    this.isRoutesDirty = this.isWiresDirty = this.isMonumentsDirty = this.zones.isDirty = true
+    this.isRoutesDirty = this.isWiresDirty = this.isMonumentsDirty = this.zones.isDirty = this.notes.isDirty = true
     void this.loadAssets()
   }
 
@@ -561,7 +567,7 @@ export class EditorView {
       this.isRoutesDirty = true
       this.scene.refreshCollision()
     }
-    if (logic.length) this.isRoutesDirty = this.isWiresDirty = this.zones.isDirty = true
+    if (logic.length) this.isRoutesDirty = this.isWiresDirty = this.zones.isDirty = this.notes.isDirty = true
     const { route, logic: routes, tool, nodes } = this.editor
     const change = (tool.value === 'paths' ? paths : logic).find((x) => x.key === (tool.value === 'paths' ? route.key : routes.key))
     if (!change || !nodes.value.size) return
@@ -628,6 +634,7 @@ export class EditorView {
       this.dots.set(this.apart(this.route()?.nodes ?? []))
     }
     this.zones.update(spot, this.isOver, !!this.press?.isDrag)
+    this.notes.update(spot, this.isOver && !this.press && !this.isFlying && !this.moving, !!this.press?.isDrag)
     if (this.isRoutesDirty) this.showRoutes()
     if (this.isWiresDirty) void this.showWires()
     this.showSketch(spot)
@@ -756,7 +763,7 @@ export class EditorView {
     const { picks, hoverMark, copyMark, routes, sketch, wires, objects } = this
     if (isOn) for (const x of [picks, hoverMark, copyMark]) x.clear()
     for (const group of [routes.group, sketch.group, wires.group, objects?.markers]) if (group) group.visible = !isOn
-    this.zones.isVisible = !isOn
+    this.zones.isVisible = this.notes.isVisible = !isOn
     this.scene.props.version++
   }
 
@@ -835,7 +842,7 @@ export class EditorView {
     const isPlacing = editor.tool.value === 'place' && !editor.place.isScatter && !!this.ghost
     // NPCs walk on floors too.
     const isWalking = editor.tool.value === 'logic' && editor.logic.tab === 'npcs' && editor.logic.isDrawing
-    if (!isPlacing && !isWalking && editor.tool.value !== 'measure') return ground
+    if (!isPlacing && !isWalking && editor.tool.value !== 'measure' && editor.tool.value !== 'notes') return ground
     // Every frame it goes by what the graphics card said last: waiting for it would hold everything up.
     const point = (isExact ? this.probe.surfaceAt(this.pointer) : this.probe.surfaceSoon(this.pointer))?.point
     if (!point) return ground
@@ -903,7 +910,8 @@ export class EditorView {
     if (event.ctrlKey !== undefined) this.isCtrl = event.ctrlKey || !!event.metaKey
     if (event.shiftKey !== undefined) this.isShift = event.shiftKey
     const rect = this.scene.renderer.domElement.getBoundingClientRect()
-    this.pointer.set(((event.clientX - rect.left) / rect.width) * 2 - 1, -((event.clientY - rect.top) / rect.height) * 2 + 1)
+    const { x, y } = this.grip ?? { x: 0, y: 0 }
+    this.pointer.set(((event.clientX + x - rect.left) / rect.width) * 2 - 1, -((event.clientY + y - rect.top) / rect.height) * 2 + 1)
   }
 
   private readonly onDown = (event: PointerEvent) => {
@@ -930,7 +938,8 @@ export class EditorView {
     } else if (tool === 'place' && this.ghost) {
       const exact = this.pickSpot(true)
       this.anchor = exact && { spot: exact, facing: null }
-    } else if ((tool === 'paths' || tool === 'logic') && !this.zones.down(spot)) this.grab()
+    } else if (tool === 'notes') this.grip = this.notes.down()
+    else if ((tool === 'paths' || tool === 'logic') && !this.zones.down(spot)) this.grab()
   }
 
   private readonly onMove = (event: PointerEvent) => {
@@ -976,6 +985,12 @@ export class EditorView {
       return this.scattering.end(document)
     }
     if (this.zones.up(press.isDrag)) return
+    if (this.grip) {
+      const exact = press.isDrag ? this.pickSpot(true) : null
+      this.grip = null
+      this.aim(event)
+      if (this.notes.up(press.isDrag, exact)) return
+    }
     const mode = press.keys.shift ? 'add' : press.keys.ctrl ? 'toggle' : 'set'
     if (this.grabbed) {
       const { index } = this.grabbed
@@ -1005,6 +1020,8 @@ export class EditorView {
     const spot = this.pickSpot(true)
     if (tool === 'measure') {
       if (spot) editor.measured.value = [...editor.measured.value, spot]
+    } else if (tool === 'notes') {
+      if (spot) addNote(editor, spot)
     } else if (tool === 'place' && !editor.place.isScatter && spot) this.placeAt(spot)
     else if (editor.route.isDrawing || editor.logic.isDrawing) {
       if (spot) this.addPoint(spot)
@@ -2611,6 +2628,7 @@ export class EditorView {
     for (const lines of [this.routes, this.sketch, this.wires]) lines.clear()
     this.dots.dispose()
     this.zones.dispose()
+    this.notes.dispose()
     this.probe.dispose()
     this.frame.remove()
     this.scene.dispose()

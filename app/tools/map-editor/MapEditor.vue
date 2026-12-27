@@ -40,6 +40,7 @@ import { KINDS } from './model/kinds'
 import { plan, readPlans } from './model/plans'
 import { makeWithRust } from './model/rust-maker'
 import { useKeptViews } from './model/kept-views'
+import { removeNote } from './model/notes'
 import { itemNames } from './model/prefabs'
 import { keepLastLand, keepLastPicture, type MapHandle, recentMaps, rememberMap } from './model/recent'
 import type { MapReport } from '../server/calls'
@@ -165,7 +166,7 @@ watch(() => workspace.isHidden.value, (isHidden) => isHidden && (isMenuOpen.valu
 addActions(editor, guide)
 editor.commands.add(
   { id: 'camera', name: 'Camera settings', kind: 'View', icon: Video, words: 'speed fly flying walk walking ease acceleration sensitivity mouse invert fov field of view zoom', about: 'How it flies and walks.', run: () => ((workspace.isHidden.value = false), (isCameraOpen.value = true)) },
-  ...TOOLS.map((x): Command => ({ id: `tool-${x.id}`, name: x.name, kind: 'Tool', key: x.key, about: `${x.about}.`, icon: x.icon, run: () => pickTool(x.id) })),
+  ...TOOLS.map((x): Command => ({ id: `tool-${x.id}`, name: x.name, kind: 'Tool', key: x.key, words: x.words, about: `${x.about}.`, icon: x.icon, run: () => pickTool(x.id) })),
   { id: 'check', name: 'Check the map', kind: 'Panels', icon: ListChecks, words: 'errors problems validate test', about: 'Finds what would go wrong on a server.', run: () => (workspace.open('check'), check.start()) },
   ...('desktop' in window ? [] : [{ id: 'site', name: 'Search all of the Carbon site', kind: 'Help', words: 'docs documentation', run: () => openPalette() }])
 )
@@ -188,6 +189,8 @@ function pickTool(id: ToolId) {
   tool.value = id
 }
 
+// A note is written there.
+watch(() => editor.notes.key, (key) => key !== null && !workspace.isHidden.value && !workspace.isSeen('tool') && workspace.open('tool'))
 // There is nothing to place without the list to pick from.
 watch(tool, (value) => value === 'place' && !place.path && !place.custom && !place.isScatter && openAlong())
 // Phones show one panel at a time, and that one says what the tool can do.
@@ -924,6 +927,7 @@ function onOwnKey(event: KeyboardEvent, map: MapDocument) {
     else if (logic.from) logic.from = null
     else if (tool.value === 'place') letGoOfPrefab()
     else if (tool.value === 'measure') letGoOfTape()
+    else if (tool.value === 'notes' && editor.notes.key !== null) editor.notes.key = null
     else if (editor.nodes.value.size) editor.nodes.value = new Set()
     else if (tool.value === 'paths') route.key = null
     else if (tool.value === 'logic') logic.key = null
@@ -933,6 +937,7 @@ function onOwnKey(event: KeyboardEvent, map: MapDocument) {
   } else if (event.key === 'Enter' && isDrawing) editor.finishDrawing()
   else if (event.key === 'Backspace' && isDrawing) view?.undoPoint()
   else if (event.key === 'Backspace' && tool.value === 'measure') editor.measured.value = editor.measured.value.slice(0, -1)
+  else if ((event.key === 'Delete' || event.key === 'Backspace') && tool.value === 'notes') removeNote(editor)
   else if ((event.key === 'Delete' || event.key === 'Backspace') && tool.value === 'select') editor.remove()
   else if ((event.key === 'Delete' || event.key === 'Backspace') && editor.nodes.value.size) editor.removeNodes()
   else if (event.key === 'End') editor.drop()

@@ -1,11 +1,13 @@
 <script setup lang="ts">
-import { ChevronRight, Crosshair, Eye, EyeOff, Lock, Route, Search, SquareDashed, Waypoints } from '@lucide/vue'
+import { ChevronRight, Crosshair, Eye, EyeOff, Lock, Route, Search, SquareDashed, StickyNote, Waypoints } from '@lucide/vue'
 import { type Component, computed, inject, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { gridSquare } from '../../control-panel/map3d/world/places'
 import { editorKey } from '../editor'
 import type { MapPathItem } from '../model/document'
 import { type FilterId, FILTERS, find } from '../model/find'
 import { KINDS, kindOf, OTHER } from '../model/kinds'
 import type { MapObject } from '../model/objects'
+import { noteName, notesIn } from '../model/notes'
 import { readableName } from '../model/prefabs'
 import { lengthOf, routeColor, routeKind, routeLabel } from '../model/routes'
 import { zonesIn, zoneText } from '../model/zones'
@@ -152,6 +154,15 @@ const folders = computed<Folder[]>(() => {
       id: `z${x.key}`, name: x.name, note: zoneText(x), title: GO, color: x.color, isPicked: editor.tool.value === 'logic' && editor.logic.key === x.key, pick: () => {
         editor.tool.value = 'logic'
         Object.assign(editor.logic, { tab: 'zones', key: x.key })
+      },
+    })) })
+  }
+  const notes = notesIn(document.logic.values())
+  if (notes.length) {
+    out.push({ name: 'Notes', icon: StickyNote, count: notes.length, rows: notes.map((x) => ({
+      id: `n${x.key}`, name: noteName(x), note: gridSquare(x.position, document.size), title: GO, color: x.color, isPicked: editor.tool.value === 'notes' && editor.notes.key === x.key, pick: () => {
+        editor.tool.value = 'notes'
+        editor.notes.key = x.key
       },
     })) })
   }

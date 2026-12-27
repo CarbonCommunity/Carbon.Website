@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Grid2x2, LocateFixed, Map as MapIcon, Maximize2, Route, SquareDashed, X } from '@lucide/vue'
+import { Grid2x2, LocateFixed, Map as MapIcon, Maximize2, Route, SquareDashed, StickyNote, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, reactive, ref, useTemplateRef, watch } from 'vue'
 import { gridOf, gridSquare } from '../../control-panel/map3d/world/places'
 import { namedPlaces, placesOf } from '../../control-panel/map-labels'
@@ -18,7 +18,7 @@ const canvas = useTemplateRef('canvas')
 const { size, view, zoom, focus, reset, handlers } = useMapView(root, { maxZoom: 24, onTap: go })
 
 const KEY = 'map-editor-world-map'
-const SHOWN = { squares: true, names: true, paths: true, selected: true }
+const SHOWN = { squares: true, names: true, paths: true, selected: true, notes: true }
 function load() {
   try {
     return { ...SHOWN, ...JSON.parse(localStorage.getItem(KEY) ?? '{}') } as typeof SHOWN
@@ -39,8 +39,9 @@ const TOGGLES = [
   { id: 'names', name: 'Names of places', icon: MapIcon },
   { id: 'paths', name: 'Roads and rails', icon: Route },
   { id: 'selected', name: 'What is selected', icon: SquareDashed },
+  { id: 'notes', name: 'Notes', icon: StickyNote },
 ] as const
-const toggles = computed(() => TOGGLES.filter((x) => x.id !== 'selected' || props.map.selected))
+const toggles = computed(() => TOGGLES.filter((x) => (x.id !== 'selected' && x.id !== 'notes') || props.map[x.id]))
 
 // ---------- Between the world and the screen ----------
 
@@ -169,6 +170,22 @@ function drawSelected(context: CanvasRenderingContext2D) {
   }
 }
 
+function drawNotes(context: CanvasRenderingContext2D) {
+  context.font = `600 12px ${font.value}`
+  context.textAlign = 'left'
+  context.textBaseline = 'middle'
+  for (const { name, color, position } of props.map.notes?.value ?? []) {
+    const [x, y] = [Math.round(toX(position[0])), Math.round(toY(position[2]))]
+    const width = Math.ceil(context.measureText(name).width) + 12
+    context.fillStyle = 'rgb(20 21 17 / 0.88)'
+    context.fillRect(x, y - 26, width, 17)
+    context.fillStyle = color
+    context.fillRect(x - 1, y - 26, 3, 26)
+    context.fillStyle = '#fff'
+    context.fillText(name, x + 7, y - 17)
+  }
+}
+
 function drawMe(context: CanvasRenderingContext2D, { x, z, heading }: { x: number; z: number; heading: number }) {
   context.save()
   context.translate(toX(x), toY(z))
@@ -220,6 +237,7 @@ function draw(me: ReturnType<typeof props.whereabouts>) {
   if (shown.squares) drawSquares(context, width, height)
   if (shown.names) drawNames(context, side)
   if (shown.selected) drawSelected(context)
+  if (shown.notes) drawNotes(context)
   if (me) drawMe(context, me)
 }
 
@@ -237,7 +255,7 @@ function tick() {
   draw(me)
 }
 
-watch([view, size, shown, places, paths, () => props.map.selected?.value, font], () => (isDirty = true))
+watch([view, size, shown, places, paths, () => props.map.selected?.value, () => props.map.notes?.value, font], () => (isDirty = true))
 onMounted(() => {
   font.value = getComputedStyle(root.value!).fontFamily
   root.value!.focus()

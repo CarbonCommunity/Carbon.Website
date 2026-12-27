@@ -1,5 +1,6 @@
 import { computed, type Ref } from 'vue'
 import type { Editor } from '../editor'
+import { pickedNote } from '../model/notes'
 import { isOnZones } from '../model/zone-actions'
 
 /** What the mouse and the keys do right now, for the line at the bottom. */
@@ -17,6 +18,7 @@ export const useHints = (editor: Editor, isWalking: Ref<boolean>, isNoclip: Ref<
   }
   if (tool.value === 'showcase') return editor.showcase.isPlaying ? [['Click the map', 'to stop']] : [look, ['Middle button', 'move the view'], ['Wheel', 'zoom'], ['Alt drag', 'go around']]
   if (tool.value === 'measure') return editor.measured.value.length ? [['Click', 'to go on'], ['Backspace', 'one back'], ['Esc', 'clear'], look] : [['Click', 'where to start'], look]
+  if (tool.value === 'notes') return pickedNote(editor) ? [['Click', 'to pin another one'], ['Drag', 'a pin to move it'], ['F', 'look at it'], ['Del', 'delete'], ['Esc', 'let go'], look] : [['Click', 'to pin a note, or a pin to read it'], ['Drag', 'a pin to move it'], look]
   const sizes: [string, string][] = [['S and move', 'size and strength'], ['Shift wheel', 'size'], look]
   if (tool.value === 'sculpt' && sculpt.mode === 'ramp') return [['Drag', 'from one end of the slope to the other'], ['Shift wheel', 'width'], look]
   if (tool.value === 'sculpt' && sculpt.mode === 'stamp') return editor.stamp.isCopying ? [['Drag', 'a circle around the land to copy'], ['Esc', 'cancel']] : [['Click', 'to stamp'], ['Drag', 'to size and turn it, with Ctrl the height'], ['S and move', 'size and height'], ['R', 'turn'], look]

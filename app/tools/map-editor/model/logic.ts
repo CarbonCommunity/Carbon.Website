@@ -1,5 +1,6 @@
 import type { Vec3 } from '../format/world-file'
 import { type Showcase, type ShowcaseFile, type ShowcaseLogo, readShowcase, showcaseFile } from './showcase'
+import { type MapNote, type NoteFile, noteFile, readNotes } from './notes'
 import { type MapZone, type ZoneFile, zoneFile, zoneItem } from './zones'
 
 /**
@@ -194,7 +195,7 @@ export interface NpcRoute {
   isLoop: boolean
 }
 
-export type LogicItem = NpcProfile | NpcRoute | CargoPath | BradleyPath | Connection | ObjectOptions | LootProfile | Shop | MapZone | Showcase | ShowcaseLogo | ({ key: number; kind: 'rules' } & MapRules)
+export type LogicItem = NpcProfile | NpcRoute | CargoPath | BradleyPath | Connection | ObjectOptions | LootProfile | Shop | MapZone | Showcase | ShowcaseLogo | MapNote | ({ key: number; kind: 'rules' } & MapRules)
 
 interface ObjectRef {
   /** Its place in the file's list. */
@@ -222,6 +223,8 @@ export interface LogicFile {
   groups?: number[][]
   /** Only for the editor: camera views for pictures and a video of the map, and what is written on them. */
   showcase?: ShowcaseFile
+  /** Only for the editor: what somebody wrote down at places on the map. */
+  notes?: NoteFile[]
   /** The objects whose scale someone chose. Carbon tells players the size of those the server spawns. */
   scaled?: number[]
 }
@@ -314,6 +317,8 @@ export function logicFile(items: Iterable<LogicItem>, objects: Placed[]): LogicF
       ;(file.routes ??= []).push({ name: item.name, loop: item.isLoop, nodes: roundAll(item.nodes) })
     } else if (item.kind === 'showcase') {
       file.showcase = showcaseFile(item)
+    } else if (item.kind === 'note') {
+      ;(file.notes ??= []).push(noteFile(item))
     } else if (item.kind === 'logo') {
       logo = item.picture
     } else {
@@ -362,6 +367,7 @@ export function logicItems(file: LogicFile, keys: number[], nextKey: () => numbe
   for (const x of file.npcs ?? []) items.push({ ...x, outfit: x.outfit ?? [], weapon: x.weapon ?? 0, damage: x.damage ?? 1, spread: x.spread ?? 1, key: nextKey(), kind: 'npc' })
   for (const x of file.routes ?? []) items.push({ key: nextKey(), kind: 'route', name: x.name, isLoop: x.loop, nodes: x.nodes })
   for (const x of file.zones ?? []) items.push(zoneItem(x, nextKey()))
+  for (const x of readNotes(file.notes)) items.push({ ...x, key: nextKey(), kind: 'note' })
   const showcase = readShowcase(file.showcase)
   if (showcase) items.push({ ...showcase.data, key: nextKey(), kind: 'showcase' })
   if (showcase?.logo) items.push({ key: nextKey(), kind: 'logo', picture: showcase.logo })

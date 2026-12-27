@@ -4,6 +4,7 @@ import type { Vec3 } from '../format/world-file'
 import type { MapDocument } from '../model/document'
 import { heightOf } from '../model/grids'
 import { namedOn } from '../model/named'
+import { noteName, notesIn } from '../model/notes'
 import { routeKind, type RouteKind } from '../model/routes'
 import { MapPicture } from '../terrain/map-picture'
 
@@ -28,6 +29,8 @@ export interface MapFromAbove {
   paths: ComputedRef<PathFromAbove[]>
   /** Only where things can be selected. */
   selected?: ComputedRef<Vec3[]>
+  /** Only in the editor. */
+  notes?: ComputedRef<{ name: string; color: string; position: Vec3 }[]>
 }
 
 const pictures = new WeakMap<MapDocument, MapPicture>()
@@ -74,6 +77,10 @@ export function fromAbove({ document, prefabs, selected }: Editor, isSea: MapFro
         return [...map.paths.values()].map((path) => ({ kind: routeKind(path), width: path.width, nodes: path.nodes }))
       }),
       selected: computed(() => selected.value.map((x) => x.position)),
+      notes: computed(() => {
+        void map.revision.value
+        return notesIn(map.logic.values()).map((x) => ({ name: noteName(x), color: x.color, position: x.position }))
+      }),
     }
   })
 }
