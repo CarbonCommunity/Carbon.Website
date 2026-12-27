@@ -4,7 +4,9 @@ import { useRustFiles } from '../../rust-files/use-rust-files'
 import type { MapScene } from './render/map-scene'
 import type { LoadProgress } from './render/prop-loader'
 import type { MapSettings } from './settings'
+import { isInDeepSea } from './world/deep-sea-bounds'
 import { loadFixtures } from './world/entities'
+import { pickPrefabs, type PrefabSet } from './world/map-data'
 import type { useWorld } from './world/use-world'
 
 export type BundleStep = 'scan' | 'index' | 'scene' | 'ready'
@@ -23,6 +25,11 @@ export function useBundles(connection: () => ServerConnection, session: ReturnTy
   const buildError = ref('')
   const error = computed(() => files.error.value || buildError.value)
   const problems = ref<string[]>([])
+  /** What grows in the deep sea. It comes and goes, so it isn't put on the map with the rest. */
+  const deepGrowing = shallowRef<PrefabSet | null>(null)
+  /** Everything on the map is known to the scene, though most of it still has to load. */
+  const isListed = ref(false)
+  const lacksEntities = () => session.isAllowed('map_data') && !!library.value && !library.value.hasEntities
   let building = 0
 
   /** Takes the models off the map. */
@@ -33,6 +40,7 @@ export function useBundles(connection: () => ServerConnection, session: ReturnTy
     problems.value = []
     buildError.value = ''
     placing.value = 'scene'
+    isListed.value = false
   }
 
   async function build() {
@@ -49,9 +57,14 @@ export function useBundles(connection: () => ServerConnection, session: ReturnTy
     buildError.value = ''
     problems.value = []
     missing.value = 0
+    deepGrowing.value = null
+    isListed.value = false
+    target.onListed = () => {
+      if (isCurrent()) isListed.value = true
+    }
     const hasWholeMap = session.hasWholeMap.value
     const hasObjects = session.isAllowed('map_data')
-    const isLackingEntities = hasObjects && !library.value.hasEntities
+    const isLackingEntities = lacksEntities()
     const canAskEntities = session.isAllowed('entities_view')
     if (isLackingEntities && !canAskEntities) {
       problems.value = ['Recyclers, doors and other objects in monuments are missing. Your account needs the entities_view permission for them.']
@@ -61,7 +74,12 @@ export function useBundles(connection: () => ServerConnection, session: ReturnTy
         assets,
         info,
         async () => (!hasObjects ? null : hasWholeMap ? data.prefabs() : data.legacyPrefabs()),
-        async () => (hasWholeMap && hasObjects ? data.resources() : null),
+        async () => {
+          if (!hasWholeMap || !hasObjects) return null
+          const all = await data.resources()
+          if (isCurrent()) deepGrowing.value = pickPrefabs(all, isInDeepSea)
+          return pickPrefabs(all, (x, z) => !isInDeepSea(x, z))
+        },
         async () => (hasWholeMap ? data.paths() : null),
         (value) => {
           if (!isCurrent()) return
@@ -71,7 +89,7 @@ export function useBundles(connection: () => ServerConnection, session: ReturnTy
         (problem) => {
           if (isCurrent()) problems.value = [...problems.value, problem]
         },
-        isLackingEntities && canAskEntities ? (placed) => loadFixtures(server, placed) : undefined
+        isLackingEntities && canAskEntities ? (placed) => loadFixtures(server, placed, { isIn: (x, z) => !isInDeepSea(x, z) }) : undefined
       )
       if (isCurrent()) placing.value = 'ready'
     } catch (ex) {
@@ -97,9 +115,10 @@ export function useBundles(connection: () => ServerConnection, session: ReturnTy
     progress.value = null
     problems.value = []
     placing.value = 'scene'
+    isListed.value = false
   })
 
   onScopeDispose(() => building++)
 
-  return { files, step, progress, missing, error, problems }
+  return { files, step, progress, missing, error, problems, isListed, deepGrowing, lacksEntities }
 }

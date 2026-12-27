@@ -1054,6 +1054,7 @@ export class PropLoader implements PathResources {
       }
     } else {
       seeds.forEach((x) => this.list(x))
+      this.unread.push(...seeds)
     }
     this.planDirty = true
     this.planTime = -Infinity

@@ -1,4 +1,6 @@
 import { computed, type ComputedRef } from 'vue'
+import type { DeepSeaPlace } from '../../control-panel/map3d/world/deep-sea-bounds'
+import { type BuriedPrefab, type Underground, undergroundOf } from '../../control-panel/map3d/world/underground'
 import type { Editor } from '../editor'
 import type { Vec3 } from '../format/world-file'
 import type { MapDocument } from '../model/document'
@@ -14,6 +16,9 @@ export interface PathFromAbove {
   nodes: ArrayLike<number>[]
 }
 
+/** A part of the map with a view of its own. `why` says what is missing when there is nothing to show. */
+export type MapLayer<T> = ComputedRef<{ shows: T; why?: undefined } | { shows: null; why: string }>
+
 /** What the whole map from above shows, whether it is a file or the one of a server. The parts are only worked out while it is open. */
 export interface MapFromAbove {
   name: string
@@ -28,6 +33,9 @@ export interface MapFromAbove {
   paths: ComputedRef<PathFromAbove[]>
   /** Only where things can be selected. */
   selected?: ComputedRef<Vec3[]>
+  underground: MapLayer<Underground>
+  /** Only servers have one. */
+  deepSea?: MapLayer<DeepSeaPlace[]>
 }
 
 const pictures = new WeakMap<MapDocument, MapPicture>()
@@ -53,6 +61,16 @@ function pictureOf(document: MapDocument) {
 /** Without the game's files nobody knows which monument it is. */
 const NAMELESS = '?'
 
+/** The tunnels and labs of a map file. */
+function buriedIn(map: MapDocument, prefabs: Editor['prefabs']) {
+  const buried: BuriedPrefab[] = []
+  for (const { category, prefab, position, rotation } of map.objects.values()) {
+    const path = /^Dungeon/.test(category) && prefabs.pathOf(prefab)
+    if (path) buried.push({ path, position, yaw: rotation[1] })
+  }
+  return undergroundOf(buried)
+}
+
 /** The map that is open in the editor. */
 export function fromAbove({ document, prefabs, selected }: Editor, isSea: MapFromAbove['isSea']) {
   return computed<MapFromAbove | null>(() => {
@@ -74,6 +92,12 @@ export function fromAbove({ document, prefabs, selected }: Editor, isSea: MapFro
         return [...map.paths.values()].map((path) => ({ kind: routeKind(path), width: path.width, nodes: path.nodes }))
       }),
       selected: computed(() => selected.value.map((x) => x.position)),
+      underground: computed(() => {
+        void map.revision.value
+        if (!prefabs.isKnown.value) return { shows: null, why: 'Open Rust’s folder first. Its files say which tunnels these are' }
+        const shows = buriedIn(map, prefabs)
+        return shows ? { shows } : { shows: null, why: 'This map has no train tunnels or underwater labs' }
+      }),
     }
   })
 }

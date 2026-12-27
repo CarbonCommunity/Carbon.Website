@@ -328,13 +328,13 @@ export class Navigation {
     swing(new THREE.Vector3(-Math.sin(angle), height / Math.sqrt(1 - height * height), Math.cos(angle)))
   }
 
-  /** The whole map from above, with north up. */
-  seeAll(size: number) {
+  /** The whole map from above, with north up, or another square of this size around a place (Unity space). */
+  seeAll(size: number, { x, z } = { x: 0, z: 0 }) {
     const { aspect, fov } = this.scene.camera
     const { wide, high } = this.scene.freePart
     const far = (size * 0.55) / Math.tan((fov * THREE.MathUtils.DEG2RAD) / 2) / Math.min(high, aspect * wide)
     const side = this.above(new THREE.Vector3(0, 0, 1)).setLength(far)
-    this.scene.swing(side, this.scene.targetFor(new THREE.Vector3(), side))
+    this.scene.swing(side, this.scene.targetFor(new THREE.Vector3(x, 0, -z), side))
   }
 
   /** Not all the way up: straight above, there would be no telling which way is up. */

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Box, Download, Eye, FolderOpen, Footprints, Keyboard, Map as MapIcon, MapPin, Maximize, Minimize, PanelsTopLeft, RotateCw, Shirt, SlidersHorizontal, Video, X } from '@lucide/vue'
+import { Box, Download, Eye, FolderOpen, Footprints, Keyboard, Map as MapIcon, MapPin, Maximize, Minimize, PanelsTopLeft, RotateCw, Ship, Shirt, SlidersHorizontal, Video, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useKeptViews } from '../../map-editor/model/kept-views'
 import CameraPanel from '../../map-editor/ui/CameraPanel.vue'
@@ -29,13 +29,17 @@ import WalkSight from './WalkSight.vue'
 import { useBundles } from './use-bundles'
 import type { FrameStats, MapScene } from './render/map-scene'
 import type { MapTools, Spot } from './render/map-tools'
+import type { Pose } from './render/navigation'
 import type { PlayerState } from './render/player'
 import { closeMemory, openMemory } from './render/memory-budget'
 import { outfit } from './outfit'
 import { flySettings, loadSettings, saveSettings, viewerSettings, walkSettings } from './settings'
+import { useDeepSea } from './world/deep-sea'
+import { DEEP_SEA, type DeepSeaKind, type DeepSeaPlace, isInDeepSea } from './world/deep-sea-bounds'
 import { useMapFromAbove } from './world/from-above'
 import type { Monument } from './world/map-data'
 import { formatHour } from './world/places'
+import { poseInside } from './world/underground'
 import { useWorld, type MapPermissions } from './world/use-world'
 
 /** The 3D map of a server. Looks and works like the Map Editor, whose panels it has: only the tools aren't there, and the letters fly. */
@@ -44,6 +48,7 @@ const props = defineProps<{ connection: ServerConnection; permissions?: MapPermi
 const PLUGIN_URL = '/plugins/WebPanelMap.cs'
 /** How far from a monument the camera stops, in metres. */
 const MONUMENT_DISTANCE = 220
+const DEEP_SEA_DISTANCES: Record<DeepSeaKind, number> = { island: 420, city: 330, ship: 130, entrance: 700, exit: 700 }
 const HISTORY = 40
 
 const root = useTemplateRef('root')
@@ -55,6 +60,7 @@ const session = useWorld(() => props.connection, () => props.permissions, scene,
 const { world, step, error, hasWholeMap, isOutdated, isOnline, isAllowed, serverHour, hour, load } = session
 const bundles = useBundles(() => props.connection, session, scene, settings)
 const { step: bundleStep, progress } = bundles
+const deepSea = useDeepSea(() => props.connection, session, scene, { isListed: bundles.isListed, growing: bundles.deepGrowing, lacksEntities: bundles.lacksEntities })
 
 // ---------- Drawing ----------
 
@@ -140,6 +146,7 @@ const statsTimer = setInterval(() => {
   if (!latest || latest === stats.value) return
   stats.value = latest
   history.push(latest)
+  isAtDeepSea.value = seesDeepSea()
   if (history.length > HISTORY) history.shift()
   keepCamera()
 }, 250)
@@ -225,8 +232,11 @@ function letGo(event: MouseEvent) {
   if (event.detail) (event.target as HTMLElement).closest('button')?.blur()
 }
 
+const distanceTo = (place: Monument) => ('kind' in place ? DEEP_SEA_DISTANCES[(place as DeepSeaPlace).kind] : MONUMENT_DISTANCE)
+
 function goTo(monument: Monument) {
-  scene.value?.focus(monument.position, MONUMENT_DISTANCE)
+  leaveForDeepSea(monument.position)
+  scene.value?.focus(monument.position, distanceTo(monument))
   if (isNarrow.value) workspace.close('places')
 }
 
@@ -244,7 +254,7 @@ const hints = computed(() => hintsFor(isWalking.value, isNoclip.value))
 // ---------- The whole map from above, and kept views ----------
 
 const title = computed(() => world.value?.worldName || world.value?.level || 'Map')
-const { map: seenFromAbove, loadPaths } = useMapFromAbove(session, scene, title)
+const { map: seenFromAbove, loadMap } = useMapFromAbove(session, scene, title, deepSea)
 const isMapOpen = ref(false)
 const worldMap = useTemplateRef('worldMap')
 const whereabouts = () => tools?.whereabouts ?? null
@@ -255,14 +265,58 @@ function toggleMap(isOpen = !isMapOpen.value) {
   if (isOpen) {
     if (document.pointerLockElement) document.exitPointerLock()
     popup.value = null
-    void loadPaths()
+    loadMap()
   }
   isMapOpen.value = isOpen
 }
 
-function goFromMap(at: Monument['position']) {
+function goFromMap(at: Monument['position'], ahead?: Monument['position']) {
   toggleMap(false)
-  scene.value?.focus(at, MONUMENT_DISTANCE)
+  if (ahead) {
+    if (isWalking.value) tools?.walk(false)
+    if (tools) tools.navigation.pose = poseInside(at, ahead)
+    return
+  }
+  leaveForDeepSea(at)
+  // Islands are seen from further away than ships.
+  const place = isInDeepSea(at[0], at[2]) && deepSea.places.value.find((x) => Math.hypot(x.position[0] - at[0], x.position[2] - at[2]) < DEEP_SEA_DISTANCES[x.kind] / 2)
+  scene.value?.focus(at, place ? distanceTo(place) : MONUMENT_DISTANCE)
+}
+
+// ---------- The deep sea ----------
+
+const isAtDeepSea = ref(false)
+/** Where the camera was before it went there. */
+let ashore: Pose | null = null
+
+/** In it, or outside and looking at it, as from high above. */
+function seesDeepSea() {
+  const at = whereabouts()
+  if (!tools || !at) return false
+  const { target } = tools.navigation.pose
+  return isInDeepSea(at.x, at.z) || (!isWalking.value && isInDeepSea(target[0], -target[2]))
+}
+
+function leaveForDeepSea([x, , z]: Monument['position']) {
+  if (tools && !isAtDeepSea.value && isInDeepSea(x, z)) ashore = tools.navigation.pose
+}
+
+const canVisitDeepSea = computed(() => isAtDeepSea.value || deepSea.state.value === 'open')
+const deepSeaHint = computed(() => (isAtDeepSea.value ? 'Go back to the island' : canVisitDeepSea.value ? 'Go to the deep sea, with its islands, floating cities and ghost ships' : deepSea.why.value))
+
+function toggleDeepSea() {
+  const { value: info } = world
+  if (!tools || !info || !canVisitDeepSea.value) return
+  if (isWalking.value) tools.walk(false)
+  if (isAtDeepSea.value) {
+    if (ashore) tools.navigation.goTo(ashore)
+    else tools.navigation.seeAll(info.size)
+    ashore = null
+    return
+  }
+  const { x, z, size } = DEEP_SEA
+  leaveForDeepSea([x, 0, z])
+  tools.navigation.goTo({ position: [x, size * 0.13, size * 0.38 - z], target: [x, 0, -z] })
 }
 
 const { kept, free, keep } = useKeptViews(computed(() => world.value && { size: world.value.size, name: ref(worldKey(world.value)) }))
@@ -303,7 +357,7 @@ async function toggleFull() {
 }
 
 const toggleWalk = () => world.value && tools?.walk(!isWalking.value)
-const seeAll = () => world.value && tools?.navigation.seeAll(world.value.size)
+const seeAll = () => world.value && (isAtDeepSea.value ? tools?.navigation.seeAll(DEEP_SEA.size, DEEP_SEA) : tools?.navigation.seeAll(world.value.size))
 
 /** What the keys open, as in the Map Editor. */
 const WINDOW_KEYS: Record<string, WindowId | undefined> = { h: 'places', c: 'clothes', ',': 'graphics', '?': 'keys' }
@@ -464,7 +518,8 @@ function setHour(value: number) {
             <h2 class="name"><b>{{ title }}</b><em v-if="summary" class="saved">{{ summary }}</em></h2>
           </div>
           <div class="group right">
-            <button type="button" aria-label="Map" title="The whole map, as in the game (M)" :disabled="!seenFromAbove" @click="toggleMap(true)"><MapIcon :size="16" /><span>Map</span></button>
+            <button type="button" aria-label="Map" title="The whole map, with its tunnels and the deep sea (M)" :disabled="!seenFromAbove" @click="toggleMap(true)"><MapIcon :size="16" /><span>Map</span></button>
+            <button type="button" class="more" aria-label="Deep sea" :title="deepSeaHint" :aria-pressed="isAtDeepSea" :disabled="!world || graphics !== 'ready' || !canVisitDeepSea" @click="toggleDeepSea"><Ship :size="16" /><span>Deep sea</span></button>
             <button v-if="!isTouch" type="button" class="more" aria-label="Walk" title="Walk around the map on foot (G)" :aria-pressed="isWalking" :disabled="!world || graphics !== 'ready'" @click="toggleWalk"><Footprints :size="16" /><span>Walk</span></button>
             <button type="button" class="more" aria-label="Camera" title="How fast the camera flies and walks, the mouse and the field of view" aria-controls="camera-panel" :aria-expanded="popup === 'camera'" @click="togglePopup('camera')"><Video :size="16" /><span>Camera</span></button>
             <button type="button" aria-label="View" title="What the map shows, and the time of day" aria-controls="view-panel" :aria-expanded="popup === 'view'" @click="togglePopup('view')"><Eye :size="16" /><span>View</span></button>
@@ -522,7 +577,7 @@ function setHour(value: number) {
         <button v-if="blocked.canRetry" type="button" class="button" @click="load">Try again</button>
       </div>
 
-      <DockWindow id="places" title="Places" hotkey="H" :workspace="workspace"><MonumentList :world="world" :is-loading="isLoading || !world" @pick="goTo" /></DockWindow>
+      <DockWindow id="places" title="Places" hotkey="H" :workspace="workspace"><MonumentList :world="world" :deep-sea="deepSea.places.value" :is-loading="isLoading || !world" @pick="goTo" /></DockWindow>
       <template v-if="!isTouch">
         <DockWindow id="models" title="Rust’s models" :workspace="workspace"><GameFiles :bundles="bundles" /></DockWindow>
         <DockWindow id="clothes" title="Clothes" hotkey="C" :workspace="workspace"><ClothingPanel :client="hasModels ? bundles.files.client.value : null" :state="player" /></DockWindow>

@@ -647,7 +647,7 @@ export class EditorView {
   get whereabouts() {
     const { camera } = this.scene
     camera.getWorldDirection(this.looking)
-    return { x: camera.position.x, z: -camera.position.z, heading: Math.atan2(this.looking.x, -this.looking.z) }
+    return { x: camera.position.x, y: camera.position.y, z: -camera.position.z, heading: Math.atan2(this.looking.x, -this.looking.z) }
   }
 
   /** What is in the middle of the picture, or where who walks is (Unity space). */

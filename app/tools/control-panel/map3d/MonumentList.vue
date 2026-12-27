@@ -3,10 +3,11 @@ import { Search } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import SortHead from '../../../lib/SortHead.vue'
 import { compareValues, useSort } from '../../../lib/sort'
+import { type DeepSeaPlace, isInDeepSea } from './world/deep-sea-bounds'
 import type { MapWorldInfo, Monument } from './world/map-data'
 import { gridSquare } from './world/places'
 
-const props = defineProps<{ world: MapWorldInfo | null; isLoading: boolean }>()
+const props = defineProps<{ world: MapWorldInfo | null; /** What is in the deep sea right now. */ deepSea: DeepSeaPlace[]; isLoading: boolean }>()
 defineEmits<{ pick: [monument: Monument] }>()
 
 const query = ref('')
@@ -20,10 +21,16 @@ const sort = useSort<Place, 'name' | 'square'>(
   'name',
   (a, b) => compareValues(a.monument.label, b.monument.label) || compareValues(a.square, b.square)
 )
+/** The way to the deep sea is off the map. */
+function squareOf(position: Monument['position']) {
+  const { size } = props.world!
+  if (isInDeepSea(position[0], position[2])) return 'Deep sea'
+  return Math.max(Math.abs(position[0]), Math.abs(position[2])) > size / 2 ? 'At sea' : gridSquare(position, size)
+}
 const places = computed(() =>
-  (props.world?.monuments ?? [])
+  [...(props.world?.monuments ?? []), ...(props.world ? props.deepSea : [])]
     .filter((monument) => monument.label)
-    .map((monument) => ({ monument, square: gridSquare(monument.position, props.world!.size) }))
+    .map((monument) => ({ monument, square: squareOf(monument.position) }))
 )
 const shown = computed(() => {
   const text = query.value.trim().toLowerCase()

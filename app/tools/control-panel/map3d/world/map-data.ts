@@ -231,6 +231,39 @@ export function emptyPrefabs(paths: string[], count: number, worldData: boolean)
   }
 }
 
+/** Those at the places that are wanted. */
+export function pickPrefabs(set: PrefabSet, isWanted: (x: number, z: number) => boolean): PrefabSet {
+  const wanted: number[] = []
+  for (let i = 0; i < set.count; i++) if (isWanted(set.positions[i * 3], set.positions[i * 3 + 2])) wanted.push(i)
+  if (wanted.length === set.count) return set
+  const out = emptyPrefabs(set.paths, wanted.length, set.categories !== null)
+  wanted.forEach((from, i) => {
+    out.pathIndex[i] = set.pathIndex[from]
+    if (set.categories) out.categories![i] = set.categories[from]
+    for (let k = 0; k < 3; k++) {
+      out.positions[i * 3 + k] = set.positions[from * 3 + k]
+      out.scales[i * 3 + k] = set.scales[from * 3 + k]
+    }
+    for (let k = 0; k < 4; k++) out.rotations[i * 4 + k] = set.rotations[from * 4 + k]
+  })
+  return out
+}
+
+export function joinPrefabs(sets: PrefabSet[]): PrefabSet {
+  const paths = [...new Set(sets.flatMap((x) => x.paths))]
+  const indices = new Map(paths.map((x, i) => [x, i]))
+  const out = emptyPrefabs(paths, sets.reduce((sum, x) => sum + x.count, 0), false)
+  let at = 0
+  for (const set of sets) {
+    for (let i = 0; i < set.count; i++) out.pathIndex[at + i] = indices.get(set.paths[set.pathIndex[i]])!
+    out.positions.set(set.positions, at * 3)
+    out.rotations.set(set.rotations, at * 4)
+    out.scales.set(set.scales, at * 3)
+    at += set.count
+  }
+  return out
+}
+
 async function readPaths(compressed: Uint8Array): Promise<MapPath[]> {
   if (compressed.length === 0) {
     return []
