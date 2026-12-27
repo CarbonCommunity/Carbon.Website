@@ -90,6 +90,12 @@ class PagedReader {
       const start = index * PAGE_SIZE
       page = this.readRange(start, Math.min(PAGE_SIZE, this.size - start))
       this.pages.set(index, page)
+      // One that couldn't be read is read again the next time.
+      const failed = page
+      failed.catch(() => {
+        recentPages.delete(failed)
+        if (this.pages.get(index) === failed) this.pages.delete(index)
+      })
     }
     keepPage(page, () => this.pages.delete(index))
     return page

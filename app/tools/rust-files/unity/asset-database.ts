@@ -1,5 +1,5 @@
 import { SerializedFile, type ObjectInfo, type PPtr } from './serialized-file'
-import type { ByteSource } from './source'
+import { type ByteSource, failedReads } from './source'
 import { type BundleNode, UnityBundle } from './unity-fs'
 
 export interface IndexedNode {
@@ -109,7 +109,13 @@ export class AssetDatabase {
         pending = Promise.resolve(null)
       } else {
         const { bundle, node } = indexed
-        pending = SerializedFile.open(nodeName, node.size, (offset, length) => bundle.readNode(node, offset, length)).catch(() => null)
+        const failed = failedReads.count
+        pending = SerializedFile.open(nodeName, node.size, (offset, length) => bundle.readNode(node, offset, length)).catch((ex) => {
+          // What makes no sense stays that way. What couldn't be read may be fine the next time, so it isn't told to be missing.
+          if (failedReads.count === failed) return null
+          this.files.delete(nodeName)
+          throw ex
+        })
       }
       this.files.set(nodeName, pending)
     }
