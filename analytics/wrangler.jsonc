@@ -8,7 +8,8 @@
   "assets": { "directory": "public", "run_worker_first": ["/api/*", "/auth/*"] },
   "vars": {
     // Who may see the numbers, separated by commas: steam:<Steam ID>, google:<email address> or github:<number of the account>.
-    "DEVELOPERS": "steam:76561198158946080",
+    // The GitHub accounts are raulssorban and evs-ptr.
+    "DEVELOPERS": "steam:76561198158946080, github:22857337, github:207704200",
     // The Google Analytics property the numbers come from. The key to read it goes into SERVICE_ACCOUNT.
     "PROPERTY": "571674827",
     // Empty hides the Google button. The secret goes into GOOGLE_CLIENT_SECRET.
