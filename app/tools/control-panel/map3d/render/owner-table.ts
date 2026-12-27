@@ -8,13 +8,15 @@ interface Spot {
   reach: number
   /** Where its coarsest detail level ends. */
   maxBand: number
+  /** Where the game stops drawing the last of it. */
+  maxCull: number
   /** The distance its detail levels go by is another one than to its middle. */
   whole: object | null
   isGone: boolean
 }
 
-/** Numbers of each owner in the rows: x, y, z, radius, reach, and where its last detail level ends if that goes by its middle. */
-export const ROW = 6
+/** Numbers of each owner in the rows: x, y, z, radius, reach, where its last detail level ends if that goes by its middle, and where the game stops drawing it. */
+export const ROW = 7
 /** Owners are put in order in steps of this many metres. What is closer together than that has no order. */
 const STEP = 4
 const STEPS = 4096
@@ -73,6 +75,7 @@ export class OwnerTable<T extends Spot> {
       rows[at + 3] = o.radius
       rows[at + 4] = o.reach
       rows[at + 5] = o.whole ? Infinity : o.maxBand
+      rows[at + 6] = o.maxCull
     }
     this.filled = list.length
     return { list, rows }

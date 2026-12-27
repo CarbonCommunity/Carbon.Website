@@ -118,6 +118,7 @@ export const settingGroups = ({ graphics, view }: { graphics: MapSettings; view:
       toggle(graphics, 'environmentVolumes', 'Dark tunnels and rooms', { words: 'caves light' }),
     ] },
     { title: 'Detail', settings: [
+      toggle(graphics, 'gameDistances', 'Same distances as in Rust', { title: 'Rocks, buildings and everything else disappear as far away as in the game. Without it they are drawn much farther out, which takes more of the graphics card', words: 'game distances draw view distance far lod cull fps performance' }),
       range(graphics, 'detail', 'Object detail', { words: 'lod', min: 0.4, max: 2.5, step: 0.1, scale: 100, unit: '%' }),
       range(graphics, 'viewDistance', 'Objects up to', { words: 'draw view distance far', min: 500, max: 8000, step: 250, scale: 0.001, unit: 'km' }),
       { kind: 'list', label: 'Texture size', words: 'sharp resolution', options: [256, 512, 1024, 2048].map((value) => ({ name: `${value} px`, value })), get: () => graphics.textureSize, set: (value) => (graphics.textureSize = value) },

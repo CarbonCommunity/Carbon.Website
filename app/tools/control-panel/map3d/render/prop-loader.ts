@@ -8,7 +8,7 @@ import { type FrameBudget, WorkPriority } from './frame-budget'
 import { createTexture, dropPixels, type GpuCaps, textureBytes } from '../../../rust-files/render/gpu-textures'
 import { type MaterialEntry, MaterialFactory, type TerrainSharedUniforms } from '../../../rust-files/render/material-factory'
 import type { PathResources } from './path-renderer'
-import { createLodState, indexLods, isStandIn, lodBand, type LodState, TIER_STANDIN, TIERS } from './prop-lod'
+import { createLodState, indexLods, isStandIn, lodBand, type LodState, mergedCull, TIER_STANDIN, TIERS } from './prop-lod'
 import { EnvironmentVolumes, placeVolume } from './environment-volumes'
 import { LocalLights } from './local-lights'
 import type { MotionLayer } from './motion-layer'
@@ -1946,6 +1946,8 @@ export class PropLoader implements PathResources {
         lodCenter: item.lodCenter,
         lodMin: lodBand(item)?.min ?? 0,
         lodMax: lodBand(item)?.max ?? 0,
+        lodCull: mergedCull(lodBand(item)?.cull ?? Infinity),
+        isBeforeLast: lodBand(item)?.isBeforeLast,
         castShadows: item.castShadows,
         isShadowOnly: item.isShadowOnly,
         materials: item.materials,

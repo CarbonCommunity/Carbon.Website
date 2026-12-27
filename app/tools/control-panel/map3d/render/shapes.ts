@@ -217,7 +217,7 @@ export class Shapes {
     try {
       const { groups } = await this.client.merge({
         // All of it moves as one, so nothing about distances and cells may keep it apart.
-        items: items.map(({ mesh, matrix, materials }) => ({ mesh: meshIndex.get(mesh)!, matrix, materials, lodCenter: [0, 0, 0], lodMin: 0, lodMax: Infinity, castShadows: false })),
+        items: items.map(({ mesh, matrix, materials }) => ({ mesh: meshIndex.get(mesh)!, matrix, materials, lodCenter: [0, 0, 0], lodMin: 0, lodMax: Infinity, lodCull: Infinity, castShadows: false })),
         meshKeys,
         placements: new Float32Array(IDENTITY),
         visible: new Uint8Array(items.length).fill(1),

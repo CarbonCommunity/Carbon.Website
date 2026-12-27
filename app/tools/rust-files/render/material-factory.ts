@@ -1,3 +1,4 @@
+import { FADE_FRAGMENT, FADE_FRAGMENT_DECLS, FADE_VERTEX, FADE_VERTEX_DECLS } from './fade'
 import * as THREE from 'three'
 import { shareTexture } from './gpu-textures'
 import { PAINTED } from '../skin'
@@ -1516,7 +1517,9 @@ function familyOf(data: MaterialData, kind: MaterialKind): Family {
 
 function generate(data: MaterialData, family: Family, granted: Set<string> | null) {
   const b = new Builder(data, granted)
-  b.specular = family !== 'foliage' && family !== 'cliff' && family !== 'cliffLod' && data.shader.includes('Specular')
+  // Baked far-away models often say so by a keyword instead of their shader. As metal, which their other values make them, they would mirror the sky.
+  const isSpecular = data.shader.includes('Specular') || (data.keywords.includes('_MATERIALTYPE_SPECULAR_COLOR') && !!data.textures._SpecGlossMap && !data.textures._MetallicGlossMap)
+  b.specular = family !== 'foliage' && family !== 'cliff' && family !== 'cliffLod' && isSpecular
   switch (family) {
     case 'skin':
       skinFamily(b)
@@ -1872,10 +1875,10 @@ export class MaterialFactory {
     material.userData.program = programId + 1
     material.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, this.shared, b.uniforms)
-      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${VERTEX_DECLS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_WIND}`).replace('#include <fog_vertex>', `#include <fog_vertex>\n${VERTEX_BODY}`)
+      shader.vertexShader = shader.vertexShader.replace('#include <common>', `#include <common>\n${FADE_VERTEX_DECLS}\n${VERTEX_DECLS}`).replace('#include <begin_vertex>', `#include <begin_vertex>\n${VERTEX_WIND}`).replace('#include <fog_vertex>', `#include <fog_vertex>\n${VERTEX_BODY}\n${FADE_VERTEX}`)
       shader.fragmentShader = shader.fragmentShader
         // After every *_pars_fragment chunk, so three.js's own uniforms (map, lights) are declared.
-        .replace('void main() {', `${FRAGMENT_LIB}\n${surface}\nvoid main() {`)
+        .replace('void main() {', `${FADE_FRAGMENT_DECLS}\n${FRAGMENT_LIB}\n${surface}\nvoid main() {\n${FADE_FRAGMENT}`)
         .replace('#include <map_fragment>', surfaceCall(b.terrainNormal, b.backFace))
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = clamp( 1.0 - rustSurf.smoothness, 0.0, 1.0 );')
         .replace('#include <metalnessmap_fragment>', 'float metalnessFactor = rustSurf.metallic;')

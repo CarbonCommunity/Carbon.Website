@@ -48,7 +48,7 @@ export const walkingDefaults = (): WalkSettings => ({ headMotion: asksForCalm() 
 /** The saved settings, or defaults that fit the device. Phones start on Low. */
 export function loadSettings(): MapSettings {
   const quality = QUALITY[matchMedia('(pointer: coarse)').matches ? 0 : 2].values
-  const settings: MapSettings = { ...quality, frameGoal: 120, environmentVolumes: true, fog: true, labels: true, grid: false, contours: false, zones: false, zoneRange: 600, followServerTime: true, hour: 12, ...walkingDefaults(), ...FLYING }
+  const settings: MapSettings = { ...quality, frameGoal: 120, gameDistances: true, environmentVolumes: true, fog: true, labels: true, grid: false, contours: false, zones: false, zoneRange: 600, followServerTime: true, hour: 12, ...walkingDefaults(), ...FLYING }
   let saved: Record<string, unknown> = {}
   try {
     saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}
@@ -76,7 +76,7 @@ export const walkSettings = ({ headMotion, walkFov, lookSpeed, walkInvert, walkS
 
 export const flySettings = ({ flySpeed, flyBoost, flyGrowth, flyGrowthMost, flyEase, flyLook, flyInvert, flyFov, zoomSpeed }: MapSettings): FlySettings => ({ flySpeed, flyBoost, flyGrowth, flyGrowthMost, flyEase, flyLook, flyInvert, flyFov, zoomSpeed })
 
-export const viewerSettings = ({ shadows, grass, detail, textureSize, viewDistance, postProcessing, volumetricFog, temporalSmoothing, clouds, environmentVolumes, fog, frameGoal }: MapSettings): ViewerSettings => ({
+export const viewerSettings = ({ shadows, grass, detail, textureSize, viewDistance, postProcessing, volumetricFog, temporalSmoothing, clouds, gameDistances, environmentVolumes, fog, frameGoal }: MapSettings): ViewerSettings => ({
   shadows,
   grass,
   detail,
@@ -86,6 +86,7 @@ export const viewerSettings = ({ shadows, grass, detail, textureSize, viewDistan
   volumetricFog,
   temporalSmoothing,
   clouds,
+  gameDistances,
   environmentVolumes,
   fog: fog ? 1 : 0,
   frameGoal,

@@ -1,10 +1,16 @@
 import { HLOD_LEVEL, type RenderItem, type TemplateData } from '../../../rust-files/unity/scene-extract'
 
 /**
- * Rust switches detail levels early (a tree is down to its coarsest mesh at 50 m) and hides the change
- * behind impostors and dithering, which the viewer doesn't have. So levels last this much longer here.
+ * Rust switches detail levels early: a tree is down to its coarsest mesh at 50 m. Without the game's distances
+ * levels last this much longer. With them, the prop renderer takes it out again.
  */
-const LOD_STRETCH = 1.6
+export const LOD_STRETCH = 1.6
+/** Fading goes by where the instance is. Things whose distance counts from farther away than this (m) switch at once. */
+const FADE_OFF = 0.25
+/** Merged things that end within this factor of each other end together, or there would be a mesh for each distance. */
+const CULL_STEP = 1.15
+/** Parts that end about where the stand-in takes over (within this factor) end with it. They are often made to, and stored a hair apart. */
+const SAME_END = 0.95
 /** Switch distances snap to these, so content with nearly the same ones shares merged meshes. */
 const LOD_STEPS = [0, 14, 30, 60, 95, 130, 190, 300]
 /** A monument is swapped for its one-mesh stand-in no closer than this. */
@@ -32,9 +38,25 @@ export interface LodBand {
   isFarOnly: boolean
   /** Distance to a monument's edge at which its stand-in takes over, 0 for what has none. */
   standIn: number
+  /** The same in the game (m, not stretched). */
+  standInGame: number
   /** How far the monument reaches from item.hlodCenter. */
   standInRadius: number
+  /** The game draws nothing of it from here on (m, not stretched). Infinity where it never stops. */
+  cull: number
+  /** All levels of it can fade into each other. */
+  fades: boolean
 }
+
+
+/** Where merged content with this end stops drawing. */
+export const mergedCull = (cull: number) => (cull === Infinity ? Infinity : CULL_STEP ** Math.round(Math.log(Math.max(1, cull)) / Math.log(CULL_STEP)))
+
+/**
+ * Where the game stops drawing it. What lasts until a monument's stand-in takes over has no end of its own, or there would be
+ * a hole in the monument between the two.
+ */
+const cullOf = (item: RenderItem) => (item.lodCull === undefined || (item.hlodMax !== undefined && item.lodCull >= item.hlodMax * SAME_END) ? Infinity : Math.max(1, item.lodCull))
 
 /** null: never drawn (another level covers all of its distances). */
 const bands = new WeakMap<RenderItem, LodBand | null>()
@@ -77,6 +99,10 @@ export function indexLods(template: TemplateData) {
       reaches.set(key, Math.max(reaches.get(key) ?? 0, reach))
     }
   }
+  /** Chains with a level that isn't where its distance is measured from. */
+  const shifted = new Set<number>()
+  const isShifted = ({ matrix, lodCenter }: RenderItem) => Math.hypot(matrix[12] - lodCenter[0], matrix[13] - lodCenter[1], matrix[14] - lodCenter[2]) > FADE_OFF
+  for (const item of items) if (item.lodChain >= 0 && isShifted(item)) shifted.add(item.lodChain)
   const starts = new Map<number, { level: number; min: number }[]>()
   for (const [chain, levels] of chains) {
     const list = [...levels].sort((a, b) => a[0] - b[0]).map(([level, min], i) => ({ level, min: i === 0 ? 0 : Math.max(LOD_STEPS[1], snap(min)) }))
@@ -89,7 +115,7 @@ export function indexLods(template: TemplateData) {
     if (item.lodLevel >= HLOD_LEVEL) {
       const radius = reaches.get(item.lodCenter.join())
       // Nothing it stands in for: then it isn't needed.
-      bands.set(item, radius === undefined ? null : { min: 0, max: Infinity, tier: TIER_STANDIN, isBeforeLast: false, finer: -1, isFarOnly: false, standIn, standInRadius: radius })
+      bands.set(item, radius === undefined ? null : { min: 0, max: Infinity, tier: TIER_STANDIN, isBeforeLast: false, finer: -1, isFarOnly: false, standIn, standInGame: item.lodMin, standInRadius: radius, cull: Infinity, fades: false })
       continue
     }
     const list = starts.get(item.lodChain)
@@ -109,7 +135,10 @@ export function indexLods(template: TemplateData) {
       finer: list && index > 0 ? tierOf(min) : -1,
       isFarOnly: !!item.isGlow,
       standIn: hasStandIn ? standIn : 0,
+      standInGame: hasStandIn ? item.hlodMax! : 0,
       standInRadius: hasStandIn ? (reaches.get(item.hlodCenter!.join()) ?? 0) : 0,
+      cull: cullOf(item),
+      fades: item.lodChain >= 0 ? !shifted.has(item.lodChain) : !isShifted(item),
     })
   }
 }

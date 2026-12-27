@@ -44,6 +44,8 @@ export interface ViewerSettings {
   textureSize: number
   /** Detail levels switch this many times as far away as in the game, instead of what goes with `detail`. */
   stretch?: number
+  /** Things are gone as far away as in the game, however large they are, and switch their detail levels as early. */
+  gameDistances: boolean
   viewDistance: number
   /** Bloom, colour grading and vignette. */
   postProcessing: boolean
@@ -345,7 +347,7 @@ export class MapScene {
     this.warmup = new ShaderWarmup(this.renderer, this.scene, this.camera, this.budget)
     this.tuning = new ProgramTuning(this.renderer)
 
-    this.props = new PropRenderer({ detailFactor: 160 * settings.detail, maxDistance: settings.viewDistance, shadows: settings.shadows }, new GeometryPool(this.renderer))
+    this.props = new PropRenderer(this.propSettings(), new GeometryPool(this.renderer))
     this.root.add(this.props.group)
     this.occlusion = new Occlusion(this.renderer)
     this.props.occlusion = this.occlusion
@@ -1038,11 +1040,16 @@ export class MapScene {
     this.environment.setShadows(settings.shadows)
     this.post.setSettings(this.postSettings(settings))
     this.environment.setFogAmount(settings.fog ?? 1)
-    this.props.setSettings({ detailFactor: 160 * settings.detail, maxDistance: settings.viewDistance, shadows: settings.shadows, stretch: settings.stretch })
+    this.props.setSettings(this.propSettings())
     this.loader?.invalidateRanges()
     this.loader?.changeTextureSize(settings.textureSize)
     this.paths?.setSettings(this.pathSettings())
     this.grass?.setSettings(this.grassSettings())
+  }
+
+  private propSettings() {
+    const { detail, viewDistance, shadows, stretch, gameDistances } = this.settings
+    return { detailFactor: 160 * detail, maxDistance: viewDistance, shadows, stretch, isAsInGame: gameDistances }
   }
 
   private postSettings(settings: ViewerSettings) {

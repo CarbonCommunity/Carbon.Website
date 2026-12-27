@@ -2,12 +2,13 @@ import * as THREE from 'three'
 import { isMirrored, type MeshData, packColors, turnAround } from '../../../rust-files/unity/mesh'
 import type { RenderItem, TemplateData } from '../../../rust-files/unity/scene-extract'
 import type { MaterialEntry } from '../../../rust-files/render/material-factory'
+import { fadeLength } from '../../../rust-files/render/fade'
 import { type MergedGroup, STATIC_CELL } from '../../../rust-files/render/static-merge'
 import { type GeometryPool, PooledDraw, type PooledRange } from './geometry-pool'
 import type { Impostor, ImpostorPart, Impostors } from './impostors'
 import type { Occlusion } from './occlusion'
 import { OwnerTable, ROW } from './owner-table'
-import { indexLods, isStandIn, type LodBand, lodBand, type LodState } from './prop-lod'
+import { indexLods, isStandIn, LOD_STRETCH, type LodBand, lodBand, type LodState, mergedCull } from './prop-lod'
 import type { Stage } from './stage'
 
 /**
@@ -80,7 +81,14 @@ export interface PropSettings {
   shadows: boolean
   /** Detail levels switch this many times as far away, instead of what goes with `detailFactor`. */
   stretch?: number
+  /** Nothing is drawn farther away than the game does, and detail levels switch as early as there. */
+  isAsInGame?: boolean
 }
+
+/** Where a segment's instances start to come in, start to go, and are gone (see fade.ts). */
+type Fade = [from: number, out: number, gone: number]
+/** For what never goes. */
+const NEVER = 1e9
 
 /** Closer than this (m) everything draws, however little it shows. */
 const BACKGROUND = 300
@@ -198,6 +206,8 @@ interface CardSegment {
   cards: Float32Array
   centers: Float32Array
   radius: number
+  /** Where the game stops drawing them (m). */
+  cull: number
 }
 
 /** What is in reach and in view from somewhere, whether or not something hides it. */
@@ -287,18 +297,21 @@ class InstancedBatch {
   private chosen = new Int32Array(16)
   private readonly runs: Segment[] = []
   private readonly runEnds: number[] = []
+  private readonly runFades: (Fade | null)[] = []
 
   begin() {
     this.written = 0
     this.hash = 2166136261
-    this.runs.length = this.runEnds.length = 0
+    this.runs.length = this.runEnds.length = this.runFades.length = 0
   }
 
   /** From here on `choose` takes instances of this one. */
-  open(segment: Segment) {
+  open(segment: Segment, fade: Fade | null) {
     this.runs.push(segment)
     this.runEnds.push(this.written)
+    this.runFades.push(fade)
     this.hash = Math.imul(this.hash ^ segment.id, 16777619)
+    if (fade) for (const at of fade) this.hash = Math.imul(this.hash ^ Math.round(at * 16), 16777619)
   }
 
   choose(i: number) {
@@ -357,9 +370,14 @@ class InstancedBatch {
       let at = 0
       this.runs.forEach(({ matrices }, run) => {
         const end = this.runEnds[run + 1] ?? this.written
+        const fade = this.runFades[run]
         for (let k = this.runEnds[run]; k < end; k++) {
           const from = this.chosen[k] * 16
           for (let j = 0; j < 16; j++) out[at++] = matrices[from + j]
+          if (!fade) continue
+          out[at - 13] = fade[0]
+          out[at - 9] = fade[1]
+          out[at - 5] = fade[2]
         }
       })
     }
@@ -421,6 +439,8 @@ interface StaticGroup {
   whole: THREE.Vector3 | null
   /** Radius of its biggest object. */
   radius: number
+  /** Where the game stops drawing it (m). */
+  cull: number
   /** Shaders compiled and buffers on the GPU (uploaded ahead of time, within the per-frame byte budget). */
   uploaded: boolean
   removed: boolean
@@ -436,6 +456,7 @@ interface OwnerRecord extends Owner {
   reach: number
   minBand: number
   maxBand: number
+  maxCull: number
   segments: Segment[]
   cards: CardSegment | null
   isBuried: boolean
@@ -605,7 +626,35 @@ export class PropRenderer {
 
   /** What the switch distances of detail levels are multiplied by. */
   private get stretch() {
+    const { stretch, isAsInGame } = this.settings
+    return stretch ?? this.cardStretch / (isAsInGame ? LOD_STRETCH : 1)
+  }
+
+  /** The same for where cards take over from trees. Their pictures are too small for closer by. */
+  private get cardStretch() {
     return this.settings.stretch ?? Math.max(0.5, this.settings.detailFactor / DETAIL_UNIT)
+  }
+
+  /** What the distances the game stops drawing at are multiplied by. More detail never shows more than the game does. */
+  private get cullScale() {
+    return this.settings.isAsInGame ? Math.min(1, this.settings.detailFactor / DETAIL_UNIT) : Infinity
+  }
+
+  /** How far from a monument's edge its stand-in takes over. */
+  private standInAt(band: LodBand) {
+    return this.settings.isAsInGame && this.settings.stretch === undefined ? band.standInGame * this.cullScale : band.standIn * this.stretch
+  }
+
+  /** How the instances of a segment fade, or null for those that come and go at once. */
+  private fadeOf({ band, lod, impostor }: Segment): Fade | null {
+    // In pictures and videos what is there stays the same for a whole scene.
+    if (!band.fades || this.stage) return null
+    const from = bandStart(band, lod) * this.stretch
+    const end = impostor?.ready ? impostor.start * this.cardStretch : band.max * this.stretch
+    const cull = band.cull * this.cullScale
+    if (end < cull) return [from, end, Math.min(cull, end + fadeLength(end))]
+    if (cull < Infinity) return [from, Math.max(0, cull - fadeLength(cull)), cull]
+    return from > 0 ? [from, NEVER, NEVER] : null
   }
 
   /**
@@ -618,12 +667,12 @@ export class PropRenderer {
     if (!band) {
       return 0
     }
-    const bySize = Math.min(this.settings.maxDistance, Math.max(radius, 0.05) * this.settings.detailFactor)
+    const bySize = Math.min(this.settings.maxDistance, Math.max(radius, 0.05) * this.settings.detailFactor, band.cull * this.cullScale)
     if (band.min * this.stretch > bySize) {
       return 0
     }
-    const end = band.standIn > 0 && !isStandIn(item) ? Math.min(band.max, band.standIn + band.standInRadius * 2) : band.max
-    return Math.min(bySize, end * this.stretch)
+    const end = band.max * this.stretch
+    return Math.min(bySize, band.standIn > 0 && !isStandIn(item) ? Math.min(end, this.standInAt(band) + band.standInRadius * 2 * Math.max(1, this.stretch)) : end)
   }
 
   /** From where to where such an item is drawn. */
@@ -669,7 +718,7 @@ export class PropRenderer {
   }
 
   private own(owner: Owner): OwnerRecord {
-    const record: OwnerRecord = { ...owner, x: 0, y: 0, z: 0, radius: -1, reach: 0, minBand: Infinity, maxBand: 0, segments: [], cards: null, isBuried: true, statics: [], staticCells: new Map(), whole: null, waiting: 0, seen: 0, isGone: false }
+    const record: OwnerRecord = { ...owner, x: 0, y: 0, z: 0, radius: -1, reach: 0, minBand: Infinity, maxBand: 0, maxCull: 0, segments: [], cards: null, isBuried: true, statics: [], staticCells: new Map(), whole: null, waiting: 0, seen: 0, isGone: false }
     this.owners.set(owner.id, record)
     this.table.add(record)
     return record
@@ -707,6 +756,8 @@ export class PropRenderer {
     o.reach = Math.max(o.reach, radius)
     o.minBand = Math.min(o.minBand, band.finer >= 0 ? band.min : 0)
     o.maxBand = Math.max(o.maxBand, band.max)
+    // Merged things end a little earlier or later than in the game.
+    o.maxCull = Math.max(o.maxCull, band.cull, mergedCull(band.cull))
   }
 
   /** Repeated prefabs: one instanced batch per mesh × submesh × material. The owner's id can take them out again. */
@@ -868,7 +919,7 @@ export class PropRenderer {
       tmpVec.fromArray(items[0].lodCenter).applyMatrix4(matrix).toArray(centers, i * 3)
       radius = Math.max(radius, Math.hypot(impostor.halfWidth * wide, impostor.halfHeight * scale))
     })
-    record.cards = { id: nextSegment++, impostor, key, count: placements.length, cards, centers, radius }
+    record.cards = { id: nextSegment++, impostor, key, count: placements.length, cards, centers, radius, cull: Math.max(...items.map((item) => lodBand(item)!.cull)) }
     if (radius < CARD_RADIUS) {
       this.impostors.release(key)
       record.cards = null
@@ -923,6 +974,7 @@ export class PropRenderer {
         isShadowOnly: !!item.isShadowOnly,
         whole,
         radius: g.radius,
+        cull: mergedCull(band.cull),
         uploaded: false,
         removed: false,
         bytes: g.positions.byteLength + g.normals.byteLength + g.uvs.byteLength + g.uv1s.byteLength + g.colors.byteLength + g.indices.byteLength,
@@ -1289,8 +1341,7 @@ export class PropRenderer {
     }
     const { maxDistance } = this.settings
     const detailFactor = this.settings.detailFactor * this.reach
-    const stretch = this.stretch
-    const { stage } = this
+    const { stretch, cullScale, stage } = this
     let { list, rows } = this.table.read()
     let count = list.length
     for (let i = 0; i < count; i++) {
@@ -1311,14 +1362,16 @@ export class PropRenderer {
       const y = rows[at + 1]
       const z = rows[at + 2]
       const radius = rows[at + 3]
-      const most = Math.min(maxDistance, rows[at + 4] * detailFactor, rows[at + 5] * stretch) + radius
+      const bandEnd = rows[at + 5] * stretch
+      const most = Math.min(maxDistance, rows[at + 4] * detailFactor, bandEnd + fadeLength(bandEnd) + slack, rows[at + 6] * cullScale + slack) + radius
       if (!stage && (x - cx) * (x - cx) + (y - cy) * (y - cy) + (z - cz) * (z - cz) > most * most) continue
       const seen = this.inView(x, y, z, radius)
       if (seen === 0) continue
       const o = list[i]
       if (o.isGone) continue
       const near = this.away(x, y, z, cx, cy, cz) - radius
-      if (near > Math.min(maxDistance, o.reach * detailFactor) || this.bandDistance(o, near, cx, cy, cz) > o.maxBand * stretch || (o.isBuried && !isBelow && near > BURIED_RANGE)) {
+      const last = o.maxBand * stretch
+      if (near > Math.min(maxDistance, o.reach * detailFactor, o.maxCull * cullScale + slack) || this.bandDistance(o, near, cx, cy, cz) > last + fadeLength(last) + slack || (o.isBuried && !isBelow && near > BURIED_RANGE)) {
         continue
       }
       for (const segment of o.segments) {
@@ -1396,7 +1449,7 @@ export class PropRenderer {
               touched.add(batch)
               batch.begin()
             }
-            batch.open(segment)
+            batch.open(segment, this.fadeOf(segment))
           }
           batch.choose(i)
         }
@@ -1448,7 +1501,7 @@ export class PropRenderer {
     const stretch = this.stretch
     const { band, whole, cell } = s
     if (whole) {
-      const isFar = this.away(whole.x, whole.y, whole.z, cx, cy, cz) - band.standInRadius > band.standIn * stretch
+      const isFar = this.away(whole.x, whole.y, whole.z, cx, cy, cz) - band.standInRadius > this.standInAt(band)
       if (s.isStandIn) {
         return isFar || (!this.stage && !isWholeReady(s.owner.lod))
       }
@@ -1456,10 +1509,17 @@ export class PropRenderer {
         return false
       }
     }
+    if (s.cull * this.cullScale <= this.boxAway(s.box, cx, cy, cz)) return false
     const from = band.max === Infinity ? s.area : cell
     const until = band.isBeforeLast ? s.area : cell
     const d = this.cellDistance(from, cx, cy, cz)
     return (until === from ? d : this.cellDistance(until, cx, cy, cz)) < band.max * stretch && d >= bandStart(band, s.owner.lod) * stretch && d <= Math.min(this.settings.maxDistance, s.radius * this.settings.detailFactor * this.reach)
+  }
+
+  /** How far away the nearest point of a box is. */
+  private boxAway([minX, minY, minZ, maxX, maxY, maxZ]: number[], cx: number, cy: number, cz: number) {
+    if (this.stage) return this.stage.boxDistance(minX, minY, minZ, maxX, maxY, maxZ)
+    return Math.hypot(Math.max(minX - cx, 0, cx - maxX), Math.max(minY - cy, 0, cy - maxY), Math.max(minZ - cz, 0, cz - maxZ))
   }
 
   /**
@@ -1484,23 +1544,24 @@ export class PropRenderer {
   /** Adds the chunk's trees that are far enough away as cards. */
   private writeCards(segment: CardSegment, near: number, far: number, isWhole: boolean, cx: number, cy: number, cz: number) {
     const { impostor, count, cards, centers, radius } = segment
-    const start = impostor.start * this.stretch
+    const start = impostor.start * this.cardStretch
     const { maxDistance } = this.settings
+    const cull = segment.cull * this.cullScale
     const detailFactor = this.settings.detailFactor * this.reach
-    if (far < start) {
+    if (far < start || near > cull) {
       return
     }
     const { array, at } = this.impostors!.reserve(impostor, count)
     const layer = impostor.layer
     let n = at
     let hash = segment.id
-    const takesAll = isWhole && near >= start && far <= Math.min(maxDistance, radius * detailFactor * 0.5)
+    const takesAll = isWhole && near >= start && far <= Math.min(maxDistance, cull, radius * detailFactor * 0.5)
     for (let i = 0; i < count; i++) {
       const c = i * 8
       if (!takesAll) {
         const d = this.away(centers[i * 3], centers[i * 3 + 1], centers[i * 3 + 2], cx, cy, cz)
         const r = Math.max(cards[c + 5], cards[c + 6])
-        if (d < start || d - r > Math.min(maxDistance, r * detailFactor) || (!isWhole && this.inView(cards[c], cards[c + 1], cards[c + 2], r * 1.3) === 0)) {
+        if (d < start || d > cull || d - r > Math.min(maxDistance, r * detailFactor) || (!isWhole && this.inView(cards[c], cards[c + 1], cards[c + 2], r * 1.3) === 0)) {
           continue
         }
         hash = Math.imul(hash ^ i, 16777619)
@@ -1521,9 +1582,11 @@ export class PropRenderer {
     const { maxDistance } = this.settings
     const detailFactor = this.settings.detailFactor * this.reach
     const stretch = this.stretch
-    const end = (segment.impostor?.ready ? segment.impostor.start : band.max) * stretch
+    const fade = this.fadeOf(segment)
+    // The shader has the exact distances of what fades. The list only has to have it for as long as it holds.
+    const end = fade ? fade[2] + reach.slack : Math.min(segment.impostor?.ready ? segment.impostor.start * this.cardStretch : band.max * stretch, band.cull * this.cullScale)
     if (near >= end || near > segment.maxRadius * detailFactor) return
-    const start = bandStart(band, segment.lod) * stretch
+    const start = fade ? fade[0] - reach.slack : bandStart(band, segment.lod) * stretch
     if (far < start) return
     if (reach.picked.length < reach.pickedCount + count) {
       const more = new Int32Array(Math.max(reach.picked.length * 2, reach.pickedCount + count))
@@ -1547,7 +1610,7 @@ export class PropRenderer {
         continue
       }
       if (wholes) {
-        const isFar = this.away(wholes[i * 3], wholes[i * 3 + 1], wholes[i * 3 + 2], cx, cy, cz) - band.standInRadius > band.standIn * stretch
+        const isFar = this.away(wholes[i * 3], wholes[i * 3 + 1], wholes[i * 3 + 2], cx, cy, cz) - band.standInRadius > this.standInAt(band)
         if (segment.isStandIn ? !isFar && (!!this.stage || isWholeReady(segment.lod)) : isFar) {
           continue
         }
@@ -1574,7 +1637,7 @@ export class PropRenderer {
     this.castingStatics.length = 0
     const { center, direction, radius } = view
     const { x: cx, y: cy, z: cz } = view.camera
-    const stretch = this.stretch
+    const { stretch, cullScale } = this
     const box = radius * Math.SQRT2
     const inner = (view.inner ?? 0) * 0.78
     const least = view.least ?? 0
@@ -1603,13 +1666,13 @@ export class PropRenderer {
       const o = list[n]
       if (o.isGone || aside(o.x, o.y, o.z) + o.radius < inner) continue
       const near = Math.max(0, this.away(o.x, o.y, o.z, cx, cy, cz) - o.radius)
-      if (o.reach < near * size || this.bandDistance(o, near, cx, cy, cz) > o.maxBand * stretch) {
+      if (o.reach < near * size || near > o.maxCull * cullScale || this.bandDistance(o, near, cx, cy, cz) > o.maxBand * stretch) {
         continue
       }
       for (const segment of o.segments) {
         const { batch, band, spheres, centers, wholes, matrices } = segment
         const start = bandStart(band, segment.lod) * stretch
-        const end = band.max * stretch
+        const end = Math.min(band.max * stretch, band.cull * cullScale)
         if (!batch.ready || !batch.castsShadow || segment.isBuried || near >= end || near + o.radius * 2 < start) {
           continue
         }
@@ -1630,7 +1693,7 @@ export class PropRenderer {
             continue
           }
           if (wholes) {
-            const isFar = this.away(wholes[i * 3], wholes[i * 3 + 1], wholes[i * 3 + 2], cx, cy, cz) - band.standInRadius > band.standIn * stretch
+            const isFar = this.away(wholes[i * 3], wholes[i * 3 + 1], wholes[i * 3 + 2], cx, cy, cz) - band.standInRadius > this.standInAt(band)
             if (segment.isStandIn ? !isFar && (!!this.stage || isWholeReady(segment.lod)) : isFar) {
               continue
             }

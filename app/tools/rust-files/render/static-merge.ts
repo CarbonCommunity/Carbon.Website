@@ -11,6 +11,8 @@ import { isMirrored, type MeshData, turnAround } from '../unity/mesh'
 export const STATIC_CELL = 48
 /** The coarsest detail level (lodMax Infinity) in bigger ones: it has few triangles, and every group is a draw. */
 export const COARSE_CELL = 96
+/** Unless it is gone this close by (m) anyway: then small cells leave out more. */
+const COARSE_LEAST = 200
 
 export interface MergeItem {
   /** Index into MergeInput.meshes. */
@@ -19,6 +21,10 @@ export interface MergeItem {
   lodCenter: [number, number, number]
   lodMin: number
   lodMax: number
+  /** Nothing of it is drawn from here on (m). */
+  lodCull: number
+  /** The next level is the coarsest, which goes by a larger cell. Merged with others, neither would be drawn for a while. */
+  isBeforeLast?: boolean
   castShadows: boolean
   isShadowOnly?: boolean
   materials: (string | null)[]
@@ -214,7 +220,7 @@ export function mergeStatic(input: MergeInput): MergedGroup[] {
       const radius = Math.hypot(...mesh.boundsExtent) * maxScale(world)
       // Draw distances go by size, so what is merged is within a factor of four.
       const sizeClass = Math.max(-1, Math.min(3, Math.floor(Math.log2(Math.max(radius, 0.01)) / 2)))
-      const cell = staticCellKey(cx, cz, item.lodMax === Infinity ? COARSE_CELL : STATIC_CELL)
+      const cell = staticCellKey(cx, cz, item.lodMax === Infinity && item.lodCull > COARSE_LEAST ? COARSE_CELL : STATIC_CELL)
       const hlod = item.hlodMax !== undefined && item.hlodCenter ? `${item.hlodMax}|${item.hlodCenter.join(',')}|${p}` : '-'
       const pos = mesh.positions
       const nrm = mesh.normals
@@ -232,7 +238,7 @@ export function mergeStatic(input: MergeInput): MergedGroup[] {
         if (!materialKey || !valid.has(materialKey)) {
           continue
         }
-        const key = `${materialKey}|${item.lodMin}|${item.lodMax}|${sizeClass}|${cell}|${item.castShadows}|${!!item.isShadowOnly}|${hlod}`
+        const key = `${materialKey}|${item.lodMin}|${item.lodMax}|${!!item.isBeforeLast}|${item.lodCull}|${sizeClass}|${cell}|${item.castShadows}|${!!item.isShadowOnly}|${hlod}`
         let b = builders.get(key)
         if (!b) {
           b = new Builder(materialKey, it, p, cell)

@@ -16,6 +16,11 @@ export interface RenderItem {
   lodMin: number
   lodMax: number
   /**
+   * The game draws nothing of the whole chain from here on (m). Absent where it never stops, and where its last level is
+   * something that isn't read here.
+   */
+  lodCull?: number
+  /**
    * Position in its LOD chain, nearest first: 0 is the finest. Counts empty states too, so content
    * that only shows from afar (its nearest state draws nothing) is never level 0. Monument HLOD
    * replacements sit past every level (HLOD_LEVEL).
@@ -290,6 +295,8 @@ interface LodRange {
   center: [number, number, number]
   /** Which LOD component this range came from, so impostor ranges can be handed to their siblings. */
   group: number
+  /** Where the component's last state begins, if that one draws nothing. */
+  end: number
 }
 
 /** A LODMasterMesh: its replacement renderer takes over from its child LOD components past distance. */
@@ -718,7 +725,8 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
       for (const r of lod.renderers ?? []) {
         const pptr: PPtr = r.renderer
         if (pptr && pptr.m_FileID === 0 && pptr.m_PathID !== 0n && !rendererRanges.has(pptr.m_PathID)) {
-          rendererRanges.set(pptr.m_PathID, { min: previous, max: distance, level, center, group: groupId })
+          // The game's own bias on these isn't in the files, so where they end isn't known.
+          rendererRanges.set(pptr.m_PathID, { min: previous, max: distance, level, center, group: groupId, end: Infinity })
         }
       }
       previous = distance
@@ -758,6 +766,7 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
       level: HLOD_LEVEL,
       center: master.center,
       group: nextGroup++,
+      end: existing?.end ?? Infinity,
     })
   }
 
@@ -828,6 +837,7 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     if (node.meshLOD && node.meshLOD.length > 0) {
       const states = [...node.meshLOD].sort((a, b) => a.distance - b.distance)
       const chain = nextGroup++
+      const cull = Math.min(endOf(states, (state) => state.mesh), node.cullDistance)
       for (let i = 0; i < states.length; i++) {
         const resolved = await db.resolve(file, states[i].mesh)
         if (!resolved) {
@@ -836,7 +846,7 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
         const max = Math.min(i + 1 < states.length ? states[i + 1].distance : Infinity, node.cullDistance)
         const own = await materialsOf(states[i].materials)
         const isGlow = lights.length > 0 && i > 0 && (await isGlowCard(db, resolved))
-        items.push({ ...base, ...moved(assetKey(resolved.file, resolved.info.pathID)), ...(isGlow ? { isGlow } : {}), ...(own.length ? { materials: own } : {}), mesh: drawnMesh(assetKey(resolved.file, resolved.info.pathID)), lodMin: states[i].distance, lodMax: max, lodLevel: i, lodChain: chain, lodCenter: position })
+        items.push({ ...base, ...moved(assetKey(resolved.file, resolved.info.pathID)), ...(isGlow ? { isGlow } : {}), ...(own.length ? { materials: own } : {}), mesh: drawnMesh(assetKey(resolved.file, resolved.info.pathID)), lodMin: states[i].distance, lodMax: max, ...(cull < Infinity ? { lodCull: cull } : {}), lodLevel: i, lodChain: chain, lodCenter: position })
       }
       if (hlod) {
         for (let i = itemsBefore; i < items.length; i++) {
@@ -855,12 +865,14 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     if (!mesh) {
       continue
     }
+    const cull = Math.min(range?.end ?? Infinity, node.cullDistance)
     const item: RenderItem = {
       ...base,
       ...(resolved ? moved(assetKey(resolved.file, resolved.info.pathID)) : node.mover >= 0 ? { mover: node.mover } : {}),
       mesh,
       lodMin: range?.min ?? 0,
       lodMax: Math.min(range?.max ?? Infinity, node.cullDistance),
+      ...(cull < Infinity ? { lodCull: cull } : {}),
       lodLevel: range?.level ?? 0,
       lodChain: range?.group ?? -1,
       lodCenter: range?.center ?? position,
@@ -1079,8 +1091,16 @@ function isFolded(file: AssetFile, state: any) {
   return isSet(state.stateMesh) && !(isSet(state.renderer) && file.getObject(state.renderer.m_PathID))
 }
 
+/** Where the last of these states begins, if it draws nothing. states go from near to far. */
+function endOf<T extends { distance: number }>(states: T[], shownBy: (state: T) => PPtr | null | undefined) {
+  let end = Infinity
+  for (let i = states.length - 1; i >= 0 && !isSet(shownBy(states[i])); i--) end = states[i].distance
+  return end
+}
+
 function applyStates(states: any[], rendererOf: (state: any) => PPtr | undefined, ranges: Map<bigint, LodRange>, center: [number, number, number], group: number) {
   const sorted = [...states].sort((a, b) => a.distance - b.distance)
+  const end = endOf(sorted, rendererOf)
   for (let i = 0; i < sorted.length; i++) {
     const pptr = rendererOf(sorted[i])
     if (!pptr || pptr.m_FileID !== 0 || pptr.m_PathID === 0n) {
@@ -1092,8 +1112,9 @@ function applyStates(states: any[], rendererOf: (state: any) => PPtr | undefined
       existing.min = Math.min(existing.min, sorted[i].distance)
       existing.max = Math.max(existing.max, max)
       existing.level = Math.min(existing.level, i)
+      existing.end = Math.max(existing.end, end)
     } else {
-      ranges.set(pptr.m_PathID, { min: sorted[i].distance, max, level: i, center, group })
+      ranges.set(pptr.m_PathID, { min: sorted[i].distance, max, level: i, center, group, end })
     }
   }
 }

@@ -19,7 +19,7 @@ const TABS: [tab: LogicTab, name: string, words: string][] = [
   ['cargo', 'Cargo ship route', 'boat'], ['bradley', 'Bradley patrols', 'tank apc'], ['wires', 'Wires', 'electricity connect power'], ['loot', 'Loot of crates', 'items barrels'], ['shops', 'Shops', 'vending machine sell'], ['npcs', 'NPCs', 'scientist guard health outfit weapon route patrol'], ['zones', 'Zones', 'area no building pvp radiation'], ['rules', 'Rules', 'respawn damage'],
 ]
 const SWITCHES = [
-  ['shadows', 'Shadows'], ['grass', 'Grass'], ['postProcessing', 'Glow and color grading'], ['temporalSmoothing', 'Extra smooth edges'], ['clouds', 'Volumetric clouds'], ['volumetricFog', 'Light through fog'],
+  ['shadows', 'Shadows'], ['grass', 'Grass'], ['postProcessing', 'Glow and color grading'], ['temporalSmoothing', 'Extra smooth edges'], ['clouds', 'Volumetric clouds'], ['volumetricFog', 'Light through fog'], ['gameDistances', 'Same distances as in Rust'],
 ] as const
 const PAGES: [name: string, link: string, words: string][] = [
   ['Put your map on a server', '/owners/custom-maps', 'custom levelurl upload host'], ['Install Carbon', '/owners/install', 'server'], ['Find what causes lag', '/owners/performance', 'fps slow'], ['Fix a problem with a server', '/owners/troubleshooting', 'error help'],
