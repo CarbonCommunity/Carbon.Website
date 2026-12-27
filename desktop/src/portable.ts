@@ -6,6 +6,7 @@ import { promisify } from 'node:util'
 import { app, net } from 'electron'
 // Electron's own fs takes app.asar for a folder, and can't delete or move it.
 import * as files from 'original-fs'
+import { isSigned } from './signed'
 
 /** Beside the app, so putting a new version in place is only renaming. */
 const folder = dirname(process.execPath)
@@ -65,8 +66,14 @@ const releases = () => (JSON.parse(readFileSync(join(app.getAppPath(), 'package.
 export async function newest(): Promise<Release | null> {
   const answer = await load(`${releases()}/latest/download/latest.json`)
   if (!answer.ok) throw new Error(`Looking for a new version: ${answer.status}`)
-  const release = (await answer.json()) as Release
-  return /^\d+\.\d+\.\d+$/.test(release.version) && isNewer(release.version, app.getVersion()) ? release : null
+  const text = new Uint8Array(await answer.arrayBuffer())
+  const release = JSON.parse(new TextDecoder().decode(text)) as Release
+  if (!/^\d+\.\d+\.\d+$/.test(release.version) || !isNewer(release.version, app.getVersion())) return null
+  // From that version and not the latest, as a newer one may have come out in between.
+  const signature = await load(`${releases()}/download/suite-v${release.version}/latest.json.sig`)
+  if (!signature.ok) throw new Error(`Looking for the signature of ${release.version}: ${signature.status}`)
+  if (!isSigned(text, await signature.text())) throw new Error(`${release.version} isn't signed with the right key`)
+  return release
 }
 
 /** Downloads a release and unpacks it beside the app. After that it only has to be put in place. */

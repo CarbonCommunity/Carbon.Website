@@ -20,7 +20,7 @@ on:
         type: boolean
 
 permissions:
-  contents: write
+  contents: read
 
 concurrency:
   # One after the other, or two of them would take the same version. Of those that wait only the newest is made, with everything in it.
@@ -31,14 +31,17 @@ jobs:
   build:
     name: Build
     runs-on: windows-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     defaults:
       run:
         shell: bash
     steps:
       # With the versions before it, for the list of what is new.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Which version
         id: version
@@ -64,7 +67,7 @@ jobs:
           TYPED: ${{ inputs.version }}
           ONLY_TRY: ${{ inputs.isTry }}
 
-      - uses: actions/setup-node@v6
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
         with:
           node-version: 24
           cache: npm
@@ -82,13 +85,14 @@ jobs:
         working-directory: desktop
 
       # Testing maps in the game needs a mod for Rust's server, which is built with the DLLs of the server itself.
-      - uses: actions/setup-dotnet@v5
+      - uses: actions/setup-dotnet@26b0ec14cb23fa6904739307f278c14f94c95bf1 # v5.4.0
         with:
           dotnet-version: 11.0.x
 
       # Gets single files from Steam. Carbon's own builds use it too.
-      - uses: actions/checkout@v6
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
         with:
+          persist-credentials: false
           repository: CarbonCommunity/Carbon.Depot
           ref: 488fb4201cca0d950f827ce754f10d7028de0b92
           path: depot
@@ -111,19 +115,62 @@ jobs:
         env:
           version: ${{ steps.version.outputs.version || '0.0.0' }}
 
-      - uses: actions/upload-artifact@v4
-        if: steps.version.outputs.version == ''
+      - name: See if it starts
+        working-directory: desktop
+        run: node smoke.mjs
+        timeout-minutes: 5
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: app
+          # They are packed already.
+          compression-level: 0
+          retention-days: 30
+          if-no-files-found: error
           path: |
             desktop/release/Carbon-Suite-Setup.exe
             desktop/release/Carbon-Suite.zip
+            desktop/release/latest.json
+            desktop/release/latest-portable.json
+            desktop/release/notes.md
+
+  # Apart from the build, so none of the packages in there gets near the key or may change the repository. Nothing is installed here.
+  release:
+    name: Release
+    needs: build
+    if: github.ref == 'refs/heads/main' && !inputs.isTry && needs.build.outputs.version != ''
+    runs-on: ubuntu-latest
+    environment: suite-release
+    permissions:
+      contents: write
+    env:
+      version: ${{ needs.build.outputs.version }}
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          sparse-checkout: desktop
+          persist-credentials: false
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6.5.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+
+      - uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0 # v5.0.0
+        with:
+          name: app
+          path: desktop/release
+
+      - name: Sign
+        working-directory: desktop
+        run: node sign.mjs "$version"
+        env:
+          SIGNING_KEY: ${{ secrets.SIGNING_KEY }}
 
       - name: Release
-        if: steps.version.outputs.version != ''
         working-directory: desktop/release
         # Makes the tag, too. The apps look at the release GitHub calls the latest.
-        run: gh release create "suite-v$version" --target "$GITHUB_SHA" --latest --title "Carbon Suite $version" --notes-file notes.md Carbon-Suite-Setup.exe Carbon-Suite.zip latest.json latest-portable.json
+        run: gh release create "suite-v$version" --target "$GITHUB_SHA" --latest --title "Carbon Suite $version" --notes-file notes.md Carbon-Suite-Setup.exe Carbon-Suite.zip latest.json latest.json.sig latest-portable.json
         env:
           GH_TOKEN: ${{ github.token }}
-          version: ${{ steps.version.outputs.version }}
+          GH_REPO: ${{ github.repository }}

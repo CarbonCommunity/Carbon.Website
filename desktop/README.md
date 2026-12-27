@@ -30,6 +30,8 @@ npm run pack                # release/Carbon-Suite-Setup.exe and Carbon-Suite.zi
 
 Every push to `main` that changes `app/tools` or `desktop` releases a new version, with the last number one higher (`.github/workflows/suite.yml`). Of pushes that come while one is made, only the newest is released, with everything in it. Changes to other code the tools use, like `app/lib`, come along with the next one.
 
+The workflow has two jobs. "Build" makes the app, starts it once (`smoke.mjs`) and can't change anything on GitHub. "Release" signs what came out of that and publishes it. It runs in the environment `suite-release`, which only takes `main`. When that asks for approval, a release waits until somebody gives it, and newer pushes wait behind it: reject the old one to go on with the newest.
+
 For a bigger version, or to release anyway, open Actions, Carbon Suite, "Run workflow" on GitHub. It can also only build the app, to try it.
 
 What is new comes from the commits since the last version that start with `Carbon Suite:`, `Rust files:` or the name of a tool, like `Map Editor:`. People read these in the app and on the releases page, so write them for them.
@@ -37,6 +39,8 @@ What is new comes from the commits since the last version that start with `Carbo
 - The app reads the release GitHub calls "Latest". A release of anything else in this repository must not be marked as that, or the apps find no update.
 - `Carbon-Suite-Setup.exe` is what people download.
 - `Carbon-Suite.zip` and `latest.json`, which `portable.mjs` writes, are what every app updates from, installed or not. They have to stay in each release.
+- `latest.json.sig` is the signature of `latest.json`, which has the hash of the zip. Apps only take updates with it. `sign.mjs` makes it with the secret `SIGNING_KEY` of the environment `suite-release`, an Ed25519 key as PEM, and `src/signed.ts` has the public half.
+- Keep a copy of that key somewhere safe. Without it no app can be updated anymore, and people would have to install the next version by hand. To change it, release a version with the new public key that is still signed with the old key, and only then change the secret. Whoever skips that version has to install by hand.
 - `latest-portable.json` is for the Map Editor app that was there before. It finds its last version with it, `map-editor-v1.14.0`, which only tells people to get Carbon Suite. It comes from `last-map-editor.json`, and that release has to stay.
 - The tags look like `suite-v1.2.3`, with three numbers. The version is only in the tag.
 - The app isn't signed, so Windows warns about the installer when it is opened.
@@ -59,7 +63,7 @@ Nobody has to update. The app looks at the newest release when it starts, every 
 - Before a restart every window keeps its newest changes (`src/updates.ts`), and the same windows open again.
 - If a version couldn't be put in place, the app doesn't try again by itself, and offers the download.
 
-The app updates in its own folder (`src/portable.ts`, `src/swap.ts`): the new version is downloaded, checked and unpacked into `.update` beside the app. After the app closed, the new version renames its files into place, and undoes that if one of them can't be moved. Other files in the folder stay.
+The app updates in its own folder (`src/portable.ts`, `src/swap.ts`): the new version is downloaded, checked (signature and hash) and unpacked into `.update` beside the app. After the app closed, the new version renames its files into place, and undoes that if one of them can't be moved. Other files in the folder stay.
 
 ## Without internet
 
