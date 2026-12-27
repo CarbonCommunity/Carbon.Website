@@ -20,7 +20,15 @@ const tip = document.getElementById('tip')
 const UNKNOWN = 'Not sent (older Carbon)'
 /** How often the live numbers are fetched again while someone looks at them (ms). */
 const REFRESH = 60_000
-let days = 0
+/** What the numbers can be narrowed down by. */
+const TRAITS = { version: 'Carbon version', channel: 'Git branch', edition: 'Edition', rust: 'Rust version', platform: 'Platform' }
+const address = new URLSearchParams(location.search)
+let days = RANGES.some(([x]) => x === Number(address.get('days'))) ? Number(address.get('days')) : 0
+/** The picked values, for each trait. */
+const picked = Object.fromEntries(Object.keys(TRAITS).map((trait) => [trait, new Set(address.getAll(trait).filter(Boolean))]))
+/** Every value that was seen, for each trait, most used first. */
+const seen = Object.fromEntries(Object.keys(TRAITS).map((trait) => [trait, new Set(picked[trait])]))
+const isFiltered = () => Object.values(picked).some((x) => x.size)
 let loadedAt = 0
 
 /** Makes an element. Text always goes in as text, as names come from servers. */
@@ -165,30 +173,30 @@ function lines(dates, series, label, nameOf = dayText) {
   return wrap
 }
 
-/** Bars for [name, value, what the tooltip says]. */
+/** Bars for [name, value, what the tooltip says, what a click does, if it is picked]. */
 function bars(rows, numberOf) {
   const max = Math.max(1, ...rows.map((x) => x[1]))
-  return el('div', { class: 'bars' }, ...rows.map(([name, value, detail]) => {
+  return el('div', { class: 'bars' }, ...rows.map(([name, value, detail, onpick, isPicked]) => {
     const show = (event) => {
       const box = event.currentTarget.getBoundingClientRect()
       showTip(event.clientX || box.left, event.clientY || box.top, name, detail)
     }
-    return el('div', { class: 'bar', tabindex: 0, role: 'img', 'aria-label': `${name}: ${detail.map(([v, n]) => `${v} ${n}`).join(', ')}`, onpointermove: show, onfocus: show, onpointerleave: hideTip, onblur: hideTip },
-      el('span', { class: 'word' }, name), el('span', {}, el('div', { class: 'fill', style: `width:${(value / max) * 100}%` })), el('span', { class: 'number' }, numberOf(value)))
+    return el(onpick ? 'button' : 'div', { class: 'bar', ...(onpick ? { type: 'button', onclick: onpick, 'aria-pressed': String(isPicked) } : { tabindex: 0, role: 'img' }), 'aria-label': `${name}: ${detail.map(([v, n]) => `${v} ${n}`).join(', ')}`, onpointermove: show, onfocus: show, onpointerleave: hideTip, onblur: hideTip },
+      el('span', { class: 'word' }, name), el('span', {}, el('span', { class: 'fill', style: `width:${(value / max) * 100}%` })), el('span', { class: 'number' }, numberOf(value)))
   }))
 }
 
 /** How servers divide into the values of one thing. */
-function shareCard(title, answer, limit = 6, unknown = UNKNOWN) {
+function shareCard(title, answer, limit = 6, unknown = UNKNOWN, trait = null) {
   if (!answer) return card(title, '', '', null, null)
-  const rows = answer.map(([[name], [servers]]) => ({ name: name === '(not set)' ? unknown : name, servers }))
+  const rows = answer.map(([[name], [servers]]) => ({ name: name === '(not set)' ? unknown : name, servers, value: name }))
   const servers = rows.reduce((sum, x) => sum + x.servers, 0)
   if (!rows.length) return card(title, '', '', null, '')
-  const shown = rows.slice(0, limit).map((x) => [x.name, x.servers])
+  const shown = rows.slice(0, limit).map((x) => [x.name, x.servers, x.value])
   const rest = rows.slice(limit).reduce((sum, x) => sum + x.servers, 0)
   if (rest) shown.push(['Other', rest])
-  return card(title, 'Share of servers', '',
-    () => bars(shown.map(([name, n]) => [name, n, [[full(n), 'servers'], [percent(n, servers), 'of all']]]), (n) => percent(n, servers)),
+  return card(title, trait ? 'Share of servers. Click one to filter' : 'Share of servers', '',
+    () => bars(shown.map(([name, n, value]) => [name, n, [[full(n), 'servers'], [percent(n, servers), 'of all']], trait && value ? () => { hideTip(); toggle(trait, value) } : null, trait && picked[trait].has(value)]), (n) => percent(n, servers)),
     () => table([['Name'], ['Servers', true], ['Share', true]], rows.map((x) => [x.name, full(x.servers), percent(x.servers, servers)])))
 }
 
@@ -214,10 +222,118 @@ function daysBetween(first, last) {
   return dates
 }
 
-function draw(stats) {
+// ---------- Filter ----------
+
+/** Adds or takes away a value to filter by. */
+function toggle(trait, value) {
+  if (!picked[trait].delete(value)) picked[trait].add(value)
+  void load()
+}
+
+/** The range and the filter, as they are in the address and in questions to the server. */
+function choice() {
+  const query = new URLSearchParams()
+  if (days) query.set('days', days)
+  for (const [trait, values] of Object.entries(picked)) for (const value of values) query.append(trait, value)
+  return query
+}
+
+/** True while the page is drawn again, which takes the search out of it for a moment. */
+let isMoving = false
+
+/** The box to search for something to filter by. It is made once, so that typing goes on while new numbers come in. */
+const search = (() => {
+  const input = el('input', { type: 'text', role: 'combobox', placeholder: 'Filter by version, branch, edition or platform', 'aria-label': 'Filter by Carbon version, Git branch, edition, Rust version or platform', 'aria-expanded': 'false', 'aria-controls': 'options', 'aria-autocomplete': 'list', autocomplete: 'off', spellcheck: 'false' })
+  const list = el('div', { id: 'options', role: 'listbox', 'aria-label': 'Filters', 'aria-multiselectable': 'true', hidden: true })
+  const node = el('div', { class: 'search' }, input, list)
+  let options = []
+  let at = -1
+
+  function close() {
+    list.hidden = true
+    at = -1
+    input.setAttribute('aria-expanded', 'false')
+    input.removeAttribute('aria-activedescendant')
+  }
+  function mark(i) {
+    at = i
+    options.forEach((x, n) => x.node.classList.toggle('at', n === i))
+    if (i < 0) return input.removeAttribute('aria-activedescendant')
+    input.setAttribute('aria-activedescendant', options[i].node.id)
+    options[i].node.scrollIntoView({ block: 'nearest' })
+  }
+  function open() {
+    const words = input.value.toLowerCase().split(/\s+/).filter(Boolean)
+    options = []
+    const groups = Object.entries(TRAITS).flatMap(([trait, title]) => {
+      const values = [...seen[trait]].filter((x) => words.every((word) => `${title} ${nameOf(x)}`.toLowerCase().includes(word)))
+      if (!values.length) return []
+      // Without a search, long lists would hide the kinds below them.
+      const shown = values.slice(0, words.length ? 50 : 6)
+      return [el('div', { role: 'group', 'aria-label': title }, el('div', { class: 'kind' }, shown.length < values.length ? `${title} (${values.length}, type to find more)` : title), ...shown.map((value) => {
+        const option = { trait, value, node: el('div', { id: `option-${options.length}`, role: 'option', class: 'option', 'aria-selected': String(picked[trait].has(value)), onclick: () => pick(option) }, nameOf(value)) }
+        options.push(option)
+        return option.node
+      }))]
+    })
+    list.replaceChildren(...(groups.length ? groups : [el('div', { class: 'kind' }, 'Nothing matches.')]))
+    list.hidden = false
+    input.setAttribute('aria-expanded', 'true')
+    mark(words.length && options.length ? 0 : -1)
+  }
+  function pick({ trait, value }) {
+    input.value = ''
+    close()
+    toggle(trait, value)
+  }
+
+  // Keeps the box focused while something in the list is clicked.
+  list.addEventListener('pointerdown', (event) => event.preventDefault())
+  list.addEventListener('mousedown', (event) => event.preventDefault())
+  input.addEventListener('input', open)
+  input.addEventListener('click', open)
+  input.addEventListener('blur', () => { if (!isMoving) close() })
+  input.addEventListener('keydown', (event) => {
+    if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
+      event.preventDefault()
+      if (list.hidden) return open()
+      if (options.length) mark(event.key === 'ArrowDown' ? (at + 1) % options.length : (at <= 0 ? options.length : at) - 1)
+    } else if (event.key === 'Enter' && !list.hidden && options[at]) {
+      event.preventDefault()
+      pick(options[at])
+    } else if (event.key === 'Escape') close()
+  })
+  return { node, input }
+})()
+
+/** The ranges, the search and what is picked. Stays usable when the numbers couldn't be loaded. */
+function controls() {
+  const chips = Object.entries(picked).flatMap(([trait, values]) => [...values].map((value) => el('button', { type: 'button', class: 'chip', 'aria-label': `Remove the filter ${TRAITS[trait]} ${nameOf(value)}`, onclick: () => toggle(trait, value) }, el('span', {}, TRAITS[trait]), ` ${nameOf(value)} ×`)))
+  if (chips.length > 1) chips.push(el('button', { type: 'button', class: 'quiet', onclick: () => { for (const values of Object.values(picked)) values.clear(); void load() } }, 'Clear all'))
   const filters = el('div', { class: 'filters' },
-    el('div', { class: 'ranges', role: 'group', 'aria-label': 'Range' }, ...RANGES.map(([value, name]) => el('button', { type: 'button', 'aria-pressed': String(value === days), onclick: () => { days = value; void load() } }, name))))
-  main.replaceChildren(filters, ...(stats.problems.length ? [el('p', { class: 'problem', role: 'alert' }, `Some numbers are missing. Google says: ${stats.problems.join(' ')}`)] : []), ...(stats.days ? range(stats, filters) : now(stats, filters)))
+    el('div', { class: 'ranges', role: 'group', 'aria-label': 'Range' }, ...RANGES.map(([value, name]) => el('button', { type: 'button', 'aria-pressed': String(value === days), onclick: () => { days = value; void load() } }, name))), search.node)
+  return { filters, chips: chips.length ? el('div', { class: 'filters chips' }, ...chips) : null }
+}
+
+/** Puts something new on the page, below the controls, without taking the search away from someone who is typing. */
+function show(contentOf) {
+  // Making the controls already moves the search, which takes the focus from it.
+  const isTyping = document.activeElement === search.input
+  const list = search.node.lastChild
+  const { scrollTop } = list
+  isMoving = true
+  const { filters, chips } = controls()
+  main.replaceChildren(...[filters, chips, ...contentOf(filters)].filter(Boolean))
+  if (isTyping) {
+    search.input.focus({ preventScroll: true })
+    list.scrollTop = scrollTop
+  }
+  isMoving = false
+}
+
+function draw(stats) {
+  for (const trait of Object.keys(TRAITS)) for (const [[value]] of stats.answers[trait] ?? []) seen[trait].add(value)
+  show((filters) => [...(stats.problems.length ? [el('p', { class: 'problem', role: 'alert' }, `Some numbers are missing. Google says: ${stats.problems.join(' ')}`)] : []), ...(stats.days ? range(stats, filters) : now(stats, filters))])
 }
 
 const only = (answer, i = 0) => answer?.[0]?.[1][i] ?? 0
@@ -259,12 +375,20 @@ function activityCard(answer) {
     counts.size ? () => table([['Minute'], ['Events', true]], minutes.map((x, i) => [nameOfMinute(x), full(values[i])]).reverse()) : answer && '')
 }
 
+const hoursCard = (hours, answer, size) => card('Servers each hour', 'Yesterday and today. Google needs a few hours to fill in the latest', size,
+  hours.length > 1 ? () => lines(hours.map((x) => x[0][0]), [['servers', 'var(--ember)', hours.map((x) => x[1][0])]], 'Servers each hour', hourText) : null,
+  hours.length > 1 ? () => table([['Hour'], ['Servers', true]], hours.map((x) => [hourText(x[0][0], true), full(x[1][0])]).reverse()) : answer && '')
+
 /** The last minutes. */
 function now({ at, answers }, filters) {
   filters.append(el('p', {}, `As of ${new Date(at).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })}, refreshed every minute.`))
+  const isNarrow = isFiltered()
   const online = only(answers.online)
   const before = only(answers.before)
-  const times = (event) => (answers.events ? full(timesOf(answers.events, event)) : '–')
+  // Google can't narrow down the events of the last minutes.
+  const events = isNarrow ? answers.eventsToday : answers.events
+  const when = isNarrow ? 'today so far' : 'last 30 minutes'
+  const times = (event) => (events ? full(timesOf(events, event)) : '–')
   const per = (version, event) => (answers.trouble ?? []).find((x) => x[0][0] === event && x[0][1] === version)?.[1][0] ?? 0
   const versions = (answers.version ?? []).map(([[version], [servers]]) => [version, servers])
   const hours = answers.hours ?? []
@@ -272,21 +396,19 @@ function now({ at, answers }, filters) {
   return [
     el('div', { class: 'tiles' },
       tile('Servers online', answers.online ? full(online) : '–', before ? movement(online, before, '20 minutes ago') : 'in the last 10 minutes'),
-      tile('Servers started', times('on_server_startup'), 'last 30 minutes'),
-      tile('Unclean shutdowns', times('unclean_shutdown'), 'found at the next start, last 30 minutes'),
-      tile('Plugins that failed', times('plugin_failed'), 'last 30 minutes'),
-      tile('Carbon compiler errors', times('plugin_native_compile_fail'), 'last 30 minutes')),
+      tile('Servers started', times('on_server_startup'), when),
+      tile('Unclean shutdowns', times('unclean_shutdown'), `found at the next start, ${when}`),
+      tile('Plugins that failed', times('plugin_failed'), when),
+      tile('Carbon compiler errors', times('plugin_native_compile_fail'), when)),
     el('div', { class: 'grid' },
-      activityCard(answers.minutes),
+      isNarrow ? hoursCard(hours, answers.hours, 'half') : activityCard(answers.minutes),
       todayCard(answers),
       card('Trouble by Carbon version', 'Versions online now, with what happened yesterday and today. Google needs a few hours to fill in the latest', 'full', null, answers.version && answers.trouble
         ? versions.length ? table([['Carbon version'], ['Online', true], ['Started', true], ['Unclean shutdowns', true], ['Of all starts', true], ['Failed plugins', true], ['Compiler errors', true], ['Slow hooks', true]],
           versions.map(([version, servers]) => [nameOf(version), full(servers), full(per(version, 'on_server_startup')), full(per(version, 'unclean_shutdown')), per(version, 'on_server_startup') ? percent(per(version, 'unclean_shutdown'), per(version, 'on_server_startup')) : '–', ...['plugin_failed', 'plugin_native_compile_fail', 'slow_hook'].map((x) => full(per(version, x)))])) : ''
         : null),
       ...pluginTrouble(answers, '. Yesterday and today'),
-      card('Servers each hour', 'Yesterday and today. Google needs a few hours to fill in the latest', 'full',
-        hours.length > 1 ? () => lines(hours.map((x) => x[0][0]), [['servers', 'var(--ember)', hours.map((x) => x[1][0])]], 'Servers each hour', hourText) : null,
-        hours.length > 1 ? () => table([['Hour'], ['Servers', true]], hours.map((x) => [hourText(x[0][0], true), full(x[1][0])]).reverse()) : answers.hours && ''),
+      ...(isNarrow ? [] : [hoursCard(hours, answers.hours, 'full')]),
       ...shares(answers)),
   ]
 }
@@ -294,7 +416,7 @@ function now({ at, answers }, filters) {
 /** Complete days. */
 function range({ answers }, filters) {
   const trend = answers.trend ?? []
-  if (!trend.length) return [el('p', { class: 'note' }, 'Google has no complete day in this range yet.')]
+  if (!trend.length) return [el('p', { class: 'note' }, isFiltered() ? 'No servers match this filter on a complete day in this range.' : 'Google has no complete day in this range yet.')]
   const dates = daysBetween(dayOf(trend[0][0][0]), dayOf(trend.at(-1)[0][0]))
   const byDay = new Map(trend.map((x) => [dayOf(x[0][0]), x[1]]))
   const servers = dates.map((day) => byDay.get(day)?.[0] ?? null)
@@ -343,20 +465,29 @@ function range({ answers }, filters) {
 }
 
 const shares = (answers) => [
-  shareCard('Carbon version', answers.version),
-  shareCard('Rust version', answers.rust),
-  shareCard('Git branch', answers.channel),
-  shareCard('Edition', answers.edition),
-  shareCard('Platform', answers.platform),
+  shareCard(TRAITS.version, answers.version, 6, UNKNOWN, 'version'),
+  shareCard(TRAITS.rust, answers.rust, 6, UNKNOWN, 'rust'),
+  shareCard(TRAITS.channel, answers.channel, 6, UNKNOWN, 'channel'),
+  shareCard(TRAITS.edition, answers.edition, 6, UNKNOWN, 'edition'),
+  shareCard(TRAITS.platform, answers.platform, 6, UNKNOWN, 'platform'),
   shareCard('Country', answers.country, 6, 'Unknown'),
 ]
+
+/** Fetches what can be picked, so that values that aren't in the numbers on the page can be found too. */
+async function loadValues() {
+  const response = await fetch('/api/values').catch(() => null)
+  if (!response?.ok) return
+  for (const [trait, values] of Object.entries(await response.json())) seen[trait] = new Set([...values, ...seen[trait]])
+}
 
 let asked = 0
 async function load() {
   const mine = ++asked
+  const query = choice()
+  history.replaceState(null, '', query.size ? `/?${query}` : '/')
   main.classList.add('busy')
   try {
-    const response = await fetch(`/api/stats?days=${days}`)
+    const response = await fetch(`/api/stats?${query}`)
     if (response.status === 401 || response.status === 403) return location.reload()
     const stats = response.ok || response.status === 502 ? await response.json() : null
     if (!response.ok) throw new Error(stats?.problems.join(' ') ?? `The server answered with an error (${response.status}).`)
@@ -365,7 +496,7 @@ async function load() {
     draw(stats)
   } catch (error) {
     if (mine !== asked) return
-    main.replaceChildren(el('p', { class: 'note' }, `The numbers couldn’t be loaded. ${error instanceof TypeError ? 'Check your connection.' : error.message}`), el('button', { type: 'button', class: 'quiet', onclick: load }, 'Try again'))
+    show(() => [el('p', { class: 'note' }, `The numbers couldn’t be loaded. ${error instanceof TypeError ? 'Check your connection.' : error.message}`), el('button', { type: 'button', class: 'quiet', onclick: load }, 'Try again')])
   } finally {
     if (mine === asked) main.classList.remove('busy')
   }
@@ -397,8 +528,10 @@ try {
     document.getElementById('name').textContent = me.person.name
     document.getElementById('who').hidden = false
   }
-  if (me.isAllowed) await load()
-  else drawDoor(me)
+  if (me.isAllowed) {
+    await load()
+    await loadValues()
+  } else drawDoor(me)
 } catch {
   main.replaceChildren(el('p', { class: 'note' }, 'The page couldn’t reach its server. Reload to try again.'))
 }

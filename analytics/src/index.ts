@@ -1,6 +1,6 @@
 import type { Env } from './env.ts'
 import { hasGoogle, isDeveloper, personOf, signIn } from './sign-in.ts'
-import { sendStats } from './stats.ts'
+import { sendStats, sendValues } from './stats.ts'
 
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
@@ -16,6 +16,7 @@ export default {
     }
     if (!isAllowed) return new Response(null, { status: person ? 403 : 401, headers: { 'Cache-Control': 'no-store' } })
     if (url.pathname === '/api/stats') return sendStats(url, env)
+    if (url.pathname === '/api/values') return sendValues(env)
     return new Response(null, { status: 404 })
   },
 } satisfies ExportedHandler<Env>

@@ -8,6 +8,8 @@ export interface Question {
   metrics: string[]
   /** Only this event. */
   event?: string
+  /** Only servers with one of these values, for each dimension. */
+  only?: Record<string, string[]>
   /** First and last day, as Google names them: 2026-12-26, yesterday, 7daysAgo. Left out, it asks for the last 30 minutes. */
   days?: [string, string]
   /** Oldest and newest minute, for the last 30 minutes only. */
@@ -47,10 +49,14 @@ async function readToken(env: Env) {
 
 /** Asks Google Analytics one question. */
 export async function ask(env: Env, question: Question): Promise<Row[]> {
-  const { dimensions = [], metrics, event, days, minutes, by, limit = 100 } = question
+  const { dimensions = [], metrics, event, only = {}, days, minutes, by, limit = 100 } = question
   const headers: Record<string, string> = { 'Content-Type': 'application/json' }
   if (!env.FAKE_GOOGLE) headers.Authorization = `Bearer ${await readToken(env)}`
   const first = dimensions[0]
+  const filters = [
+    ...(event ? [{ filter: { fieldName: 'eventName', stringFilter: { value: event } } }] : []),
+    ...Object.entries(only).map(([fieldName, values]) => ({ filter: { fieldName, inListFilter: { values, caseSensitive: true } } })),
+  ]
   const response = await fetch(`${env.FAKE_GOOGLE ?? 'https://analyticsdata.googleapis.com'}/v1beta/properties/${env.PROPERTY}:${days ? 'runReport' : 'runRealtimeReport'}`, {
     method: 'POST',
     headers,
@@ -59,7 +65,7 @@ export async function ask(env: Env, question: Question): Promise<Row[]> {
       metrics: metrics.map((name) => ({ name })),
       ...(days && { dateRanges: [{ startDate: days[0], endDate: days[1] }] }),
       ...(minutes && { minuteRanges: [{ startMinutesAgo: minutes[0], endMinutesAgo: minutes[1] }] }),
-      ...(event && { dimensionFilter: { filter: { fieldName: 'eventName', stringFilter: { value: event } } } }),
+      ...(filters.length && { dimensionFilter: filters.length === 1 ? filters[0] : { andGroup: { expressions: filters } } }),
       ...(first && { orderBys: [by ? { metric: { metricName: by }, desc: true } : { dimension: { dimensionName: first } }] }),
       limit,
     }),

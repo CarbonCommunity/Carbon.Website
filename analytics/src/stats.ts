@@ -14,6 +14,14 @@ const SERVERS = 'activeUsers'
 /** What a server says about itself, which is all that Google can also break the last minutes down by. */
 const TRAITS = { version: 'customUser:version', rust: 'customUser:rust', channel: 'customUser:channel', platform: 'customUser:platform', edition: 'customUser:edition', country: 'country' }
 
+/** What the page can be narrowed down by. */
+const FILTERS = ['version', 'channel', 'edition', 'rust', 'platform'] as const
+/** The values that are picked, for each of them. Empty shows every server. */
+export type Filter = Partial<Record<(typeof FILTERS)[number], string[]>>
+
+/** Every value there is to pick from. */
+const VALUES: Record<string, Question> = Object.fromEntries(FILTERS.map((name) => [name, { dimensions: [TRAITS[name]], metrics: [SERVERS], days: ['90daysAgo', 'today'], by: SERVERS, limit: 500 }]))
+
 /** Which plugins cause trouble. */
 const pluginTrouble = (days: [string, string]): Record<string, Question> => ({
   slow: { dimensions: ['customEvent:hook', 'customEvent:plugin'], metrics: ['customEvent:total_ms', 'customEvent:count', SERVERS], event: 'slow_hook', days, by: 'customEvent:total_ms' },
@@ -59,6 +67,24 @@ export function questionsFor(range: number): Record<string, Question> {
   }
 }
 
+/** Asks only about the picked servers. Leaves out what Google can't narrow down, which is counting events of the last minutes. */
+export function narrow(questions: Record<string, Question>, filter: Filter) {
+  const only = Object.fromEntries(Object.entries(filter).map(([name, values]) => [TRAITS[name as keyof Filter], values]))
+  if (!Object.keys(only).length) return questions
+  return Object.fromEntries(Object.entries(questions).filter(([, x]) => x.days || !x.metrics.includes('eventCount')).map(([name, x]) => [name, { ...x, only }]))
+}
+
+/** Reads the filter of an address such as ?version=3.1.1378.0&version=3.1.1379.0&platform=linux. Null if it makes no sense. */
+function readFilter(url: URL): Filter | null {
+  const filter: Filter = {}
+  for (const name of FILTERS) {
+    const values = [...new Set(url.searchParams.getAll(name))].sort()
+    if (values.length > 20 || values.some((x) => !x || x.length > 100)) return null
+    if (values.length) filter[name] = values
+  }
+  return filter
+}
+
 export interface Stats {
   days: number
   at: number
@@ -85,22 +111,30 @@ export async function readStats(env: Env, days: number, asked = days ? questions
   return { days, at: Date.now(), answers, problems: [...problems] }
 }
 
-const known = new Map<number | 'today', { until: number; stats: Stats }>()
+type What = number | 'today' | 'values'
+
+/** With filters there are many answers, so the oldest are let go. */
+const MOST_KNOWN = 200
+const known = new Map<string, { until: number; stats: Stats }>()
 
 /** Keeps answers for a while, so many open pages don't ask Google the same thing. */
-async function recent(env: Env, what: number | 'today'): Promise<Stats> {
-  const last = known.get(what)
+async function recent(env: Env, what: What, filter: Filter = {}): Promise<Stats> {
+  const key = `${what} ${JSON.stringify(filter)}`
+  const last = known.get(key)
   if (last && last.until > Date.now()) return last.stats
-  const stats = what === 'today' ? await readStats(env, 0, TODAY) : await readStats(env, what)
+  const questions = what === 'today' ? TODAY : what === 'values' ? VALUES : what ? questionsFor(what) : LIVE
+  const stats = await readStats(env, typeof what === 'number' ? what : 0, narrow(questions, filter))
   const lasts = !what || stats.problems.length ? LIVE_LASTS : what === 'today' ? TODAY_LASTS : RANGE_LASTS
-  known.set(what, { until: Date.now() + lasts, stats })
+  known.delete(key)
+  known.set(key, { until: Date.now() + lasts, stats })
+  if (known.size > MOST_KNOWN) known.delete(known.keys().next().value!)
   return stats
 }
 
 /** The last minutes, together with yesterday and today. One after the other, to stay below what Google allows at a time. */
-async function now(env: Env): Promise<Stats> {
-  const live = await recent(env, 0)
-  const today = await recent(env, 'today')
+async function now(env: Env, filter: Filter): Promise<Stats> {
+  const live = await recent(env, 0, filter)
+  const today = await recent(env, 'today', filter)
   return { ...live, answers: { ...live.answers, ...today.answers }, problems: [...new Set([...live.problems, ...today.problems])] }
 }
 
@@ -110,7 +144,15 @@ export const forget = () => known.clear()
 export async function sendStats(url: URL, env: Env) {
   const days = Number(url.searchParams.get('days') ?? 0)
   if (days !== 0 && !RANGES.includes(days)) return new Response(null, { status: 400 })
-  const stats = days ? await recent(env, days) : await now(env)
+  const filter = readFilter(url)
+  if (!filter) return new Response(null, { status: 400 })
+  const stats = days ? await recent(env, days, filter) : await now(env, filter)
   const isEmpty = Object.values(stats.answers).every((x) => x === null)
   return Response.json(stats, { status: isEmpty ? 502 : 200, headers: { 'Cache-Control': 'no-store' } })
+}
+
+/** The names of everything the page can be narrowed down by, most used first. */
+export async function sendValues(env: Env) {
+  const { answers } = await recent(env, 'values')
+  return Response.json(Object.fromEntries(Object.entries(answers).map(([name, rows]) => [name, (rows ?? []).map((x) => x[0][0])])), { headers: { 'Cache-Control': 'no-store' } })
 }

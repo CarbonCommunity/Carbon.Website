@@ -52,6 +52,12 @@ Steam needs no key and no registration. For Google, make an OAuth client of the 
 - **Now** is the last 30 minutes, asked again every minute while the page is open. Google can break these down by what a server says about itself (version, Rust version, branch, edition, platform, country) and by event, but not by both at once, and not by plugin, hook or error. What needs that covers yesterday and today instead, and is asked again every 10 minutes.
 - **The other ranges** end with yesterday and are kept for 30 minutes. Google needs a few hours to work through a day, sometimes up to two days.
 
+## Filter
+
+The box next to the ranges narrows everything down to servers with some Carbon version, Git branch, edition, Rust version or platform. Several values of one kind show servers with any of them, different kinds have to match all. The address keeps the range and the filter, so it can be shared.
+
+Google can't narrow down the events of the last 30 minutes. With a filter, **Now** leaves out the activity and counts today's events in the tiles instead.
+
 ## Add something
 
 Carbon sends events in `Analytics.Metrics.cs`. Google keeps a parameter only from the day it is registered, under **Admin → Custom definitions**:

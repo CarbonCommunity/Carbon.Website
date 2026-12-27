@@ -24,7 +24,16 @@ const wave = (i) => 1850 + Math.round(120 * Math.sin(i / 3.8) + 40 * Math.sin(i 
 function answer(question, isLive) {
   const names = question.dimensions.map((x) => x.name)
   const metrics = question.metrics.map((x) => x.name)
-  const event = question.dimensionFilter?.filter.stringFilter.value
+  const filters = [question.dimensionFilter?.andGroup?.expressions ?? question.dimensionFilter ?? []].flat().map((x) => x.filter)
+  const event = filters.find((x) => x.stringFilter)?.stringFilter.value
+  const picked = filters.filter((x) => x.inListFilter)
+  if (picked.length) {
+    const share = picked.reduce((all, x) => all * VALUES[x.fieldName].reduce((sum, [name, n]) => sum + (x.inListFilter.values.includes(name) ? n : 0), 0), 1)
+    const isPicked = ([values]) => picked.every((x) => !names.includes(x.fieldName) || x.inListFilter.values.includes(values[names.indexOf(x.fieldName)]))
+    const isAverage = metrics[0].startsWith('average')
+    const isSplit = names.some((name) => picked.some((x) => x.fieldName === name))
+    return answer({ ...question, dimensionFilter: event && { filter: { stringFilter: { value: event } } } }, isLive).filter(isPicked).map(([values, counts]) => [values, isAverage || isSplit ? counts : counts.map((n) => Math.round(n * share))])
+  }
   if (LONG[event]) return LONG[event]
   if (event === 'on_server_initialized') return [[[], [31.4, 48200, 212]]]
   const part = question.dateRanges?.[0].startDate === 'today' ? 0.4 : 1
@@ -46,7 +55,7 @@ createServer((request, response) => {
   request.on('end', () => {
     const question = JSON.parse(body)
     const isLive = request.url.endsWith(':runRealtimeReport')
-    if (isLive && question.dimensions.some((x) => x.name.startsWith('customUser:')) && question.metrics.some((x) => x.name !== 'activeUsers')) {
+    if (isLive && (question.dimensions.some((x) => x.name.startsWith('customUser:')) || JSON.stringify(question.dimensionFilter ?? '').includes('customUser:')) && question.metrics.some((x) => x.name !== 'activeUsers')) {
       return response.writeHead(400, { 'Content-Type': 'application/json' }).end(JSON.stringify({ error: { message: 'Selected dimensions and metrics cannot be queried together.' } }))
     }
     const rows = answer(question, isLive).map(([names, values]) => ({ dimensionValues: names.map((value) => ({ value })), metricValues: values.map((x) => ({ value: String(x) })) }))

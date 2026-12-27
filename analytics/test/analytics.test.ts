@@ -4,7 +4,7 @@ import { beforeEach, test } from 'node:test'
 import worker from '../src/index.ts'
 import { ask } from '../src/google.ts'
 import { seal } from '../src/sign-in.ts'
-import { forget, LIVE, TODAY, questionsFor, readStats } from '../src/stats.ts'
+import { forget, LIVE, TODAY, narrow, questionsFor, readStats } from '../src/stats.ts'
 
 const ORIGIN = 'https://analytics.test'
 const STEAM_ID = '76561190000000001'
@@ -59,6 +59,31 @@ test('the last minutes only use what Google allows there', () => {
     assert.ok(!question.dimensions?.some((x) => x.startsWith('customUser:')) || (question.dimensions.length === 1 && question.metrics.join() === 'activeUsers'))
     assert.ok(!question.minutes || question.minutes[0] <= 29)
   }
+})
+
+test('a filter narrows down every question that Google can narrow down', async () => {
+  const asked = google((question) => [[question.dimensions.map(() => 'x'), question.metrics.map(() => 1)]])
+  const me = await sessionOf(`steam:${STEAM_ID}`)
+  const { answers } = await (await call('/api/stats?version=2&version=1&platform=linux', me)).json() as any
+  assert.deepEqual(Object.keys(answers), [...Object.keys(LIVE).filter((x) => x !== 'events' && x !== 'minutes'), ...Object.keys(TODAY)])
+  const only = [['customUser:version', ['1', '2']], ['customUser:platform', ['linux']]].map(([fieldName, values]) => ({ filter: { fieldName, inListFilter: { values, caseSensitive: true } } }))
+  assert.deepEqual(asked[0]!.question.dimensionFilter, { andGroup: { expressions: only } })
+  for (const { question } of asked) assert.deepEqual(question.dimensionFilter.andGroup.expressions.slice(-2), only)
+  const first = asked.length
+  await call('/api/stats?platform=linux&version=1&version=2', me)
+  assert.equal(asked.length, first)
+  await call('/api/stats', me)
+  assert.equal(asked.length, first + Object.keys(LIVE).length + Object.keys(TODAY).length)
+  assert.equal(narrow(LIVE, {}), LIVE)
+  assert.equal((await call('/api/stats?version=', me)).status, 400)
+})
+
+test('the values to filter by are only for developers', async () => {
+  google(() => [[['b'], [2]], [['a'], [1]]])
+  assert.equal((await call('/api/values')).status, 401)
+  const values = await (await call('/api/values', await sessionOf(`steam:${STEAM_ID}`))).json() as any
+  assert.deepEqual(Object.keys(values), ['version', 'channel', 'edition', 'rust', 'platform'])
+  assert.deepEqual(values.version, ['b', 'a'])
 })
 
 test('the service account signs in once', async () => {
