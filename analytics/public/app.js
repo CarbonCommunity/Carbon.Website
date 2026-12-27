@@ -769,13 +769,14 @@ async function load() {
   }
 }
 
-function drawDoor({ person, hasGoogle }) {
+function drawDoor({ person, hasGoogle, hasGitHub }) {
   const problem = PROBLEMS[new URLSearchParams(location.search).get('problem')]
   history.replaceState(null, '', '/')
   main.replaceChildren(person
     ? el('div', { class: 'door' }, el('h2', {}, 'You aren’t on the list yet'), el('p', {}, 'Ask someone who runs this page to add you to DEVELOPERS:'), el('code', {}, person.id))
     : el('div', { class: 'door' }, el('h2', {}, 'For Carbon’s developers'), el('p', {}, 'Sign in to see how Carbon is used.'), problem ? el('p', { class: 'problem', role: 'alert' }, problem) : null,
-        el('a', { class: 'button main', href: '/auth/steam' }, 'Sign in with Steam'), hasGoogle ? el('a', { class: 'button', href: '/auth/google' }, 'Sign in with Google') : null))
+        el('a', { class: 'button main', href: '/auth/steam' }, 'Sign in with Steam'), hasGoogle ? el('a', { class: 'button', href: '/auth/google' }, 'Sign in with Google') : null,
+        hasGitHub ? el('a', { class: 'button', href: '/auth/github' }, 'Sign in with GitHub') : null))
 }
 
 function refresh() {

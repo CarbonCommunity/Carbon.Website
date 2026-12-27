@@ -1,5 +1,5 @@
 import type { Env } from './env.ts'
-import { hasGoogle, isDeveloper, personOf, signIn } from './sign-in.ts'
+import { hasGitHub, hasGoogle, isDeveloper, personOf, signIn } from './sign-in.ts'
 import { sendStats, sendValues } from './stats.ts'
 
 export default {
@@ -12,7 +12,7 @@ export default {
     const isAllowed = !!person && isDeveloper(person, env)
     if (url.pathname === '/api/me') {
       const me = person && { id: person.id, name: person.name }
-      return Response.json({ person: me, isAllowed, hasGoogle: hasGoogle(env) }, { headers: { 'Cache-Control': 'no-store' } })
+      return Response.json({ person: me, isAllowed, hasGoogle: hasGoogle(env), hasGitHub: hasGitHub(env) }, { headers: { 'Cache-Control': 'no-store' } })
     }
     if (!isAllowed) return new Response(null, { status: person ? 403 : 401, headers: { 'Cache-Control': 'no-store' } })
     if (url.pathname === '/api/stats') return sendStats(url, env)

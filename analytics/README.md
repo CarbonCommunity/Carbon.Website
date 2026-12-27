@@ -43,9 +43,11 @@ After that `.github/workflows/analytics.yml` can do it: set the repository varia
 
 ## Who gets in
 
-`DEVELOPERS` in `wrangler.jsonc` is the list, separated by commas: `steam:<Steam ID>` or `google:<email address>`. Someone who isn’t on it sees their own ID after signing in, to send to you. The list is checked on every request, so taking someone off works with the next deploy, not when their session ends (14 days).
+`DEVELOPERS` in `wrangler.jsonc` is the list, separated by commas: `steam:<Steam ID>`, `google:<email address>` or `github:<number>`. Someone who isn’t on it sees their own ID after signing in, to send to you. The list is checked on every request, so taking someone off works with the next deploy, not when their session ends (14 days).
 
 Steam needs no key and no registration. For Google, make an OAuth client of the type “Web application” in the Google Cloud console, with the return address `https://<address>/auth/google/return`. Its ID goes into `GOOGLE_CLIENT_ID`, its secret is set with `npx wrangler secret put GOOGLE_CLIENT_SECRET -c wrangler.jsonc`. The button shows up once both are there.
+
+For GitHub, make an OAuth app under **Settings → Developer settings → OAuth Apps** of the organization, with the callback address `https://<address>/auth/github/return`. Its ID goes into `GITHUB_CLIENT_ID`, its secret is set with `npx wrangler secret put GITHUB_CLIENT_SECRET -c wrangler.jsonc`. It asks for no permissions. The list has the number of an account and not its name, as a name can be changed and then taken by someone else. `https://api.github.com/users/<name>` shows the number as `id`.
 
 ## How fresh it is
 
