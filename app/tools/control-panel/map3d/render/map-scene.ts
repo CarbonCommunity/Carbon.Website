@@ -136,8 +136,21 @@ const KEYS = new Set(['KeyW', 'KeyA', 'KeyS', 'KeyD', 'KeyQ', 'KeyE', 'ShiftLeft
 const WALK_KEYS = new Set(['ControlLeft', 'KeyC'])
 
 const FLASHLIGHT_POWER = 5
+/** Farther than this (m) under the ground there is only rock to fly through. */
+const ROCK = 60
+interface Flight {
+  t: number
+  duration: number
+  fromTarget: THREE.Vector3
+  toTarget: THREE.Vector3
+  fromOffset: THREE.Vector3
+  toOffset: THREE.Vector3
+}
 /** This far under the ground (m), in a place without daylight, nothing of the surface can be seen. */
 const DEEP = 15
+/** What reaches less far down than this (m) belongs to the surface. */
+const UNDER_SURFACE = 5
+type Vec3 = [number, number, number]
 /** What is closer to the camera isn't drawn (m). On foot their own body is close. */
 const NEAR = 0.3
 const NEAR_ON_FOOT = 0.03
@@ -193,7 +206,7 @@ export class MapScene {
   private readonly zoomFrom = new THREE.Vector2()
   private zoomTime = -Infinity
   /** Camera flight towards a focused point. */
-  private flight: { t: number; duration: number; fromTarget: THREE.Vector3; toTarget: THREE.Vector3; fromOffset: THREE.Vector3; toOffset: THREE.Vector3 } | null = null
+  private flight: Flight | null = null
   private readonly raycaster = new THREE.Raycaster()
   /** Canvas size in CSS pixels, kept from resize() so the frame loop never reads layout. */
   private viewWidth = 1
@@ -672,12 +685,34 @@ export class MapScene {
     this.leftFrom = { camera: camera.position.clone(), yaw, pitch, isNew: true }
   }
 
+  private isDeepAt(x: number, y: number, z: number) {
+    const ground = this.field?.heightAt(x, z) ?? -Infinity
+    return ground - y > DEEP && isSunless(this.loader?.volumes.typeAt(x, y, z) ?? 0)
+  }
+
+  /** Where the camera is going to be for the next pictures (Unity space). */
+  private stageWay: Vec3[] = []
+  /** All of that is deep in tunnels, so nothing of the surface is loaded for it. */
+  private isStageDeep = false
+  private volumesSeen = -1
+
+  /** The volumes of a tunnel come in with it, so this is looked at again until it is known. */
+  private findDeepStage() {
+    const { loader, field, stageWay } = this
+    if (!loader || !field || !stageWay.length || this.isStageDeep || loader.volumes.version === this.volumesSeen) return
+    this.volumesSeen = loader.volumes.version
+    if (!stageWay.every((at) => this.isDeepAt(...at))) return
+    this.isStageDeep = true
+    loader.setCeiling(Math.max(...stageWay.map(([x, , z]) => field.heightAt(x, z))) - UNDER_SURFACE)
+  }
+
   /** Deep in a tunnel nothing of the surface shows, but all of it would still be drawn behind the walls. */
   private hideSurface() {
     const { x, y, z } = this.cameraUnity
     const ground = this.field?.heightAt(x, z) ?? -Infinity
-    const isDeep = ground - y > DEEP && isSunless(this.loader?.volumes.typeAt(x, y, z) ?? 0)
-    this.props.setCeiling(isDeep ? ground - 5 : Infinity)
+    // On a flight from one tunnel to another it goes through the rock between them.
+    const isDeep = this.isStageDeep || this.isDeepAt(x, y, z) || (this.isSurfaceHidden && !!this.flight && ground - y > DEEP)
+    this.props.setCeiling(isDeep ? ground - UNDER_SURFACE : Infinity)
     if (!isDeep && !this.isSurfaceHidden) {
       return
     }
@@ -1278,13 +1313,18 @@ export class MapScene {
     this.setWalking(false)
     const fromOffset = this.camera.position.clone().sub(this.controls.target)
     this.zoomPending = 0
+    const end = toTarget?.clone() ?? this.controls.target.clone()
+    const toOffset = toTarget ? side.clone() : side.clone().normalize().multiplyScalar(fromOffset.length())
+    const position = end.clone().add(toOffset)
+    const isBelow = ({ x, y, z }: THREE.Vector3) => !!this.field && y < this.field.surfaceAt(x, -z)
+    const isInRock = isBelow(position) && isBelow(this.camera.position) && position.distanceTo(this.camera.position) > ROCK
     this.flight = {
       t: 0,
-      duration: matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.001 : Math.min(1.2, 0.5 + (toTarget?.distanceTo(this.controls.target) ?? 0) / 4000),
+      duration: isInRock || matchMedia('(prefers-reduced-motion: reduce)').matches ? 0.001 : Math.min(1.2, 0.5 + (toTarget?.distanceTo(this.controls.target) ?? 0) / 4000),
       fromTarget: this.controls.target.clone(),
-      toTarget: toTarget?.clone() ?? this.controls.target.clone(),
+      toTarget: end,
       fromOffset,
-      toOffset: toTarget ? side.clone() : side.clone().normalize().multiplyScalar(fromOffset.length()),
+      toOffset,
     }
   }
 
@@ -1343,21 +1383,22 @@ export class MapScene {
   /**
    * Keeps the orbit pivot on the ground and the camera above it. The pivot follows the ground by
    * moving the whole rig up or down, so following hills never tilts the view. A pilot flies anywhere,
-   * through the ground and under water too, unless it wants to stay above.
+   * through the ground and under water too, unless it wants to stay above. So do flights, or they would
+   * come out of the ground on the way from one tunnel to another.
    */
   private clampToTerrain() {
     const field = this.field
-    if (!field || (this.pilot && !this.flight && !this.staysAbove)) return
+    if (!field || this.flight || (this.pilot && !this.staysAbove)) return
     const target = this.controls.target
     const targetGround = field.surfaceAt(target.x, -target.z)
-    if (!this.flight && !this.pilot) {
+    if (!this.pilot) {
       const lift = (targetGround - target.y) * 0.15
       target.y += lift
       this.camera.position.y += lift
     }
     const cameraGround = field.surfaceAt(this.camera.position.x, -this.camera.position.z) + 1.6
     if (this.camera.position.y < cameraGround) {
-      if (this.pilot && !this.flight) target.y += cameraGround - this.camera.position.y
+      if (this.pilot) target.y += cameraGround - this.camera.position.y
       this.camera.position.y = cameraGround
     }
   }
@@ -1427,6 +1468,9 @@ export class MapScene {
     this.setSettings(settings)
     this.props.setStage(stage)
     this.loader?.setStage(stage, memory)
+    this.stageWay = way?.map(({ position: [x, y, z] }): Vec3 => [x, y, -z]) ?? []
+    this.isStageDeep = false
+    this.volumesSeen = -1
   }
 
   private stageOf(way: FilmView[]) {
@@ -1514,7 +1558,7 @@ export class MapScene {
   /** Nothing is on its way that would still change the picture. */
   get isSettled() {
     const { loader, paths, grass } = this
-    return !loader?.isLoading && (loader?.motion?.isSettled ?? true) && this.isExtraSettled() && this.budget.queued === 0 && this.props.isSettled && (paths?.isSettled ?? true) && (!this.settings.grass || (grass?.isSettled ?? true))
+    return !loader?.isLoading && (loader?.motion?.isSettled ?? true) && this.isExtraSettled() && this.budget.queued === 0 && this.props.isSettled && (this.isStageDeep || ((paths?.isSettled ?? true) && (!this.settings.grass || (grass?.isSettled ?? true))))
   }
 
   endFilming() {
@@ -1614,6 +1658,12 @@ export class MapScene {
     this.frustum.setFromProjectionMatrix(this.viewProjection, THREE.WebGLCoordinateSystem, reversed)
     this.terrain?.update(this.cameraUnity, this.viewProjection, reversed)
     profiler.lap('terrain')
+    const volumes = this.loader?.volumes
+    const hasVolumes = this.settings.environmentVolumes !== false
+    volumes?.setOn(hasVolumes)
+    // Before anything asks what the camera is in: after a cut it is somewhere else.
+    volumes?.update(this.cameraUnity)
+    this.findDeepStage()
     this.hideSurface()
     this.props.isPatient = isFilming
     this.props.setReach(isFilming ? 1 : this.pacer.reach)
@@ -1622,10 +1672,6 @@ export class MapScene {
     profiler.lap('props')
     this.loader?.update(this.cameraUnity, this.frustum)
     profiler.lap('loader')
-    const volumes = this.loader?.volumes
-    const hasVolumes = this.settings.environmentVolumes !== false
-    volumes?.setOn(hasVolumes)
-    volumes?.update(this.cameraUnity)
     this.loader?.motion?.update(dt, this.cameraUnity, this.frustum, isFilming)
     this.loader?.lights.setHour(this.hour)
     this.loader?.lights.update(this.cameraUnity)
@@ -1651,9 +1697,9 @@ export class MapScene {
     profiler.lap('compile')
     this.budget.run(WorkPriority.Geometry)
     profiler.lap('geometry')
-    this.paths?.update(this.cameraUnity, this.frustum, timeLeft)
+    if (!this.isStageDeep) this.paths?.update(this.cameraUnity, this.frustum, timeLeft)
     profiler.lap('roads')
-    this.grass?.update(this.cameraUnity, timeLeft)
+    if (!this.isStageDeep) this.grass?.update(this.cameraUnity, timeLeft)
     profiler.lap('grass')
     this.budget.run(WorkPriority.Texture)
     profiler.lap('textures')

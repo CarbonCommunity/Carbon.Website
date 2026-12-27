@@ -116,6 +116,11 @@ const RESIZE_TIME = 700
 const REPORT_TIME = 150
 /** With its parts' middles this far under the ground, a chunk not loaded yet is taken to be under it. */
 const BURIED_DEPTH = 9
+/** Closer to a camera under the ground than this (m), large rocks from the surface may reach down to it: this much higher ones count too. */
+const CEILING_NEAR = 60
+const CEILING_ROOM = 15
+/** Things on the land may be this much lower than it (m). */
+const SUNK = 3
 /** Meshes nothing holds stay cached up to this many bytes, newest kept, for the next cells that use them. */
 const IDLE_MESH_BYTES = 96 * 1024 * 1024
 /**
@@ -1341,10 +1346,33 @@ export class PropLoader implements PathResources {
   private isEverSeen(chunk: Chunk) {
     let isSeen = this.everSeen.get(chunk)
     if (isSeen === undefined) {
-      isSeen = this.stage!.sees(chunk.min, chunk.max, chunk.extent)
+      isSeen = !this.isOverhead(chunk) && this.stage!.sees(chunk.min, chunk.max, chunk.extent)
       this.everSeen.set(chunk, isSeen)
     }
     return isSeen
+  }
+
+  /** The camera stays deep under this height (m), where nothing of the surface shows. */
+  private ceiling = Infinity
+
+  /** Leaves out the surface until the next stage. */
+  setCeiling(height: number) {
+    this.ceiling = height
+    this.isStageNew = true
+    this.everSeen.clear()
+    this.invalidateRanges()
+    this.planTime = -Infinity
+  }
+
+  private isOverhead(chunk: Chunk) {
+    const { ceiling, field } = this
+    if (ceiling === Infinity) return false
+    const { min, max } = chunk
+    // Merged ones have the heights of their parts, the others those of where they stand.
+    const lowest = chunk.cells ? min.y : min.y + chunk.maxScale * chunk.template!.items.reduce((least, x) => Math.min(least, x.lodCenter[1]), 0)
+    if (this.stage!.boxDistance(min.x, min.y, min.z, max.x, max.y, max.z) < CEILING_NEAR) return lowest > ceiling + CEILING_ROOM
+    // Elsewhere the land can be much lower than above the camera.
+    return lowest > ceiling || [[(min.x + max.x) / 2, (min.z + max.z) / 2], [min.x, min.z], [max.x, max.z], [min.x, max.z], [max.x, min.z]].every(([x, z]) => lowest > field.heightAt(x, z) - SUNK)
   }
 
   /** Even with everything out that matters less, there is too little memory for all of it. */
@@ -1367,6 +1395,7 @@ export class PropLoader implements PathResources {
    */
   setStage(stage: Stage | null, memory = 1) {
     this.stage = stage
+    this.ceiling = Infinity
     this.isStageNew = !!stage
     this.everSeen.clear()
     this.memoryBudget = !stage ? this.usualBudget : memory > 1 ? Math.max(this.usualBudget, stageMemory()) : this.usualBudget * memory

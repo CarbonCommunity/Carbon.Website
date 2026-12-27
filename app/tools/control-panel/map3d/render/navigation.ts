@@ -309,7 +309,9 @@ export class Navigation {
     this.rest()
     this.fly.stop()
     const middle = new THREE.Vector3(...target)
-    this.scene.swing(new THREE.Vector3(...position).sub(middle), middle)
+    const end = new THREE.Vector3(...position)
+    this.scene.staysAbove = !!this.options.isViewer && this.heightAt(end) > 0
+    this.scene.swing(end.sub(middle), middle)
   }
 
   /** Turns the view to a side of the map, as steep as it was, or lets it look straight down. */

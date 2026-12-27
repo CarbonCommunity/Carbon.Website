@@ -246,6 +246,8 @@ export class EnvironmentVolumes {
   dry: WorldVolume[] = []
   private readonly at = new THREE.Vector3(Infinity, 0, 0)
   private isDirty = true
+  /** Goes up whenever those around the camera are gathered again. */
+  version = 0
   private isOn = true
 
   /** Without them everything is lit as if it stood outside. */
@@ -291,6 +293,7 @@ export class EnvironmentVolumes {
       return
     }
     this.isDirty = false
+    this.version++
     this.at.copy(camera)
     const reach = REACH - SLACK
     this.near = this.volumes.filter((v) => {

@@ -105,7 +105,7 @@ Set how much **vignette**, **motion blur** and **depth of field** there is, or d
 
 Put your name or logo in a corner of the pictures and the video. The outro comes at the end of the video, with a title, a line of text and your logo. Your next map starts with the same ones. A shot or scene can have its own watermark, or none: pick it at **For**, as with the look.
 
-**Quality** is about your computer, not the map. **High** uses the finest models and textures of the game and a lot of memory, **Low** is for computers with little of it. In each of them, everything a scene shows is loaded before its first frame, so nothing pops in. A video takes longer to make than it plays. Open Rust's folder first, or the pictures only show the land and plain shapes.
+**Quality** is about your computer, not the map. **High** uses the finest models and textures of the game and a lot of memory, **Low** is for computers with little of it. In each of them, everything a scene shows is loaded before its first frame, so nothing pops in. Deep in tunnels and bunkers the world above is left out, as nobody can see it, so those are ready much sooner. A video takes longer to make than it plays. Open Rust's folder first, or the pictures only show the land and plain shapes.
 
 ## Show Steam skins
 
