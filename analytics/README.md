@@ -58,6 +58,10 @@ The box next to the ranges narrows everything down to servers with some Carbon v
 
 Google can't narrow down the events of the last 30 minutes. With a filter, **Now** leaves out the activity and counts today's events in the tiles instead.
 
+## Arrange the panels
+
+Drag a panel by its top, or on a phone by the dots in its corner. With the keyboard, focus the dots and use the arrow keys. Panels snap to the grid, and rows that aren't full are filled up. **Now** and the other ranges each have their own order, which the browser remembers. **Reset layout** brings back the usual one.
+
 ## Add something
 
 Carbon sends events in `Analytics.Metrics.cs`. Google keeps a parameter only from the day it is registered, under **Admin → Custom definitions**:

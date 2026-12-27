@@ -119,9 +119,16 @@ const table = (heads, rows) => (title) => {
 
 /** A chart that can also be read as a table. */
 function card(title, hint, size, chart, asTable) {
-  const node = el('section', { class: `card ${size}` })
+  const node = el('section', { class: `card ${size}`, 'data-title': title })
   const body = el('div', {})
-  const top = el('div', { class: 'top' }, el('div', {}, el('h3', {}, title), hint ? el('p', { class: 'hint' }, hint) : null))
+  const grip = el('button', { type: 'button', class: 'grip', title: 'Drag to move', 'aria-label': `Move ${title}. Use the arrow keys.`, onkeydown: (event) => {
+    const step = { ArrowLeft: -1, ArrowUp: -1, ArrowRight: 1, ArrowDown: 1 }[event.key]
+    if (!step) return
+    event.preventDefault()
+    nudge(node, step)
+    grip.focus()
+  } })
+  const top = el('div', { class: 'top', onpointerdown: (event) => grab(event, node) }, el('div', {}, el('h3', {}, title), hint ? el('p', { class: 'hint' }, hint) : null), grip)
   node.append(top, body)
   if (!chart) {
     body.append(asTable ? asTable(title) : el('p', { class: 'note' }, asTable === null ? 'Google couldn’t answer this one.' : 'Nothing in this range.'))
@@ -134,10 +141,232 @@ function card(title, hint, size, chart, asTable) {
     hideTip()
     draw()
   } }, 'Table')
-  top.append(toggle)
+  grip.before(toggle)
   const draw = () => body.replaceChildren(isTable ? asTable()(title) : chart())
   draw()
   return node
+}
+
+// ---------- Arranging ----------
+
+/** How someone arranged the panels, as titles. Now and the ranges have different ones. */
+const layouts = (() => {
+  try { return JSON.parse(localStorage.getItem('layouts')) ?? {} } catch { return {} }
+})()
+/** The panels on the page: where they are, which view it is, and their usual order. */
+let panel = { grid: null, view: '', usual: [] }
+/** Done when the panel that is being dragged is let go. */
+let dragged = null
+const isMedium = matchMedia('(max-width: 1100px)')
+const isSmall = matchMedia('(max-width: 720px)')
+const isCalm = matchMedia('(prefers-reduced-motion: reduce)')
+const titleOf = (node) => node.dataset.title
+const resetLayout = el('button', { type: 'button', class: 'quiet reset', hidden: true, onclick: () => {
+  delete layouts[panel.view]
+  keep()
+  glide(() => {
+    panel.grid.append(...inOrder([...panel.grid.children], panel.usual))
+    snap()
+  })
+} }, 'Reset layout')
+
+function keep() {
+  try { localStorage.setItem('layouts', JSON.stringify(layouts)) } catch { /* Without storage it lasts until the page is closed. */ }
+  resetLayout.hidden = !layouts[panel.view]
+}
+
+/** Adds what only the second list has to the first, behind the same neighbor. */
+function merge(first, second) {
+  const all = [...first]
+  second.forEach((x, i) => { if (!all.includes(x)) all.splice(i ? all.indexOf(second[i - 1]) + 1 : 0, 0, x) })
+  return all
+}
+const inOrder = (cards, titles) => cards.sort((a, b) => titles.indexOf(titleOf(a)) - titles.indexOf(titleOf(b)))
+
+/** Remembers the order on the page. Panels that a filter hides right now keep their place. */
+function remember() {
+  layouts[panel.view] = merge([...panel.grid.children].map(titleOf), layouts[panel.view] ?? panel.usual)
+  keep()
+}
+
+/** Snaps panels to rows of 12 columns. Rows that aren't full are filled up by widening the narrowest panels in them. */
+function snap(cards = [...(panel.grid?.children ?? [])]) {
+  const [third, half] = isSmall.matches ? [12, 12] : isMedium.matches ? [6, 12] : [4, 6]
+  let row = []
+  const fill = () => {
+    for (let left = 12 - row.reduce((sum, x) => sum + x.span, 0); left > 0 && row.length; left--) row.reduce((a, b) => (b.span < a.span ? b : a)).span++
+    for (const { node, span } of row) {
+      node.style.gridColumn = `span ${span}`
+      node.classList.toggle('wide', span > third)
+    }
+    row = []
+  }
+  for (const node of cards) {
+    const span = node.classList.contains('full') ? 12 : node.classList.contains('half') ? half : third
+    if (row.reduce((sum, x) => sum + x.span, span) > 12) fill()
+    row.push({ node, span })
+  }
+  fill()
+}
+for (const x of [isMedium, isSmall]) x.addEventListener('change', () => snap())
+
+/** Lets panels glide to where a change puts them. */
+function glide(change) {
+  const cards = [...panel.grid.children]
+  const before = cards.map((x) => x.getBoundingClientRect())
+  for (const card of cards) for (const x of card.getAnimations()) x.cancel()
+  change()
+  if (isCalm.matches) return
+  cards.forEach((card, i) => {
+    const { left, top } = card.getBoundingClientRect()
+    const [x, y] = [before[i].left - left, before[i].top - top]
+    if (x || y) card.animate([{ transform: `translate(${x}px, ${y}px)` }, { transform: 'none' }], { duration: 180, easing: 'ease-out' })
+  })
+}
+
+/** Moves a panel by one place, for the keyboard. */
+function nudge(node, step) {
+  const other = step < 0 ? node.previousElementSibling : node.nextElementSibling
+  if (!other || dragged) return
+  glide(() => {
+    if (step < 0) other.before(node)
+    else other.after(node)
+    snap()
+  })
+  remember()
+  node.scrollIntoView({ block: 'nearest' })
+}
+
+/** Drags a panel by its top. Fingers need the grip, as they scroll the page elsewhere. */
+function grab(event, node) {
+  const button = event.target.closest('button')
+  const isGrip = button?.classList.contains('grip')
+  if (event.button !== 0 || dragged || (button && !isGrip) || (event.pointerType === 'touch' && !isGrip)) return
+  const { grid } = panel
+  const { pointerId, clientX: startX, clientY: startY } = event
+  let [x, y] = [startX, startY]
+  /** The panels as they are shown. They only move in the document at the end, which would interrupt the drag. */
+  let order = [...grid.children]
+  let ghost = null
+  let box
+  let over = node
+  let letGo
+  let frame = 0
+  let ticked = 0
+
+  const under = () => {
+    const base = grid.getBoundingClientRect()
+    return order.find((card) => {
+      const left = base.left + card.offsetLeft - grid.offsetLeft
+      const top = base.top + card.offsetTop - grid.offsetTop
+      return x >= left && x < left + card.offsetWidth && y >= top && y < top + card.offsetHeight
+    })
+  }
+  const put = (cards) => glide(() => {
+    order = cards
+    order.forEach((card, i) => (card.style.order = i))
+    snap(order)
+  })
+  function start() {
+    box = node.getBoundingClientRect()
+    ghost = node.cloneNode(true)
+    ghost.classList.add('ghost')
+    ghost.setAttribute('aria-hidden', 'true')
+    ghost.inert = true
+    Object.assign(ghost.style, { left: `${box.left}px`, top: `${box.top}px`, width: `${box.width}px`, height: `${box.height}px` })
+    document.body.append(ghost)
+    node.classList.add('spot')
+    document.documentElement.classList.add('dragging')
+    dragged = new Promise((resolve) => (letGo = resolve))
+    hideTip()
+    frame = requestAnimationFrame(tick)
+  }
+  function follow() {
+    ghost.style.transform = `translate(${x - startX}px, ${y - startY}px)`
+    const card = under()
+    // Only reacts to reaching another panel, or panels of different sizes would swap back and forth below the pointer.
+    if (!card || card === over) return
+    over = card
+    if (card === node) return
+    const rest = order.filter((other) => other !== node)
+    rest.splice(rest.indexOf(card) + (order.indexOf(node) < order.indexOf(card) ? 1 : 0), 0, node)
+    put(rest)
+    over = under() ?? null
+  }
+  /** Scrolls the page while the pointer is close to its top or bottom. */
+  function tick(time) {
+    const passed = Math.min(50, time - (ticked || time))
+    ticked = time
+    const edge = 70
+    const speed = y < edge ? y - edge : y > innerHeight - edge ? y - innerHeight + edge : 0
+    if (speed) {
+      scrollBy(0, (Math.max(-edge, Math.min(edge, speed)) * passed) / 60)
+      follow()
+    }
+    frame = requestAnimationFrame(tick)
+  }
+  function onMove(e) {
+    if (e.pointerId !== pointerId) return
+    ;[x, y] = [e.clientX, e.clientY]
+    if (!ghost) {
+      if (Math.hypot(x - startX, y - startY) < 5) return
+      // New numbers may have replaced the panel in the meantime.
+      if (!node.isConnected) return stop()
+      start()
+    }
+    follow()
+  }
+  function stop() {
+    document.removeEventListener('pointermove', onMove)
+    document.removeEventListener('pointerup', onUp)
+    document.removeEventListener('pointercancel', onCancel)
+    document.removeEventListener('keydown', onKey)
+    cancelAnimationFrame(frame)
+  }
+  async function finish(isKept) {
+    stop()
+    if (!ghost) return
+    if (!isKept) put([...grid.children])
+    else if (order.some((card, i) => card !== grid.children[i])) {
+      const next = order[order.indexOf(node) + 1] ?? null
+      grid.insertBefore(node, next)
+      remember()
+    }
+    for (const card of order) card.style.order = ''
+    document.documentElement.classList.remove('dragging')
+    if (!isCalm.matches) {
+      const base = grid.getBoundingClientRect()
+      const to = { left: base.left + node.offsetLeft - grid.offsetLeft, top: base.top + node.offsetTop - grid.offsetTop }
+      const landing = ghost.animate([{}, { transform: `translate(${to.left - box.left}px, ${to.top - box.top}px)`, width: `${node.offsetWidth}px`, height: `${node.offsetHeight}px` }], { duration: 160, easing: 'ease-out' })
+      // Animations stand still in a hidden window, which must not hold up new numbers.
+      await Promise.race([landing.finished.catch(() => {}), new Promise((resolve) => setTimeout(resolve, 250))])
+    }
+    ghost.remove()
+    node.classList.remove('spot')
+    dragged = null
+    letGo()
+  }
+  const onUp = (e) => { if (e.pointerId === pointerId) void finish(true) }
+  const onCancel = (e) => { if (e.pointerId === pointerId) void finish(false) }
+  const onKey = (e) => {
+    if (e.key !== 'Escape' || !ghost) return
+    e.preventDefault()
+    void finish(false)
+  }
+  document.addEventListener('pointermove', onMove)
+  document.addEventListener('pointerup', onUp)
+  document.addEventListener('pointercancel', onCancel)
+  document.addEventListener('keydown', onKey)
+}
+
+/** The panels of a view, in the order someone put them in. */
+function panels(view, ...cards) {
+  const usual = cards.map(titleOf)
+  const grid = el('div', { class: 'grid' }, ...inOrder(cards, merge(layouts[view] ?? [], usual)))
+  panel = { grid, view, usual }
+  resetLayout.hidden = !layouts[view]
+  snap()
+  return grid
 }
 
 function niceTop(max) {
@@ -347,7 +576,8 @@ function controls() {
   const chips = Object.entries(picked).flatMap(([trait, values]) => [...values].map((value) => el('button', { type: 'button', class: 'chip', 'aria-label': `Remove the filter ${TRAITS[trait]} ${nameOf(value)}`, onclick: () => toggle(trait, value) }, el('span', {}, TRAITS[trait]), ` ${nameOf(value)} ×`)))
   if (chips.length > 1) chips.push(el('button', { type: 'button', class: 'quiet', onclick: () => { for (const values of Object.values(picked)) values.clear(); void load() } }, 'Clear all'))
   const filters = el('div', { class: 'filters' },
-    el('div', { class: 'ranges', role: 'group', 'aria-label': 'Range' }, ...RANGES.map(([value, name]) => el('button', { type: 'button', 'aria-pressed': String(value === days), onclick: () => { days = value; void load() } }, name))), search.node)
+    el('div', { class: 'ranges', role: 'group', 'aria-label': 'Range' }, ...RANGES.map(([value, name]) => el('button', { type: 'button', 'aria-pressed': String(value === days), onclick: () => { days = value; void load() } }, name))), search.node, resetLayout)
+  resetLayout.hidden = true
   return { filters, chips: chips.length ? el('div', { class: 'filters chips' }, ...chips) : null }
 }
 
@@ -436,7 +666,7 @@ function now({ at, answers }, filters) {
       tile('Unclean shutdowns', times('unclean_shutdown'), `found at the next start, ${when}`),
       tile('Plugins that failed', times('plugin_failed'), when),
       tile('Carbon compiler errors', times('plugin_native_compile_fail'), when)),
-    el('div', { class: 'grid' },
+    panels('now',
       isNarrow ? hoursCard(hours, answers.hours, 'half') : activityCard(answers.minutes),
       todayCard(answers),
       card('Trouble by Carbon version', 'Versions online now, with what happened yesterday and today. Google needs a few hours to fill in the latest', 'full', null, answers.version && answers.trouble
@@ -477,7 +707,7 @@ function range({ answers }, filters) {
       tile('Plugins', full(plugins), 'on average'),
       tile('Plugin memory', kilobytes(memory), 'on average, at startup'),
       tile('Time to start', duration(startup * 1000), 'on average')),
-    el('div', { class: 'grid' },
+    panels('range',
       card('Servers', 'Different servers each day', 'half',
         () => lines(dates, [['servers', 'var(--ember)', servers]], 'Servers each day'),
         () => table([['Day', longDay, true], ['Servers', full], ['New', full]], dates.map((day, i) => [day, servers[i], fresh[i]]).reverse())),
@@ -527,6 +757,7 @@ async function load() {
     if (response.status === 401 || response.status === 403) return location.reload()
     const stats = response.ok || response.status === 502 ? await response.json() : null
     if (!response.ok) throw new Error(stats?.problems.join(' ') ?? `The server answered with an error (${response.status}).`)
+    await dragged
     if (mine !== asked) return
     loadedAt = Date.now()
     draw(stats)
