@@ -154,7 +154,11 @@ export interface ShopOrder {
   item: number
   amount: number
   blueprint: boolean
+  /** What it's sold with. Blueprints have none. */
+  skin?: string
   currency: number
+  /** With one, only items with this skin are taken as payment. */
+  currencySkin?: string
   price: number
   stock: number
   refillMinutes: number
