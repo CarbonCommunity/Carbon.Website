@@ -237,12 +237,12 @@ The **Entities** page lists everything in the world, on a map with `map_view`. P
 
 ## See what happens on the map
 
-The 3D map under **Map** shows your server as it is right now: players and NPCs with their clothes, animals, vehicles, bases, loot, shots and explosions. Turn it on and off with **Live** under **View**, or with Shift L.
+The 3D map under **Map** shows your server as it is right now: players and NPCs with their clothes and the item in their hands, animals, vehicles, bases, loot, shots and explosions. Turn it on and off with **Live** under **View**, or with Shift L.
 
 - It takes `map_entities`. Real players only show with `players_view`, and that goes for their bodies and shots too.
 - Only what is around the camera comes over, so go close to see more. The server does nothing for it while nobody watches, and **View** says how much of a server frame it takes.
 - With the folder Rust is installed in picked, you see the real models. Without it, things are plain boxes.
-- Animals and vehicles don't move their legs, wheels and rotors, and what players hold in their hands doesn't show.
+- Animals and vehicles don't move their legs, wheels and rotors. Players stand, run and aim with their item like in the game, but you don't see them swing, reload or throw it.
 
 Three settings in `carbon/config.webpanel.json` limit it, under `LiveMap`: `Enabled`, `MaxViewers` for how many people can watch at once, and `MaxRadius` for how far around the camera it goes.
 

@@ -22,7 +22,7 @@ export type LiveRefusal = (typeof LIVE_REFUSALS)[number]
 export const PROJECTILE = 1
 
 /** Flags of the game's ModelState that matter for how someone stands. */
-export const POSE = { ducked: 1, jumped: 2, onGround: 4, sleeping: 8, sprinting: 16, onLadder: 32, flying: 64, aiming: 128, mounted: 512, crawling: 4096, parachute: 32768 } as const
+export const POSE = { ducked: 1, jumped: 2, onGround: 4, sleeping: 8, sprinting: 16, onLadder: 32, flying: 64, aiming: 128, mounted: 512, relaxed: 1024, crawling: 4096, parachute: 32768 } as const
 /** Flags of the game's entities. */
 export const ENTITY_FLAGS = { on: 2, onFire: 4, open: 8, locked: 16 } as const
 

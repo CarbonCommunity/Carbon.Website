@@ -226,13 +226,13 @@ export class Player {
 
   // ---------- What it stands on ----------
 
-  /** The highest thing a foot could stand on there, for someone standing at y. */
-  readonly groundAt = (x: number, y: number, z: number) => {
+  /** The highest thing a foot could stand on there, for someone standing at y. `isAboveLand`: other than the land itself. */
+  readonly groundAt = (x: number, y: number, z: number, isAboveLand = false) => {
     const { ground, collision } = this.around
     const height = ground.heightAt(x, z)
     const world = collision()
     // In tunnels the land is overhead.
-    const land = height < y + 0.6 && !world?.isInOpening(x, y, z, 0.1, 1) ? height : null
+    const land = !isAboveLand && height < y + 0.6 && !world?.isInOpening(x, y, z, 0.1, 1) ? height : null
     const hit = world?.raycast(x, y + 0.5, z, 0, -1, 0, 1)
     const floor = hit ? y + 0.5 - hit.distance : null
     return land === null ? floor : floor === null ? land : Math.max(land, floor)
