@@ -1,21 +1,23 @@
 <script setup lang="ts">
-import { Brush, Cable, Compass, Eye, Globe, Package, Route, ShieldCheck, Shovel, Users, X } from '@lucide/vue'
+import { Brush, Cable, Camera, Compass, Eye, Globe, NotebookPen, Package, Route, ShieldCheck, Shovel, Users, X } from '@lucide/vue'
 import type { Component } from 'vue'
 
 /** What the editor can do, for whoever sees it for the first time. */
 const emit = defineEmits<{ close: [] }>()
 
 const FEATURES: { name: string; icon: Component; can: string[] }[] = [
-  { name: 'Make a whole world', icon: Globe, can: ['Eight kinds of land, from 1,000 to 6,000 m', 'By your rules, with your own monuments', 'With Rust’s own generator in the Windows app'] },
+  { name: 'Make a whole world', icon: Globe, can: ['Eight kinds of land, from 1,000 to 6,000 m', 'By your rules, with your own monuments', 'Or by Rust itself, in the Windows app'] },
   { name: 'Shape the land', icon: Shovel, can: ['Brushes for beaches, terraces and rain', 'Stamps of mountains, canyons and lakes', 'Height maps in and out, as PNG or RAW'] },
   { name: 'Paint it', icon: Brush, can: ['Ground, biomes, topology and water', 'Holes for caves and tunnels', 'See where trees, ore and animals spawn'] },
-  { name: 'Place anything', icon: Package, can: ['Every prefab of the game, with its picture', 'Scatter many, or snap and line them up', 'Break monuments apart, use Steam skins'] },
+  { name: 'Place anything', icon: Package, can: ['Every prefab of the game, with its picture', 'Scatter, snap, line up and break apart', 'Your own prefabs, also from RustEdit'] },
   { name: 'Draw roads, rails and rivers', icon: Route, can: ['Click along the way, and close loops', 'The land evens out and is painted to fit', 'Move any point later, and the rest follows'] },
-  { name: 'Bring it to life with Carbon', icon: Cable, can: ['Routes for the cargo ship and Bradleys', 'Wires between switches, doors and lights', 'Your own loot, shops and respawn times'] },
-  { name: 'See it like in the game', icon: Eye, can: ['Rust’s own models, light, fog and weather', 'Walk around, and open the doors', 'Show what a server grows and spawns'] },
+  { name: 'Bring it to life with Carbon', icon: Cable, can: ['Routes for the cargo ship and Bradleys', 'Wires, loot, shops and respawn times', 'Your pictures on signs, and Steam skins'] },
+  { name: 'See it like in the game', icon: Eye, can: ['Rust’s own models, fire and smoke', 'Walk around in sun, rain, storms or snow', 'Test it in Rust itself, in the Windows app'] },
+  { name: 'Show it off', icon: Camera, can: ['Pictures up to 4K for your store page', 'Videos with your own camera moves', 'Your own look and watermark, and folders'] },
   { name: 'Build together', icon: Users, can: ['Up to eight others join with a link', 'See each other on the map as players', 'Chat, and undo only what you did'] },
+  { name: 'Keep track', icon: NotebookPen, can: ['Pin notes to places on the map', 'Compare two maps to see what changed', 'Measure distance, height and slope'] },
   { name: 'Keep it safe', icon: ShieldCheck, can: ['A check that finds and repairs mistakes', 'Up to ten earlier versions to go back to', 'Saves a .map file any server can load'] },
-  { name: 'Find your way', icon: Compass, can: ['A tutorial on the real map', 'Ctrl K finds every tool, prefab and place', 'Measure distance, height and slope'] },
+  { name: 'Find your way', icon: Compass, can: ['A tutorial on the real map', 'Ctrl K finds every tool, prefab and place', 'M shows the whole map, tunnels included'] },
 ]
 </script>
 
@@ -70,8 +72,8 @@ ul {
 
 .groups {
   display: grid;
-  gap: 18px 26px;
-  padding: 16px;
+  gap: 14px 26px;
+  padding: 14px 16px;
   overflow-y: auto;
   scrollbar-width: thin;
 }
@@ -84,7 +86,13 @@ ul {
 
 @container (min-width: 1150px) {
   .groups {
-    grid-template-columns: repeat(5, minmax(0, 1fr));
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+
+@container (min-width: 1500px) {
+  .groups {
+    grid-template-columns: repeat(6, minmax(0, 1fr));
   }
 }
 
