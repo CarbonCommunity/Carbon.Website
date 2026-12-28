@@ -935,6 +935,8 @@ export class PropLoader implements PathResources {
   private planned = 0
   /** How much was loaded once all that is far away was in. */
   private nearFrom = 0
+  /** The prefab that came in last. */
+  latest = ''
 
   private get takesFar() {
     return this.isTakingAll && !this.isAllFull
@@ -1002,6 +1004,23 @@ export class PropLoader implements PathResources {
   /** Goes up with everything that comes in. */
   get gained() {
     return this.stats.loaded - (this.toRead < Infinity ? this.toRead : 0)
+  }
+
+  /** How many different prefabs there are, and of how many it is known what they are made of. */
+  get kinds() {
+    const total = this.byPath.size
+    return { done: this.toRead < Infinity ? Math.max(0, total - this.toRead) : 0, total }
+  }
+
+  /** What came in since `takeAll`, and with what is still to come. */
+  get pieces() {
+    const done = this.stats.loaded - this.allFrom
+    return { done, total: done + this.left }
+  }
+
+  /** What is far away is in, or as much of it as fits. */
+  get hasFar() {
+    return !this.takesFar
   }
 
   /** How much is on its way or about to be. */
@@ -2163,6 +2182,7 @@ export class PropLoader implements PathResources {
       }
     }
     this.stats.loaded++
+    this.latest = chunk.group.path ?? ''
     this.updateStats()
     return content
   }

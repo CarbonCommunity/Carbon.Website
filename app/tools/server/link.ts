@@ -15,6 +15,8 @@ interface Pending {
   name: string
   read: (reader: Reader) => unknown
   write?: (writer: Writer) => void
+  /** Many at once, and what came back so far. */
+  all?: { writes: ((writer: Writer) => void)[]; answers: unknown[] }
   timeout: number
   resolve: (value: never) => void
   reject: (reason: unknown) => void
@@ -56,11 +58,21 @@ export abstract class Link implements ServerLink {
         reject(new CallError('closed', 'The server isn’t connected'))
         return
       }
-      const call: Pending = { name, read, write, timeout, resolve: resolve as (value: never) => void, reject }
-      const id = rpcId(name)
-      if (!this.running.has(id)) this.start(id, call)
-      else this.waiting.set(id, [...(this.waiting.get(id) ?? []), call])
+      this.queue({ name, read, write, timeout, resolve: resolve as (value: never) => void, reject })
     })
+  }
+
+  callAll<T>(name: string, read: (reader: Reader) => T, writes: ((writer: Writer) => void)[]): Promise<T[]> {
+    return new Promise<T[]>((resolve, reject) => {
+      if (this.state.value.status !== 'online') return reject(new CallError('closed', 'The server isn’t connected'))
+      this.queue({ name, read, all: { writes, answers: [] }, timeout: CALL_TIMEOUT, resolve: resolve as (value: never) => void, reject })
+    })
+  }
+
+  private queue(call: Pending) {
+    const id = rpcId(call.name)
+    if (!this.running.has(id)) this.start(id, call)
+    else this.waiting.set(id, [...(this.waiting.get(id) ?? []), call])
   }
 
   send(name: string, write?: (writer: Writer) => void) {
@@ -101,6 +113,7 @@ export abstract class Link implements ServerLink {
   }
 
   private ask(id: number, call: Pending) {
+    if (call.all) return this.askAll(id, call, call.all)
     const giveUp = () => {
       if (this.running.get(id)?.call !== call) return
       if (call.name !== FENCE) this.overdue.add(id)
@@ -126,6 +139,28 @@ export abstract class Link implements ServerLink {
     }
   }
 
+  private askAll(id: number, call: Pending, { writes, answers }: NonNullable<Pending['all']>) {
+    this.running.set(id, { call, isSent: true })
+    const end = (settle: () => void) => {
+      if (this.running.get(id)?.call !== call) return
+      this.finish(id)
+      settle()
+    }
+    try {
+      for (const write of writes) this.transmit(call.name, write)
+    } catch (error) {
+      return end(() => call.reject(error))
+    }
+    this.call(FENCE, () => {}).then(
+      () => end(() => call.resolve(answers as never)),
+      (error: unknown) => {
+        // They may still come, and are for nobody then.
+        if (this.running.get(id)?.call === call) this.overdue.add(id)
+        end(() => call.reject(error))
+      }
+    )
+  }
+
   private finish(id: number) {
     const running = this.running.get(id)
     if (!running) return
@@ -138,7 +173,13 @@ export abstract class Link implements ServerLink {
   protected receive(id: number, body: Uint8Array) {
     const running = this.running.get(id)
     const isNews = !running?.isSent
-    if (running?.isSent) {
+    if (running?.isSent && running.call.all) {
+      try {
+        running.call.all.answers.push(running.call.read(new BinaryReader(body)))
+      } catch (error) {
+        console.error(`Couldn’t read one of the answers from the server (${running.call.name})`, error)
+      }
+    } else if (running?.isSent) {
       try {
         running.call.resolve(running.call.read(new BinaryReader(body)) as never)
       } catch (error) {

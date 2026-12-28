@@ -1,4 +1,4 @@
-import { entityDetails, type EntityKind, entityKinds, type EntityPlace, entityPlaces, searchEntities } from '../../../server/calls'
+import { entitiesDetails, type EntityKind, entityKinds, type EntityPlace, entityPlaces, searchEntitiesFor } from '../../../server/calls'
 import type { ServerConnection } from '../../../server/types'
 import { emptyPrefabs, eulerToQuaternion, type PrefabSet, type Vec3 } from './map-data'
 
@@ -12,6 +12,9 @@ const MAX_PLACES = 10_000
 const MAX_FOUND = 200
 /** Some prefabs have too many entities to search for, those are asked about one by one, up to this many. */
 const MAX_ASKED = 500
+/** So many of them, or so many searches, go in one round. One by one, every answer takes a frame of the server and the way there and back. */
+const ASKED_AT_ONCE = 50
+const SEARCHES_AT_ONCE = 10
 /** Two of the same prefab this close together are the same object (m). */
 const SAME_PLACE = 0.5
 /** What is attached to something says where it is on that instead. It is off by more than this then (m). */
@@ -66,6 +69,8 @@ function worldLookup(world: PrefabSet | null) {
   return (path: string, position: Vec3) => !!places.get(path.toLowerCase())?.some((i) => distance(world!.positions, position, i * 3) < SAME_PLACE)
 }
 
+const rounds = <T>(list: T[], size: number) => Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size))
+
 function toSet(list: Spawned[]): PrefabSet {
   const paths = [...new Set(list.map((x) => x.path))]
   const indices = new Map(paths.map((x, i) => [x, i]))
@@ -118,18 +123,16 @@ export async function* loadFixtures(server: ServerConnection, world: PrefabSet |
   // Only a search and an entity's details say which way it is turned.
   const found: Spawned[] = []
   const searches = new Set([...new Set([...waiting.values()].map((x) => x.prefabId))].map((x) => searchFor(byId.get(x)!.name, kinds)))
-  for (const text of searches) {
-    if (text === null) continue
-    for (const { netId, position, rotation } of await searchEntities(server, MAX_FOUND, text)) take(netId, position, rotation, found)
+  for (const round of rounds([...searches].filter((x) => x !== null), SEARCHES_AT_ONCE)) {
+    for (const { netId, position, rotation } of await searchEntitiesFor(server, MAX_FOUND, round)) take(netId, position, rotation, found)
   }
   yield toSet(found)
 
   const asked: Spawned[] = []
-  for (const netId of [...waiting.keys()].slice(0, MAX_ASKED)) {
-    // One that is gone by now gets no answer.
-    const entity = await entityDetails(server, netId).catch(() => null)
-    if (entity) take(netId, entity.position, entity.rotation, asked)
-    else if (server.state.value.status !== 'online') break
+  for (const round of rounds([...waiting.keys()].slice(0, MAX_ASKED), ASKED_AT_ONCE)) {
+    const entities = await entitiesDetails(server, round).catch(() => null)
+    if (!entities) break
+    for (const { netId, position, rotation } of entities) take(netId, position, rotation, asked)
   }
   yield toSet(asked)
 }

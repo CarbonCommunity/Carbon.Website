@@ -700,19 +700,18 @@ export interface EntitySummary {
 
 const triple = (r: Reader): [number, number, number] => [r.float(), r.float(), r.float()]
 
-export const searchEntities = (server: ServerConnection, count: number, filter: string) =>
-  server.call(
-    'SearchEntities',
-    (r) =>
-      list(
-        r,
-        (x): EntitySummary => ({ netId: id(x), name: x.string(), shortName: x.string(), prefabId: x.uint32(), flags: x.int32(), position: triple(x), rotation: triple(x) })
-      ),
-    (w) => {
-      w.int32(count)
-      w.string(filter)
-    }
-  )
+const readSummaries = (r: Reader) =>
+  list(r, (x): EntitySummary => ({ netId: id(x), name: x.string(), shortName: x.string(), prefabId: x.uint32(), flags: x.int32(), position: triple(x), rotation: triple(x) }))
+const writeSearch = (count: number, filter: string) => (w: Writer) => {
+  w.int32(count)
+  w.string(filter)
+}
+
+export const searchEntities = (server: ServerConnection, count: number, filter: string) => server.call('SearchEntities', readSummaries, writeSearch(count, filter))
+
+/** Several searches at once, each with up to `count` entities. */
+export const searchEntitiesFor = (server: ServerConnection, count: number, filters: string[]) =>
+  server.callAll('SearchEntities', readSummaries, filters.map((x) => writeSearch(count, x))).then((x) => x.flat())
 
 /** Which entities to look at. Everything in the world when it's empty. */
 export interface EntityFilter {
@@ -829,6 +828,14 @@ const readEntity = (r: Reader): Entity => ({
 })
 
 export const entityDetails = (server: ServerConnection, netId: string) => server.call('EntityDetails', readEntity, (w) => w.uint64(BigInt(netId)))
+
+/** The same for many at once. Those that are gone by now are left out. */
+export const entitiesDetails = (server: ServerConnection, netIds: string[]) =>
+  server.callAll(
+    'EntityDetails',
+    readEntity,
+    netIds.map((netId) => (w) => w.uint64(BigInt(netId)))
+  )
 
 export type EntityEdit = Pick<Entity, 'netId' | 'owner' | 'skin' | 'position' | 'rotation' | 'combat' | 'player'>
 

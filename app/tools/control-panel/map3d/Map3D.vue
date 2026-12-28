@@ -37,6 +37,7 @@ import type { FrameStats, MapScene } from './render/map-scene'
 import type { MapTools, Spot } from './render/map-tools'
 import type { Pose } from './render/navigation'
 import type { PlayerState } from './render/player'
+import type { WaitProgress } from './render/wait-progress'
 import { closeMemory, openMemory } from './render/memory-budget'
 import { outfit } from './outfit'
 import { flySettings, loadSettings, saveSettings, viewerSettings, walkSettings } from './settings'
@@ -78,7 +79,7 @@ const history: FrameStats[] = []
 const isWalking = ref(false)
 const isNoclip = ref(false)
 /** How far all of the map is, while people wait for it. */
-const waitPart = ref<number | null>(null)
+const waitProgress = shallowRef<WaitProgress | null>(null)
 const player = ref<PlayerState>('none')
 /** What E does while walking. */
 const prompt = ref('')
@@ -110,7 +111,7 @@ async function draw() {
     drawn.setMarkersEnabled(settings.labels)
     drawn.onWalkChange = (walking) => (isWalking.value = walking)
     drawn.onNoclipChange = (isOn) => (isNoclip.value = isOn)
-    drawn.onWait = (part) => (waitPart.value = part)
+    drawn.onWait = (progress) => (waitProgress.value = progress)
     drawn.player.onState = (state) => (player.value = state)
     // Before there is a world, as it draws on its ground.
     tools = new MapTools(drawn, {
@@ -151,7 +152,7 @@ function stop(ranOut = false) {
   shown = ''
   spot.value = null
   isWalking.value = isNoclip.value = false
-  waitPart.value = null
+  waitProgress.value = null
   drawn?.dispose()
 }
 
@@ -414,7 +415,7 @@ function onKey(event: KeyboardEvent) {
   const target = event.target as HTMLElement
   const isOnMap = !!canvas.value?.contains(target)
   const isMine = target === document.body || !!root.value?.contains(target)
-  if (!isMine || event.metaKey || event.altKey || waitPart.value !== null) return
+  if (!isMine || event.metaKey || event.altKey || waitProgress.value !== null) return
   if (isMapOpen.value) {
     if (event.key === 'Escape' || (event.code === 'KeyM' && !event.ctrlKey)) {
       if (!event.repeat) toggleMap(false)
@@ -519,7 +520,7 @@ const steps = computed<LoadStep[]>(() => {
   return [...list, ...work.map((item, i): LoadStep => ({ text: '', ...item, state: i < ofBundles ? 'done' : i > ofBundles || step.value !== 'ready' ? 'waiting' : 'running' }))]
 })
 const isLoading = computed(() => step.value !== 'ready' && !error.value && isOnline.value && isAllowed('map_terrain'))
-const showSteps = computed(() => graphics.value === 'ready' && waitPart.value === null && (isLoading.value || (bundleStep.value !== null && bundleStep.value !== 'ready')))
+const showSteps = computed(() => graphics.value === 'ready' && waitProgress.value === null && (isLoading.value || (bundleStep.value !== null && bundleStep.value !== 'ready')))
 
 /** Why there is nothing on the map, when that isn't about to change by itself. */
 const blocked = computed(() => {
@@ -637,7 +638,7 @@ function setHour(value: number) {
       <DockWindow id="keys" title="Keys" hotkey="?" :workspace="workspace"><KeysPanel :groups="isTouch ? TOUCH_KEYS : MOUSE_KEYS" /></DockWindow>
       <span v-for="x in splits" :key="x.key" class="split" :class="{ flat: x.isFlat }" :style="{ left: `${x.box.x}px`, top: `${x.box.y}px`, width: `${x.box.width}px`, height: `${x.box.height}px` }" @pointerdown="split($event, x)" />
       <span v-if="target" class="target" :style="{ left: `${target.x}px`, top: `${target.y}px`, width: `${target.width}px`, height: `${target.height}px` }" />
-      <WaitScreen v-if="waitPart !== null" :part="waitPart" @skip="scene?.stopWaiting()" />
+      <WaitScreen v-if="waitProgress" :progress="waitProgress" @skip="scene?.stopWaiting()" />
       <WorldMap v-if="isMapOpen && seenFromAbove" ref="worldMap" :map="seenFromAbove" :whereabouts="whereabouts" @close="toggleMap(false)" @go="goFromMap" />
     </div>
     <ToolTips v-if="root" :area="root" />
