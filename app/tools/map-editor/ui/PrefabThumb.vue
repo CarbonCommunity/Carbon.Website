@@ -2,7 +2,7 @@
 import { type Component, inject, ref, watch } from 'vue'
 import type { Thumbnails } from '../../asset-explorer/thumbnails'
 import { editorKey } from '../editor'
-import type { CustomPrefab } from '../model/custom-prefabs'
+import { type CustomPrefab, pictureId } from '../model/custom-prefabs'
 
 /** A small picture of a prefab, with its icon until there is one. */
 const props = defineProps<{ path?: string; /** One of the user's own, instead of one of the game's. */ custom?: CustomPrefab | null; thumbnails: Thumbnails | null; icon?: Component }>()
@@ -16,13 +16,13 @@ const partsOf = ({ objects }: CustomPrefab) => objects.flatMap((x) => {
 })
 
 watch(() => [props.path, props.custom, props.thumbnails] as const, ([path, custom, thumbnails], _, onCleanup) => {
-  picture.value = (custom ? thumbnails?.knownBuilt(custom.id) : path ? thumbnails?.known('prefab', path) : null) ?? null
+  picture.value = (custom ? thumbnails?.knownBuilt(pictureId(custom)) : path ? thumbnails?.known('prefab', path) : null) ?? null
   if (picture.value || !thumbnails || !(custom || path)) return
   // Somebody typing goes past most of them.
   let cancel = () => {}
   let isGone = false
   const timer = setTimeout(async () => {
-    const asked = custom ? thumbnails.askBuilt(custom.id, () => partsOf(custom)) : thumbnails.ask('prefab', path!, true)
+    const asked = custom ? thumbnails.askBuilt(pictureId(custom), () => partsOf(custom)) : thumbnails.ask('prefab', path!, true)
     cancel = asked.cancel
     const url = await asked.url
     if (!isGone) picture.value = url

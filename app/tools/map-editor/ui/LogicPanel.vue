@@ -12,6 +12,7 @@ import RangeField from './RangeField.vue'
 import RulesFields from './RulesFields.vue'
 import ShopFields from './ShopFields.vue'
 import { HAS_NEXT_CARBON } from '../model/awaited'
+import { isTabThere } from './use-stage'
 import WireFields from './WireFields.vue'
 import ZoneFields from './ZoneFields.vue'
 
@@ -28,6 +29,7 @@ const TABS: { id: LogicTab; name: string; about: string }[] = [
   ...(HAS_NEXT_CARBON ? [{ id: 'zones' as const, name: 'Zones', about: 'Areas with rules: no building or PvP, radiation, messages, NPCs, or a way to somewhere else.' }] : []),
   { id: 'rules', name: 'Rules', about: 'What happens to everything you place, after players got to it.' },
 ]
+const tabs = computed(() => TABS.filter((x) => isTabThere(editor, x.id)))
 const tab = computed(() => TABS.find((x) => x.id === logic.tab)!)
 
 const items = computed(() => {
@@ -85,7 +87,7 @@ function look(key: number) {
 <template>
   <div class="panel-body logic-panel">
     <div class="choices parts" role="group" aria-label="What to set up">
-      <button v-for="x in TABS" :key="x.id" type="button" :aria-pressed="logic.tab === x.id" @click="(logic.tab = x.id), (logic.key = null), editor.cancelDrawing()">{{ x.name }}</button>
+      <button v-for="x in tabs" :key="x.id" type="button" :aria-pressed="logic.tab === x.id" @click="(logic.tab = x.id), (logic.key = null), editor.cancelDrawing()">{{ x.name }}</button>
     </div>
     <p class="note">{{ tab.about }} Needs a server with Carbon. Others ignore it.</p>
 

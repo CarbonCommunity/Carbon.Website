@@ -30,7 +30,7 @@ const items = computed<MenuItem[]>(() => {
         { name: 'Paste here', key: 'Ctrl V', isOff: !editor.canPaste.value, run: () => ((editor.tool.value = 'select'), editor.paste(spot)) },
         { name: 'Place a prefab here', key: 'Shift P', isOff: !editor.prefabs.isKnown.value, run: () => (editor.quick.value = { use: 'place', at: spot }) },
         { name: 'Measure from here', key: 'D', run: () => ((editor.tool.value = 'measure'), (editor.measured.value = [spot])) },
-        { name: 'Pin a note here', key: 'Q', run: () => addNote(editor, spot) },
+        ...(editor.stage.value ? [] : [{ name: 'Pin a note here', key: 'Q', run: () => addNote(editor, spot) }]),
       ]
     : []
   const shows: MenuItem[] = [
@@ -48,6 +48,7 @@ const items = computed<MenuItem[]>(() => {
     { name: 'Drop to the ground', key: 'End', starts: true, run: () => editor.drop() },
     { name: 'Replace with another prefab', isOff: !editor.prefabs.isKnown.value, run: () => (editor.quick.value = { use: 'replace', at: null }) },
     isMany && selected.value.some((x) => x.group === undefined) ? { name: 'Group', key: 'Ctrl G', run: () => editor.group() } : { name: 'Ungroup', key: 'Ctrl Shift G', isOff: !selected.value.some((x) => x.group !== undefined), run: () => editor.ungroup() },
+    ...(editor.alone.value ? [{ name: editor.alone.value.isCopy ? 'Edit a copy' : 'Edit prefab', run: () => editor.openAlone(editor.alone.value!.what) }] : []),
     { name: 'Break apart', key: 'Ctrl B', isOff: !editor.client.value || selected.value.length > 50, run: () => emit('break') },
     { name: 'Select all like it', key: 'Shift A', starts: true, run: () => editor.selectSame() },
     { name: 'Hide', key: 'Alt H', run: () => editor.hide() },

@@ -11,13 +11,14 @@ import type { Stock } from '../rust-files/stock'
 import { prefabId } from '../server/protocol'
 import type { Vec3 } from './format/world-file'
 import { align, type Axis, boundsIn, distribute, lineUp, mirror, type Repeat, shuffle, type Shuffle, stack, stepped, stepsOf } from './model/arrange'
-import { type CarriedLogic, giveLogic, namedIn, takeLogic } from './model/carried-logic'
-import { addCustomPrefab, type CustomPrefab, customPrefabs } from './model/custom-prefabs'
+import { type CarriedLogic, giveLogic, takeLogic } from './model/carried-logic'
+import { addCustomPrefab, type CustomPrefab, customPrefabs, packed } from './model/custom-prefabs'
 import type { MapDocument } from './model/document'
 import type { LogicItem, ObjectOptions, WireColor } from './model/logic'
 import type { MapObject } from './model/objects'
 import { groupsIn, ownOf, type PlacedOwn } from './model/own-placed'
-import { categoryOf, isUseful } from './model/kinds'
+import type { PrefabStage } from './model/stage'
+import { categoryOf, isUseful, VOLUMES } from './model/kinds'
 import { NOTE_COLORS, pickedNote } from './model/notes'
 import { MARKER_ID } from './model/named'
 import { Prefabs, readableName } from './model/prefabs'
@@ -82,7 +83,13 @@ interface Copied {
 /** What the parts of the editor share: the map, what is selected, and how the tools are set. */
 
 export class Editor {
+  /** What the tools work on: the map, or a stage with one prefab. */
   readonly document = shallowRef<MapDocument | null>(null)
+  /** The map that is open. It waits while one of its prefabs is edited by itself. */
+  readonly map = shallowRef<MapDocument | null>(null)
+  readonly stage = shallowRef<PrefabStage | null>(null)
+  /** Opens one of somebody's own prefabs by itself, or a copy of a monument of the game. Set by the page. */
+  openAlone: (what: CustomPrefab | MapObject) => void = () => {}
   readonly prefabs = new Prefabs()
   readonly skins = new Skins()
   readonly client = shallowRef<AssetClient | null>(null)
@@ -212,11 +219,17 @@ export class Editor {
     return out
   })
 
-  /** The same objects can have been saved with different land. Then it's the one that has the most of what lies there now. */
-  readonly betterOwn = (list: PlacedOwn[]) => {
+  /** Which prefab a group was placed as. Only what is placed while the page is open is known. */
+  private readonly placedAs = new WeakMap<MapDocument, Map<number, string>>()
+
+  /** The same objects can have been saved with different land. Then it's what it was placed as, or the one that has the most of what lies there now. */
+  readonly betterOwn = (list: PlacedOwn[], document = this.document.value!) => {
+    const placed = this.placedAs.get(document)?.get(list[0].place.key)
+    const known = placed && list.find((x) => x.prefab.id === placed)
+    if (known) return known
     const landed = list.filter((x) => x.prefab.land)
     if (!landed.length) return list[0]
-    const fits = landed.filter(({ prefab, place }) => Math.abs(footingOf(prefab.land!, { ...place, prefab: 0, category: '' }, this.document.value!)?.by ?? Infinity) < 1.5)
+    const fits = landed.filter(({ prefab, place }) => Math.abs(footingOf(prefab.land!, { ...place, prefab: 0, category: '' }, document)?.by ?? Infinity) < 1.5)
     return (fits.length ? fits : landed).reduce((a, b) => (b.prefab.land!.radius > a.prefab.land!.radius ? b : a))
   }
 
@@ -231,7 +244,30 @@ export class Editor {
   })
   readonly ownWithLand = computed(() => this.ownPlaced.value.filter((x) => x.prefab.land))
 
+  /** What of the selection can be opened by itself. The game's own monuments can only be copied. */
+  readonly alone = computed<{ name: string; what: CustomPrefab | MapObject; isCopy: boolean } | null>(() => {
+    const { value: selected } = this.selected
+    if (this.stage.value || !selected.length) return null
+    const [own] = this.ownPlaced.value
+    if (own?.objects.length === selected.length) return { name: own.prefab.name, what: own.prefab, isCopy: false }
+    const path = selected.length === 1 && this.client.value ? this.prefabs.pathOf(selected[0].prefab) : undefined
+    return path && MONUMENT.test(path) ? { name: readableName(path), what: selected[0], isCopy: true } : null
+  })
+
+  /** Another map. A stage that was open goes with the last one. */
   setDocument(document: MapDocument | null) {
+    this.stage.value = null
+    this.map.value = document
+    this.work(document)
+  }
+
+  /** One prefab by itself. The map stays as it is until it is back. */
+  setStage(stage: PrefabStage) {
+    this.stage.value = stage
+    this.work(stage.document)
+  }
+
+  private work(document: MapDocument | null) {
     this.selection.value = new Set()
     this.hidden.value = this.locked.value = new Set()
     this.menu.value = this.quick.value = null
@@ -505,11 +541,26 @@ export class Editor {
 
   /** Reads what the selection is made of, to break it apart. */
   async startBreak() {
-    const { value: client } = this.client
     const objects = this.selected.value.filter((x) => this.prefabs.pathOf(x.prefab))
-    if (!client || !objects.length) return
-    const plan: BreakPlan = { objects, parts: new Map(), lost: [], count: 0, spawned: new Map(), spawnedCount: 0, isReading: true, hasMonument: false, problem: '' }
+    if (!this.client.value || !objects.length) return
+    const plan = breakingUp(objects)
     this.breaking.value = plan
+    await this.readBreak(plan)
+    if (this.breaking.value === plan) this.breaking.value = { ...plan, isReading: false }
+  }
+
+  /** What something is made of, around where it stands. */
+  async partsOf(object: MapObject) {
+    const plan = breakingUp([object])
+    await this.readBreak(plan)
+    if (plan.problem) throw new Error(plan.problem)
+    const back = matrixOf(this.prefabs.shown(object)).invert()
+    return { plan, objects: this.piecesOf(plan, true).map((x) => ({ ...x, ...placeOfMatrix(matrixOf(x).premultiply(back)) })) }
+  }
+
+  private async readBreak(plan: BreakPlan) {
+    const client = this.client.value!
+    const { objects } = plan
     try {
       const lost = new Map<string, number>()
       for (const path of new Set(objects.map((x) => this.prefabs.pathOf(x.prefab)!))) {
@@ -528,7 +579,6 @@ export class Editor {
     } catch (ex) {
       plan.problem = `It couldn’t be read. ${(ex as Error).message}`
     }
-    if (this.breaking.value === plan) this.breaking.value = { ...plan, isReading: false }
   }
 
   /** The objects a plan puts in the place of others, without keys. */
@@ -587,18 +637,26 @@ export class Editor {
     if (this.selected.value.length) void this.focusObjects()
   }
 
+  /** The room that objects take up. Most were read when they were drawn, and this doesn't wait long for the others. */
+  async roomOf(all: MapObject[]) {
+    // What nobody sees can be larger than all the rest.
+    const seen = all.filter((x) => !VOLUMES.test(this.prefabs.pathOf(x.prefab) ?? ''))
+    const objects = seen.length ? seen : all
+    const unknown = new Set(objects.length > MOST_TO_READ ? [] : objects.filter((x) => !this.knownBoundsOf(x)).flatMap((x) => this.prefabs.pathOf(x.prefab) ?? []))
+    if (unknown.size) await Promise.race([this.readShapes(unknown), new Promise((resolve) => setTimeout(resolve, 400))])
+    const room = new Box3()
+    for (const x of objects) {
+      const isLarge = MONUMENT.test(this.prefabs.pathOf(x.prefab) ?? '') || x.category === 'Monument'
+      room.union(this.knownBoundsOf(x) ?? boundsIn(this.prefabs.shown(x), isLarge ? LIKELY_MONUMENT : LIKELY_OBJECT))
+    }
+    return room
+  }
+
   /** From where all of them can be seen, by their size. */
   private async focusObjects() {
     const { value: selected } = this.selected
-    const unknown = new Set(selected.length > MOST_TO_READ ? [] : selected.filter((x) => !this.knownBoundsOf(x)).flatMap((x) => this.prefabs.pathOf(x.prefab) ?? []))
-    // Most were read when they were drawn. The camera doesn't wait long for the others.
-    if (unknown.size) await Promise.race([this.readShapes(unknown), new Promise((resolve) => setTimeout(resolve, 400))])
+    const all = await this.roomOf(selected)
     if (this.selected.value !== selected) return
-    const all = new Box3()
-    for (const x of selected) {
-      const isLarge = MONUMENT.test(this.prefabs.pathOf(x.prefab) ?? '') || x.category === 'Monument'
-      all.union(this.knownBoundsOf(x) ?? boundsIn(this.prefabs.shown(x), isLarge ? LIKELY_MONUMENT : LIKELY_OBJECT))
-    }
     const middle = all.getCenter(new Vector3())
     // The camera looks at the ground or the sea over what is below it, so it needs to see that much farther.
     const depth = Math.max(0, this.document.value!.heightAt(middle.x, middle.z)) - middle.y
@@ -681,16 +739,21 @@ export class Editor {
     if (leans && isOnGround) rotation = leaning(rotation, document.normalAt(position[0], position[2]))
     const base = { position: [position[0], position[1] + offset, position[2]] as Vec3, rotation, scale: [scale, scale, scale] as Vec3, isScaled: scale !== 1 || undefined }
     if (!custom) return path ? [{ key: document.nextKey(), prefab: prefabId(path), category, ...base }] : []
+    return this.objectsOf(custom, base, document)
+  }
+
+  /** The objects of an own prefab, standing at a place. */
+  objectsOf(custom: CustomPrefab, base: Pick<MapObject, 'position' | 'rotation' | 'scale' | 'isScaled'>, document: MapDocument): MapObject[] {
     const matrix = matrixOf(base)
     const own = new Matrix4()
     // One that has land is a group also when it's a single object, as only that tells it from any other of its kind.
     const group = custom.objects.length > 1 || custom.land ? document.nextKey() : undefined
+    if (group !== undefined) this.placedAs.set(document, (this.placedAs.get(document) ?? new Map()).set(group, custom.id))
     return custom.objects.map((x) => ({ key: document.nextKey(), prefab: x.prefab, category: x.category, group, isScaled: x.isScaled || base.isScaled, ...placeOfMatrix(matrixOf(this.prefabs.shown(x), own).premultiply(matrix)) }))
   }
 
   /** The wires and settings that come with the objects of one click. `more` is what isn't in the map yet, but will be. */
-  logicAt(objects: MapObject[], { custom }: Placeable = this.place, more: LogicItem[] = []): LogicItem[] {
-    const document = this.document.value!
+  logicAt(objects: MapObject[], { custom }: Placeable = this.place, more: LogicItem[] = [], document = this.document.value!): LogicItem[] {
     return custom?.logic ? giveLogic(custom.logic, custom.objects, objects, document.nextKey, [...document.logic.values(), ...more]) : []
   }
 
@@ -715,14 +778,10 @@ export class Editor {
   saveAsPrefab(name: string, radius = 0) {
     const { value: selected } = this.selected
     if (!selected.length) return
-    const [x, , z] = middleOf(selected)
-    const y = Math.min(...selected.map((o) => o.position[1]))
-    const { grids, size, logic: all } = this.document.value!
-    const own = takeLogic(all.values(), selected.map((o) => o.key))
-    const less = (p: Vec3): Vec3 => [p[0] - x, p[1] - y, p[2] - z]
-    const logic = [...own, ...namedIn(own, all.values())].map((item) => (item.kind === 'wire' ? { ...item, points: item.points.map(less) } : item.kind === 'route' ? { ...item, nodes: item.nodes.map(less) } : item))
-    const land = radius ? captureLand(grids, size, [x, y, z], radius) : undefined
-    addCustomPrefab({ name, logic, land, objects: selected.map((o) => ({ prefab: o.prefab, category: o.category, position: [o.position[0] - x, o.position[1] - y, o.position[2] - z], rotation: o.rotation, scale: this.prefabs.shown(o).scale, isScaled: o.isScaled })) })
+    const base = middleOf(selected)
+    const { grids, size, logic } = this.document.value!
+    const land = radius ? captureLand(grids, size, base, radius) : undefined
+    addCustomPrefab({ name, land, ...packed(selected, logic.values(), base, (x) => this.prefabs.shown(x)) })
   }
 
   // ---------- What prefabs are ----------
@@ -781,6 +840,8 @@ export class Editor {
     if (items.length) document.edit('Change picture', () => document.change('logic', items))
   }
 }
+
+const breakingUp = (objects: MapObject[]): BreakPlan => ({ objects, parts: new Map(), lost: [], count: 0, spawned: new Map(), spawnedCount: 0, isReading: true, hasMonument: false, problem: '' })
 
 export interface BreakPlan {
   objects: MapObject[]

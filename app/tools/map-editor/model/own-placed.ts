@@ -19,11 +19,13 @@ export interface PlacedOwn {
 const LEAST = 0.6
 /** Metres something may be off, as files don't have places as exactly as they are here. */
 const NEAR = 0.1
+/** The same for how it is turned and sized: this much of its own size. */
+const TURNED = 0.02
 /** So many places are tried for each prefab, and so many objects looked at before all of them are. */
 const MOST_TRIES = 64
 const SAMPLE = 16
 
-type Shown = (object: Pick<MapObject, 'prefab' | 'scale' | 'isScaled'> & { position: MapObject['position']; rotation: MapObject['rotation'] }) => Parameters<typeof matrixOf>[0]
+export type Shown = (object: Pick<MapObject, 'prefab' | 'scale' | 'isScaled'> & { position: MapObject['position']; rotation: MapObject['rotation'] }) => Parameters<typeof matrixOf>[0]
 
 function byPrefab(objects: { prefab: number }[]) {
   const out = new Map<number, number[]>()
@@ -83,6 +85,24 @@ function placeIn(objects: MapObject[], known: Map<number, number[]>, { objects: 
     if (share === 1) break
   }
   return best
+}
+
+/** The object of the map for each part of the prefab. Undefined for what was moved or deleted there since. */
+export function partsOf({ prefab: { objects: parts }, objects, matrix }: PlacedOwn, shown: Shown) {
+  const known = byPrefab(objects)
+  const taken = new Set<number>()
+  const [wanted, is] = [new Matrix4(), new Matrix4()]
+  return parts.map((part) => {
+    wanted.multiplyMatrices(matrix, matrixOf(shown(part)))
+    const at = known.get(part.prefab)?.find((i) => {
+      if (taken.has(i)) return false
+      const now = matrixOf(shown(objects[i]), is).elements
+      return wanted.elements.every((x, k) => Math.abs(x - now[k]) < (k < 12 ? TURNED : NEAR))
+    })
+    if (at === undefined) return undefined
+    taken.add(at)
+    return objects[at]
+  })
 }
 
 /** What is grouped, by the group. */

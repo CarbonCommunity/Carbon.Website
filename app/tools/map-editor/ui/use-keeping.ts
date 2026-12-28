@@ -22,7 +22,8 @@ export interface Place {
 
 /** Keeps the open map in the browser while it is worked on, so a reload or a closed tab loses nothing. */
 export function useKeeping(editor: Editor, camera: () => Pose | null, onKept: (map: MapDocument) => void) {
-  const { document } = editor
+  // One of its prefabs can be open by itself meanwhile, and that isn't kept here.
+  const { map: document } = editor
   let keeper: MapKeeper | null = null
   let place: Place = { handle: null }
   let why: Why = 'work'
@@ -40,13 +41,13 @@ export function useKeeping(editor: Editor, camera: () => Pose | null, onKept: (m
 
   async function keepNow(map: MapDocument, from: MapKeeper) {
     changedFrom = 0
-    const session = sessionOf(editor, map, camera())
+    const session = editor.stage.value ? null : sessionOf(editor, map, camera())
     const reason = why
     why = 'work'
     try {
       await from.sync(map)
       await from.keep({ map: map.id, name: map.name.value, why: reason, isChanged: map.isChanged.value, revision: map.revision.value, handle: place.handle ?? undefined, fileTime: place.fileTime })
-      saveSession(session)
+      if (session) saveSession(session)
       problem.value = ''
       onKept(map)
     } catch (ex) {
@@ -104,7 +105,7 @@ export function useKeeping(editor: Editor, camera: () => Pose | null, onKept: (m
   /** Another tab may have kept its own map since. That one is opened next then. */
   const keepSession = () => {
     const map = document.value
-    if (map && loadSession()?.id === map.id) saveSession(sessionOf(editor, map, camera()))
+    if (map && !editor.stage.value && loadSession()?.id === map.id) saveSession(sessionOf(editor, map, camera()))
   }
 
   let ticks = 0

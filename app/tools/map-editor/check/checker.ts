@@ -21,7 +21,8 @@ export class MapCheck {
   private stopListening = () => {}
 
   constructor(private readonly editor: Editor) {
-    watch(editor.document, (document) => {
+    // Not about a prefab that is open by itself.
+    watch(editor.map, (document) => {
       this.run++
       this.findings.value = this.progress.value = null
       this.isOld.value = false
@@ -33,7 +34,7 @@ export class MapCheck {
 
   async start() {
     const { editor } = this
-    const document = editor.document.value
+    const document = editor.map.value
     if (!document) return
     const run = ++this.run
     const found: Finding[] = []

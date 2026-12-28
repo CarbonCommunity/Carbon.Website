@@ -1,4 +1,4 @@
-import { computed, reactive, ref, watch } from 'vue'
+import { computed, reactive, ref, shallowRef, watch } from 'vue'
 
 /** Where the editor's panels are. The map fills everything, they lie on top along its edges, unless it is fitted between them. Only their rectangles change, so nothing in them starts over when one is moved. */
 export type WindowId = 'tool' | 'prefabs' | 'shots' | 'objects' | 'map' | 'graphics' | 'clothes' | 'keys' | 'check' | 'reports' | 'share' | 'test' | 'places' | 'models'
@@ -127,6 +127,8 @@ export class Workspace {
 
   /** Only the map, until the panels are wanted back. They stay as they were. */
   readonly isHidden = ref(false)
+  /** What has nothing to show for now. It comes back the way it was. */
+  readonly away = shallowRef<ReadonlySet<WindowId>>(new Set())
   /** On foot there is nothing for the tools to do. Their panel comes back afterwards. */
   readonly isOnFoot = ref(false)
   /** The hierarchy comes back when what took its place closes. */
@@ -314,7 +316,7 @@ export class Workspace {
   }
 
   private isShown(x: WindowState) {
-    return x.isOpen && !this.isHidden.value && !(x.id === 'tool' && this.isOnFoot.value)
+    return x.isOpen && !this.isHidden.value && !this.away.value.has(x.id) && !(x.id === 'tool' && this.isOnFoot.value)
   }
 
   get(id: WindowId) {
@@ -339,6 +341,7 @@ export class Workspace {
   }
 
   open(id: WindowId) {
+    if (this.away.value.has(id)) return
     const it = this.get(id)
     this.isHidden.value = false
     if (id === 'tool') this.isOnFoot.value = false

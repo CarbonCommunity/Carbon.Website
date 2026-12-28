@@ -73,6 +73,20 @@ This uses the same server as **Test in game**. The first time, the app downloads
 
 **Compare two maps** at the start shows what is different between two map files: the land, the monuments that moved, are missing or are new, and how many there are of each object. In the app for Windows you can also pick two branches of Rust. It makes the same size and seed on both, so you see what an update changes.
 
+## Edit prefabs and monuments
+
+Open one of your own prefabs by itself to change it: select it on the map and pick **Edit prefab**, or use the pencil beside it under **Prefabs**, **Your own**. It stands on a small island with its land and nothing else. Move, add and delete things, shape and paint the land, or wire it up, and press **Save** (Ctrl S). **Back to the map** takes you back to where you were.
+
+- The ones on your map change too, in one step you can undo. What you moved, added or deleted in one of them on the map stays the way you left it.
+- Click the name at the top to change it, and to pick whether the land around it comes along and how far. The white circle on the ground shows where its land ends.
+- Ctrl Shift S saves it as a new prefab. The first one and those on your map stay as they are.
+
+Rust's own monuments can't be changed, so select one and pick **Edit a copy**. Rust's folder has to be open for that. Once you save it, it is one of your own prefabs and takes the place of the monument on your map, unless you switch that off. Its guards don't come along, and its puzzles aren't wired. The panel says what else is missing.
+
+A prefab that was saved with its land brings it along when you move or turn it on the map, like the game's monuments do. **Bring its land along** switches that off.
+
+To find them again, look in the **Hierarchy** (H). What you put on the map is at the top, apart from what the map came with: monuments with a name of your own, your prefabs, and everything else you placed. Click a line to go there.
+
 ## Edit a map with others
 
 1. Open your map and pick **Share** at the top.

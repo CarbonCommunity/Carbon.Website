@@ -1,7 +1,9 @@
 import { markRaw, shallowRef } from 'vue'
 import type { PrefabStamp, StampPicture } from '../../rust-files/world-rules'
 import type { Vec3 } from '../format/world-file'
-import { type CarriedLogic, readLogic } from './carried-logic'
+import { type CarriedLogic, namedIn, readLogic, takeLogic } from './carried-logic'
+import type { LogicItem } from './logic'
+import type { MapObject } from './objects'
 import { keep, kept } from './storage'
 
 /** Objects that were put together once, to be placed again as one. */
@@ -14,6 +16,8 @@ export interface CustomPrefab {
   logic?: CarriedLogic
   /** The land it was saved from, for the generator. */
   land?: PrefabStamp
+  /** Goes up each time it is saved again after somebody edited it. */
+  version?: number
 }
 
 const KEY = 'custom-prefabs'
@@ -38,6 +42,36 @@ export function addCustomPrefabs(prefabs: Omit<CustomPrefab, 'id'>[]) {
   const kept = customPrefabs.value.filter((x) => !prefabs.some((y) => y.name === x.name && y.objects.length === x.objects.length && JSON.stringify(y.objects) === JSON.stringify(x.objects)))
   set([...kept, ...prefabs.map((x) => markRaw({ ...x, id: crypto.randomUUID() }))])
 }
+/** In the place of the one with its id. Fails when the browser can't keep it. */
+export async function saveCustomPrefab(prefab: CustomPrefab) {
+  const list = [...customPrefabs.value.filter((x) => x.id !== prefab.id), markRaw(prefab)].sort((a, b) => a.name.localeCompare(b.name))
+  await keep(KEY, list)
+  customPrefabs.value = list
+}
+
+/** A name none of them has yet: this one, or with a number after it. */
+export function freeName(name: string) {
+  const taken = new Set(customPrefabs.value.map((x) => x.name.toLowerCase()))
+  if (!taken.has(name.toLowerCase())) return name
+  // Not only a number: Junkyard 2 is another one of the game's.
+  const bare = name.replace(/ \(\d+\)$/, '')
+  for (let i = 2; ; i++) if (!taken.has(`${bare} (${i})`.toLowerCase())) return `${bare} (${i})`
+}
+
+/** What tells pictures of it apart. */
+export const pictureId = ({ id, version }: CustomPrefab) => (version ? `${id}.${version}` : id)
+
+/** Objects of a map with their wires and settings, the way a prefab has them. `base` becomes its middle. */
+export function packed(objects: MapObject[], logic: Iterable<LogicItem>, base: Vec3, shown: (x: MapObject) => Pick<MapObject, 'scale'>): Pick<CustomPrefab, 'objects' | 'logic'> {
+  const all = [...logic]
+  const own = takeLogic(all, objects.map((x) => x.key))
+  const less = (p: Vec3): Vec3 => [p[0] - base[0], p[1] - base[1], p[2] - base[2]]
+  return {
+    objects: objects.map((x) => ({ prefab: x.prefab, category: x.category, position: less(x.position), rotation: x.rotation, scale: shown(x).scale, isScaled: x.isScaled })),
+    logic: [...own, ...namedIn(own, all)].map((item) => (item.kind === 'wire' ? { ...item, points: item.points.map(less) } : item.kind === 'route' ? { ...item, nodes: item.nodes.map(less) } : item)),
+  }
+}
+
 export const removeCustomPrefab = (id: string) => set(customPrefabs.value.filter((x) => x.id !== id))
 export const renameCustomPrefab = (id: string, name: string) => set(customPrefabs.value.map((x) => (x.id === id ? markRaw({ ...x, name }) : x)))
 

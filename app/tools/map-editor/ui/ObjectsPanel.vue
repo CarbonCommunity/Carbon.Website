@@ -142,7 +142,9 @@ const things = computed(() => {
   for (const { key, group } of places) if (group !== undefined) lineOf.set(group, PLACE + key)
   return { places, owns, lineOf, names }
 })
-function lineOf({ key, prefab, category, group, isAdded }: MapObject) {
+function lineOf({ key, prefab, category, group, isAdded: isNew }: MapObject) {
+  // Of a prefab that is open by itself all is somebody's own.
+  const isAdded = isNew && !editor.stage.value
   if (prefab === MARKER_ID && isLabelled({ category } as MapObject)) return PLACE + key
   return (group !== undefined && things.value.lineOf.get(group)) || (isAdded ? ADDED + prefab : prefab)
 }
@@ -200,7 +202,7 @@ const folders = computed<Folder[]>(() => {
   }
   add('Custom monuments', MapPin, true, places.filter((x) => lines.has(PLACE + x.key)).map((x) => {
     const name = (x.group !== undefined && names.get(x.group)) || ''
-    return objectRow(PLACE + x.key, { name: x.category, note: name || gridSquare(x.position, document.size), title: `${name ? `Your prefab ${name}, in ` : ''}${gridSquare(x.position, document.size)}\nClick to go there`, flies: true, pick: () => goTo([x]) })
+    return objectRow(PLACE + x.key, { name: x.category, note: name && name !== x.category ? name : gridSquare(x.position, document.size), title: `${name ? `Your prefab ${name}, in ` : ''}${gridSquare(x.position, document.size)}\nClick to go there`, flies: true, pick: () => goTo([x]) })
   }).sort((a, b) => a.name.localeCompare(b.name)), true)
   add('Your prefabs', UserRound, true, [...owns].flatMap(([line, { name, placed }]) => {
     const all = placed.filter((x) => things.value.lineOf.get(x.place.key) === line)
@@ -261,7 +263,7 @@ function partOf(isAdded: boolean): Part {
   const sum = (of: 'size' | 'hidden') => all.reduce((sum, x) => sum + (x[of] ?? 0), 0)
   return { name: isAdded ? 'Added and custom' : 'Rest of the map', title: isAdded ? 'What was put on this map since it was made or opened, and monuments somebody gave a name' : 'What came with the map', size: sum('size'), hidden: sum('hidden'), lines: new Set(all.flatMap((x) => [...x.lines!])) }
 }
-const parts = computed(() => (folders.value.some((x) => x.isAdded) && folders.value.some((x) => !x.isAdded) ? [partOf(true), partOf(false)] : null))
+const parts = computed(() => (!editor.stage.value && folders.value.some((x) => x.isAdded) && folders.value.some((x) => !x.isAdded) ? [partOf(true), partOf(false)] : null))
 /** What was added is all there to see at once, unless nothing came with the map. */
 const isShownOpen = (folder: Folder) => isOpen[folder.id] ?? (folder.isOpen || (folder.isAdded && !!(parts.value || passed.value)))
 const HEIGHT = 21
@@ -351,7 +353,7 @@ function pickPath(path: MapPathItem) {
 
 <template>
   <div class="tree">
-    <div class="search"><span class="find"><Search :size="13" /><input v-model="query" class="field" type="search" placeholder="Search this map" aria-label="Search this map" /></span>
+    <div class="search"><span class="find"><Search :size="13" /><input v-model="query" class="field" type="search" :placeholder="editor.stage.value ? 'Search' : 'Search this map'" aria-label="Search" /></span>
       <select v-model="filter" class="field only" :class="{ on: filter !== 'all' }" aria-label="Show only" title="Show only some of what is on the map"><option v-for="x in FILTERS" :key="x.id" :value="x.id">{{ x.name }}</option></select>
     </div>
     <div v-if="passed" class="passed"><span>{{ isReading ? 'Measuring' : passed.length.toLocaleString('en-US') }} {{ isReading ? '' : passed.length === 1 ? 'object' : 'objects' }}</span><button v-if="passed.length && filter !== 'hidden' && filter !== 'locked'" type="button" @click="selectAll(passed)">Select them</button><button v-else-if="passed.length" type="button" @click="filter === 'hidden' ? editor.show(editor.hidden.value) : editor.unlock(editor.locked.value)">{{ filter === 'hidden' ? 'Show them all' : 'Unlock them all' }}</button><button type="button" @click="filter = 'all'">Show the whole list</button></div>
@@ -384,7 +386,7 @@ function pickPath(path: MapPathItem) {
       </div></div>
       <p v-if="!shown.length" class="nothing">{{ passed && !passed.length ? 'There is nothing like that here.' : total ? 'Nothing on this map is called that.' : 'The map is empty. Drag prefabs onto it, or shape the land with the tools on the left.' }}</p>
     </div>
-    <footer><span>{{ total.toLocaleString('en-US') }} {{ passed ? 'in the list' : 'on the map' }}</span><button v-if="editor.selected.value.length" type="button" title="Deselect (Esc)" @click="editor.select([])">{{ editor.selected.value.length.toLocaleString('en-US') }} selected</button><span v-else>Nothing selected</span></footer>
+    <footer><span>{{ total.toLocaleString('en-US') }} {{ passed ? 'in the list' : editor.stage.value ? 'in the prefab' : 'on the map' }}</span><button v-if="editor.selected.value.length" type="button" title="Deselect (Esc)" @click="editor.select([])">{{ editor.selected.value.length.toLocaleString('en-US') }} selected</button><span v-else>Nothing selected</span></footer>
   </div>
 </template>
 

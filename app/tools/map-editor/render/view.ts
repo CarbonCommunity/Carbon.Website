@@ -124,6 +124,9 @@ export class EditorView {
   private readonly scattering: Scatter
   private near: Near | null = null
   private readonly routes = new Lines()
+  /** How far the land of a prefab goes that is open by itself. */
+  private readonly edge = new Lines()
+  private isEdgeDirty = true
   private readonly sketch = new Lines()
   private readonly wires = new Lines()
   private readonly dots = new Dots()
@@ -162,6 +165,7 @@ export class EditorView {
   /** Points of a route on their way, by the gizmo or the pointer. */
   private bending: { nodes: Vec3[]; weights: number[]; start: THREE.Matrix4; now: Vec3[] } | null = null
   private bends = 0
+  private readonly lands = new WeakMap<MapDocument, LandMemory>()
   private land = new LandMemory()
   private moving: { objects: MapObject[]; matrices: THREE.Matrix4[]; start: THREE.Matrix4; heights: number[]; crowd: Crowd | null; now: THREE.Matrix4[]; from: THREE.Vector2; sticksAt: THREE.Vector2 | null; wait: number; isEnding: boolean; isCopy: boolean; isStale: boolean; isRough: boolean; isFinal: boolean; isCancelled: boolean; room: Boxed | null; isFlush: boolean; isTilted: boolean; /** Of what it was put on, unless that is the land. */ surface: THREE.Vector3 | null; /** What each turns and grows around. Null when that is the handle, for all. */ around: Around[] | null; /** From where they stand to the handle. */ lift: THREE.Vector3; /** What of it brings its land along. */ lands?: LiftedLand[] } | null = null
   /** The land as it would be with what is held where it is now. */
@@ -244,7 +248,7 @@ export class EditorView {
     this.tape = new Tape(container, this.tapeLines, this.tapeDots)
     this.tapeDots.points.visible = false
     this.scattering = new Scatter(editor)
-    this.scene.root.add(this.picks.boxes.mesh, this.hoverMark.boxes.mesh, this.copyMark.boxes.mesh, this.tapeLines.group, this.tapeDots.points, this.routes.group, this.sketch.group, this.wires.group, this.dots.points)
+    this.scene.root.add(this.picks.boxes.mesh, this.hoverMark.boxes.mesh, this.copyMark.boxes.mesh, this.tapeLines.group, this.tapeDots.points, this.edge.group, this.routes.group, this.sketch.group, this.wires.group, this.dots.points)
     this.dots.points.visible = false
     this.zones = new ZoneTool({
       root: this.scene.root, camera, container, editor,
@@ -305,6 +309,7 @@ export class EditorView {
     watch([() => editor.route.key, () => editor.logic.key, () => editor.logic.tab, editor.tool], () => (editor.nodes.value = NONE), { flush: 'sync' })
     watch([editor.selection, editor.nodes, editor.tool, editor.gizmo, () => editor.snap.pivot, () => editor.snap.space], () => this.showSelection())
     watch(editor.nodes, () => (this.isRoutesDirty = true))
+    watch(() => JSON.stringify(editor.stage.value?.edge ?? null), () => (this.isEdgeDirty = true))
     watch(editor.hidden, (keys) => {
       void this.objects?.hide(keys)
       this.forget()
@@ -394,7 +399,8 @@ export class EditorView {
     this.scene.setWorld(this.info, field)
     this.overlay.setField(field)
     this.ground = new GroundLayer(document, this.scene)
-    this.land = new LandMemory()
+    // A map comes back after one of its prefabs was open by itself.
+    this.lands.set(document, (this.land = this.lands.get(document) ?? new LandMemory()))
     this.trial = this.laying = null
     this.showsMarks.value = false
     this.objects = new ObjectLayer(document, this.scene, this.editor.prefabs, this.editor.skins, () => this.shapes)
@@ -403,12 +409,13 @@ export class EditorView {
     this.tidy()
     this.stopListening = document.listen({ onItems: (change) => this.onItems(change), onGrid: (name, rect) => {
       this.ground?.change(name, rect)
+      this.isEdgeDirty ||= name === 'height'
       this.trialState = this.paintedState = ''
       this.trial?.forget()
       this.growth?.change(name, rect)
       this.spawns?.change(name, rect)
     } })
-    this.isRoutesDirty = this.isWiresDirty = this.isMonumentsDirty = this.zones.isDirty = this.notes.isDirty = true
+    this.isRoutesDirty = this.isWiresDirty = this.isMonumentsDirty = this.zones.isDirty = this.notes.isDirty = this.isEdgeDirty = true
     void this.loadAssets()
   }
 
@@ -642,6 +649,7 @@ export class EditorView {
     this.zones.update(spot, this.isOver, !!this.press?.isDrag)
     this.notes.update(spot, this.isOver && !this.press && !this.isFlying && !this.moving, !!this.press?.isDrag)
     if (this.isRoutesDirty) this.showRoutes()
+    if (this.isEdgeDirty) this.showEdge()
     if (this.isWiresDirty) void this.showWires()
     this.showSketch(spot)
   }
@@ -766,9 +774,9 @@ export class EditorView {
     this.scene.setMarkersEnabled(this.editor.view.labels && !isOn)
     this.scene.others.isHidden = this.isShowcase
     this.showZones()
-    const { picks, hoverMark, copyMark, routes, sketch, wires, objects } = this
+    const { picks, hoverMark, copyMark, routes, edge, sketch, wires, objects } = this
     if (isOn) for (const x of [picks, hoverMark, copyMark]) x.clear()
-    for (const group of [routes.group, sketch.group, wires.group, objects?.markers]) if (group) group.visible = !isOn
+    for (const group of [routes.group, edge.group, sketch.group, wires.group, objects?.markers]) if (group) group.visible = !isOn
     this.zones.isVisible = this.notes.isVisible = !isOn
     this.scene.props.version++
   }
@@ -2568,6 +2576,20 @@ export class EditorView {
     this.dots.set(route ? this.apart(route.nodes) : [])
   }
 
+  private showEdge() {
+    this.isEdgeDirty = false
+    const edge = this.editor.stage.value?.edge
+    if (!edge) return this.edge.clear()
+    const { x, z, radius } = edge
+    const count = Math.min(256, Math.max(48, Math.ceil(radius * 2)))
+    const points = Array.from({ length: count }, (_, i): Vec3 => {
+      const angle = (i / count) * Math.PI * 2
+      const at = [x + Math.cos(angle) * radius, z + Math.sin(angle) * radius] as const
+      return [at[0], this.document!.heightAt(...at) + 0.15, at[1]]
+    })
+    this.edge.set([{ points, color: '#ffffff', width: 1.5, opacity: 0.45, isClosed: true }])
+  }
+
   /** Leaves out points that would cover each other on screen. */
   private apart(nodes: Vec3[]) {
     const { value: picked } = this.editor.nodes
@@ -2676,7 +2698,7 @@ export class EditorView {
     this.shapes?.dispose()
     this.gizmo.detach()
     this.gizmo.dispose()
-    for (const lines of [this.routes, this.sketch, this.wires]) lines.clear()
+    for (const lines of [this.routes, this.edge, this.sketch, this.wires]) lines.clear()
     this.dots.dispose()
     this.zones.dispose()
     this.notes.dispose()

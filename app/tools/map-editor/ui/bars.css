@@ -80,6 +80,15 @@
   font-weight: 640;
 }
 
+/* Only while a prefab is open by itself: the way back to the map. */
+.map-editor .workspace > .top .leave {
+  gap: 7px;
+  padding: 0 13px 0 10px;
+  background: var(--picked);
+  color: #fff;
+  font-weight: 620;
+}
+
 .map-editor .workspace > .top .name {
   gap: 10px;
   padding: 0 12px;
@@ -207,6 +216,7 @@
   }
 
   .map-editor .workspace > .top .menu span,
+  .map-editor .workspace > .top .leave span,
   .map-editor .workspace > .top .save span,
   .map-editor .workspace > .top .name em,
   .map-editor .workspace > .top .more {
@@ -214,6 +224,7 @@
   }
 
   .map-editor .workspace > .top .menu,
+  .map-editor .workspace > .top .leave,
   .map-editor .workspace > .top .save {
     padding: 0 10px;
   }

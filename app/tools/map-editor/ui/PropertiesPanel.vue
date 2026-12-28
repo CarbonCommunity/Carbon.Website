@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { AlignStartVertical, ArrowDownToLine, Boxes, ChevronDown, Copy, CopyPlus, Crosshair, Group, Mountain, Replace, Save, Shuffle, Trash2, Ungroup, Unlink } from '@lucide/vue'
+import { AlignStartVertical, ArrowDownToLine, Boxes, ChevronDown, Copy, CopyPlus, Crosshair, Group, Mountain, Pencil, Replace, Save, Shuffle, Trash2, Ungroup, Unlink } from '@lucide/vue'
 import { computed, inject, ref, shallowRef, watch } from 'vue'
 import { editorKey } from '../editor'
 import type { Vec3 } from '../format/world-file'
@@ -240,7 +240,10 @@ function saveAs() {
         </div>
         <ArrangeFields v-if="tab === 'repeat' || tab === 'vary'" :tab="tab" @done="tab = null" />
         <LandFields v-if="landed" is-moving :stamp="landed.stamp" />
-        <button v-if="landed" type="button" class="button small" :title="fits ? 'Puts the land picked above under it, where it stands now' : 'Its land only fits upright and at its own size'" :disabled="!fits || isShaping" @click="fitLand"><Mountain :size="15" /> Fit the land</button>
+        <div v-if="landed || editor.alone.value" :class="{ two: landed && editor.alone.value }">
+          <button v-if="landed" type="button" class="button small" :title="fits ? 'Puts the land picked above under it, where it stands now' : 'Its land only fits upright and at its own size'" :disabled="!fits || isShaping" @click="fitLand"><Mountain :size="15" /> Fit the land</button>
+          <button v-if="editor.alone.value" type="button" class="button small" :class="{ main: !landed }" :title="editor.alone.value.isCopy ? 'Opens what it is made of by itself, with its land. You save it as a prefab of your own' : `Opens ${editor.alone.value.name} by itself. When you save it, the ones on this map change too`" @click="editor.openAlone(editor.alone.value.what)"><Pencil :size="15" /> {{ editor.alone.value.isCopy ? 'Edit a copy' : 'Edit prefab' }}</button>
+        </div>
         <div class="two">
           <button type="button" class="button small" title="Into the prefabs it is made of (Ctrl B)" :disabled="!canBreak || breaking?.isReading" @click="editor.startBreak()"><Unlink :size="15" /> Break apart</button>
           <button type="button" class="button small" title="Another prefab in the same place, turned and sized the same" :disabled="!prefabs.isKnown.value" @click="editor.quick.value = { use: 'replace', at: null }"><Replace :size="15" /> Replace</button>

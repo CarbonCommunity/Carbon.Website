@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Box, Clock, Download, FolderOpen, LoaderCircle, Search, Star, Trash2, Upload, UserRound, X } from '@lucide/vue'
+import { Box, Clock, Download, FolderOpen, LoaderCircle, Pencil, Search, Star, Trash2, Upload, UserRound, X } from '@lucide/vue'
 import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 import type { Thumbnails } from '../../asset-explorer/thumbnails'
 import type { RustFiles } from '../../rust-files/use-rust-files'
@@ -154,6 +154,7 @@ function remove(x: CustomPrefab) {
       <ul v-else-if="customPrefabs.length" class="own">
         <li v-for="x in ownFound" :key="x.id">
           <button type="button" :aria-pressed="isOwnChosen(x)" @click="editor.choose(x)" @pointerdown="dragPrefab($event, editor, () => editor.take(x))"><span class="picture"><PrefabThumb :custom="x" :thumbnails="thumbnails" :icon="Box" /></span><strong :title="x.name">{{ x.name }}</strong><small>{{ x.objects.length.toLocaleString('en-US') }} {{ x.objects.length === 1 ? 'object' : 'objects' }}{{ x.land ? ', with land' : '' }}</small></button>
+          <button type="button" class="icon" :aria-label="`Edit ${x.name}`" title="Edit it by itself" :disabled="editor.stage.value?.saved.value?.id === x.id" @click="editor.openAlone(x)"><Pencil :size="14" /></button>
           <button type="button" class="icon" :aria-label="`Download ${x.name}`" title="Download, to share it" @click="save(x)"><Download :size="14" /></button>
           <button type="button" class="icon" :aria-label="`Delete ${x.name}`" title="Delete" @click="remove(x)"><Trash2 :size="14" /></button>
         </li>

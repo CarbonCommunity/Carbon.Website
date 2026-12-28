@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowLeftRight, ArrowRightLeft, BookOpen, Boxes, ClipboardPaste, Copy, CopyPlus, Crosshair, Download, Eye, EyeOff, FolderCog, FolderOpen, Footprints, Gamepad2, GraduationCap, Group, History, Keyboard, Lock, LockOpen, Map as MapIcon, MapPinned, Maximize, Mountain, PackageSearch, PanelsTopLeft, Play, Redo2, Replace, ReplaceAll, RotateCcw, Save, SaveAll, ScanEye, Scissors, Search, Server, SlidersHorizontal, SquareDashed, Trash2, Undo2, Ungroup, Unlink, Users } from '@lucide/vue'
+import { ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRightLeft, BookOpen, Boxes, ClipboardPaste, Copy, CopyPlus, Crosshair, Download, Eye, EyeOff, FolderCog, FolderOpen, Footprints, Gamepad2, GraduationCap, Group, History, Keyboard, Lock, LockOpen, Map as MapIcon, MapPinned, Maximize, Mountain, PackageSearch, PanelsTopLeft, Pencil, Play, Redo2, Replace, ReplaceAll, RotateCcw, Save, SaveAll, ScanEye, Scissors, Search, Server, SlidersHorizontal, SquareDashed, Trash2, Undo2, Ungroup, Unlink, Users } from '@lucide/vue'
 import { type Component, computed, type ComputedRef, type Ref } from 'vue'
 import type { Editor } from '../editor'
 import type { Guide } from '../guide/guide'
@@ -44,6 +44,9 @@ interface Actions {
   free: Ref<number>
   start: () => void
   save: (isNew?: boolean) => void
+  /** From a prefab that is open by itself back to the map. */
+  leave: () => void
+  isBusy: () => boolean
   openFiles: () => void
   openVersions: () => void
   search: () => void
@@ -69,9 +72,18 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
     const has = selected.value.length > 0
     const [first] = selected.value
     const path = first && editor.prefabs.pathOf(first.prefab)
+    const { value: stage } = editor.stage
+    const { value: alone } = editor.alone
     const what = !has ? 'nothing' : selected.value.length > 1 ? `${selected.value.length.toLocaleString('en-US')} objects` : path ? readableName(path) : 'one object'
     return [
-      { id: 'File', name: 'This map', items: [
+      stage ? { id: 'File', name: 'This prefab', items: [
+        { name: 'Back to the map', icon: ArrowLeft, words: 'leave close exit return', run: act.leave },
+        { name: 'Save', key: 'Ctrl S', icon: Save, isOff: act.isBusy(), words: 'keep apply', run: () => act.save() },
+        { name: 'Save as a new one', key: 'Ctrl Shift S', icon: SaveAll, isOff: act.isBusy() || !stage.saved.value, words: 'copy variant', run: () => act.save(true) },
+        { name: 'Prefab settings', key: 'Shift M', icon: MapIcon, words: 'name land', run: () => workspace.open('map') },
+        { name: act.hasFiles.value ? 'Change Rust’s folder' : 'Open Rust’s folder', icon: FolderCog, words: 'bundles models game files', run: act.openFiles },
+        { name: 'Settings', key: ',', icon: SlidersHorizontal, starts: true, words: 'graphics sound options quality fps', run: () => workspace.open('graphics') },
+      ] } : { id: 'File', name: 'This map', items: [
         { name: 'New or open', key: 'Ctrl O', icon: FolderOpen, words: 'load import start screen', run: act.start },
         { name: 'Save', key: 'Ctrl S', icon: Save, isOff: act.isSaving.value, words: 'export download write file', run: () => act.save() },
         { name: 'Save as', key: 'Ctrl Shift S', icon: SaveAll, isOff: act.isSaving.value, run: () => act.save(true) },
@@ -102,6 +114,7 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
         { name: 'Duplicate', key: 'Ctrl D', icon: CopyPlus, isOff: !has, run: () => editor.duplicate() },
         { name: 'Drop to the ground', key: 'End', icon: ArrowDownToLine, isOff: !has, run: () => editor.drop() },
         { name: 'Replace', icon: Replace, isOff: !has || !editor.prefabs.isKnown.value, words: 'with another prefab swap', run: () => act.findPrefab('replace') },
+        ...(alone ? [{ name: alone.isCopy ? 'Edit a copy' : 'Edit prefab', icon: Pencil, words: 'open alone isolate prefab mode change monument', run: () => editor.openAlone(alone.what) }] : []),
         { name: 'Break apart', key: 'Ctrl B', icon: Unlink, isOff: !has || !editor.client.value, run: act.breakApart },
         { name: 'Delete', key: 'Del', icon: Trash2, isOff: !has, run: () => editor.remove() },
         { name: 'Select all like it', key: 'Shift A', icon: Boxes, isOff: !has, starts: true, run: () => editor.selectSame() },
@@ -113,19 +126,19 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
       ] },
       { id: 'Windows', name: 'Panels', items: [
         // The others are in the first column.
-        ...PANELS.slice(0, PANELS.findIndex((x) => x.id === 'map')).map((x) => ({ name: x.name, key: x.id === 'tool' ? 'U or K' : x.key, isOn: workspace.isSeen(x.id), words: 'panel window', run: () => workspace.toggle(x.id) })),
+        ...PANELS.slice(0, PANELS.findIndex((x) => x.id === 'map')).filter((x) => !workspace.away.value.has(x.id)).map((x) => ({ name: x.name, key: x.id === 'tool' ? 'U or K' : x.key, isOn: workspace.isSeen(x.id), words: 'panel window', run: () => workspace.toggle(x.id) })),
         { name: 'Hide panels', key: 'Tab', starts: true, icon: PanelsTopLeft, words: 'only the map toggle ui show windows focus mode', run: () => (workspace.isHidden.value = !workspace.isHidden.value) },
         { name: 'Fit the map between the panels', isOn: workspace.isFitted.value, words: 'viewport render only visible area performance dock transparent blur behind below', run: () => (workspace.isFitted.value = !workspace.isFitted.value) },
         { name: 'Swap left and right', icon: ArrowLeftRight, words: 'layout sides panels', run: () => workspace.swap() },
         { name: 'Put all panels back', icon: RotateCcw, words: 'reset layout default windows', run: () => workspace.reset() },
-        { name: 'Whole map from above', key: 'Home', starts: true, icon: MapPinned, words: 'zoom out overview top', run: act.seeAll },
-        { name: 'Map', key: 'M', icon: MapIcon, words: 'world map whole overview 2d image go to', run: act.openMap },
+        { name: stage ? 'Whole island from above' : 'Whole map from above', key: 'Home', starts: true, icon: MapPinned, words: 'zoom out overview top', run: act.seeAll },
+        ...(stage ? [] : [{ name: 'Map', key: 'M', icon: MapIcon, words: 'world map whole overview 2d image go to', run: act.openMap }]),
         { name: 'Walk around', key: 'G', isOff: act.isWalking.value, icon: Footprints, words: 'on foot first person player', run: act.walk },
         { name: act.isFull.value ? 'Leave fullscreen' : 'Fullscreen', key: 'F11', icon: Maximize, run: act.toggleFull },
       ] },
       { id: 'Help', name: 'Help', items: [
         { name: 'Search everything', key: 'Ctrl K', icon: Search, run: act.search },
-        { name: 'Tutorial', icon: GraduationCap, words: 'learn first steps start', run: () => guide.start('first') },
+        ...(stage ? [] : [{ name: 'Tutorial', icon: GraduationCap, words: 'learn first steps start', run: () => guide.start('first') }]),
         ...(guide.kept.lesson && !guide.lesson.value ? [{ name: 'Go on where you left it', icon: Play, words: 'tutorial lesson resume', run: () => guide.resume() }] : []),
         ...(lessonFor(tool.value) ? [{ name: `Show me: ${TOOLS.find((x) => x.id === tool.value)!.name.toLowerCase()}`, icon: Play, run: () => guide.start(lessonFor(tool.value)!.id) }] : []),
         { name: 'Tips while you work', isOn: guide.tips.kept.isOn, run: () => guide.tips.toggle() },

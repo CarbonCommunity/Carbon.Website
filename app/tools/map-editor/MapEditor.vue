@@ -80,6 +80,8 @@ import ShowcaseWindow from './ui/ShowcaseWindow.vue'
 import RulesWindow from './ui/RulesWindow.vue'
 import { showsSelected } from './ui/selected-row'
 import SharePanel from './ui/SharePanel.vue'
+import StageAsk from './ui/StageAsk.vue'
+import StagePanel from './ui/StagePanel.vue'
 import StartScreen from './ui/StartScreen.vue'
 import TestPanel from './ui/TestPanel.vue'
 import StatusLine from './ui/StatusLine.vue'
@@ -91,6 +93,7 @@ import TopBar from './ui/TopBar.vue'
 import ViewPanel from './ui/ViewPanel.vue'
 import { nextZones, VIEWS } from './ui/views'
 import { useKeeping } from './ui/use-keeping'
+import { isToolThere, useStage } from './ui/use-stage'
 import { useMapTest } from './ui/use-map-test'
 import { useWindow } from './ui/use-window'
 import WorldMap from './ui/WorldMap.vue'
@@ -101,7 +104,8 @@ import { Workspace } from './ui/workspace'
 const editor = new Editor()
 provide(editorKey, editor)
 keepTools(editor)
-const { document, tool, place, snap } = editor
+/** What is worked on is the map, or one of its prefabs by itself. What is about the file goes by the map. */
+const { document, map: openMap, stage, tool, place, snap } = editor
 const files = useRustFiles(30_000)
 const { client, library, step } = files
 
@@ -157,7 +161,7 @@ const guide = new Guide(editor, workspace, () => view, () => (showsFiles.value =
 guide.tips.onSettings = () => workspace.open('graphics')
 const check = new MapCheck(editor)
 // It is opened to see what it finds.
-watch(() => workspace.isSeen('check'), (isSeen) => isSeen && document.value && !check.findings.value && !check.progress.value && void check.start())
+watch(() => workspace.isSeen('check'), (isSeen) => isSeen && openMap.value && !check.findings.value && !check.progress.value && void check.start())
 const isSearching = ref(false)
 const isMenuOpen = ref(false)
 const isViewOpen = ref(false)
@@ -169,8 +173,8 @@ watch(() => workspace.isHidden.value, (isHidden) => isHidden && (isMenuOpen.valu
 addActions(editor, guide)
 editor.commands.add(
   { id: 'camera', name: 'Camera settings', kind: 'View', icon: Video, words: 'speed fly flying walk walking ease acceleration sensitivity mouse invert fov field of view zoom', about: 'How it flies and walks.', run: () => ((workspace.isHidden.value = false), (isCameraOpen.value = true)) },
-  ...TOOLS.map((x): Command => ({ id: `tool-${x.id}`, name: x.name, kind: 'Tool', key: x.key, words: x.words, about: `${x.about}.`, icon: x.icon, run: () => pickTool(x.id) })),
-  { id: 'check', name: 'Check the map', kind: 'Panels', icon: ListChecks, words: 'errors problems validate test', about: 'Finds what would go wrong on a server.', run: () => (workspace.open('check'), check.start()) },
+  ...TOOLS.map((x): Command => ({ id: `tool-${x.id}`, name: x.name, kind: 'Tool', key: x.key, words: x.words, about: `${x.about}.`, icon: x.icon, isOff: () => !isToolThere(editor, x.id), run: () => pickTool(x.id) })),
+  { id: 'check', name: 'Check the map', kind: 'Panels', icon: ListChecks, words: 'errors problems validate test', about: 'Finds what would go wrong on a server.', isOff: () => !!stage.value, run: () => (workspace.open('check'), check.start()) },
   ...('desktop' in window ? [] : [{ id: 'site', name: 'Search all of the Carbon site', kind: 'Help', words: 'docs documentation', run: () => openPalette() }])
 )
 
@@ -186,6 +190,7 @@ function openAlong() {
 
 /** For tools people pick. Others change on their own too, such as after a prefab was dragged onto the map, and leave the panels alone. */
 function pickTool(id: ToolId) {
+  if (!isToolThere(editor, id)) return void (tool.value = id)
   if (id === 'place') openAlong()
   else if (isAlong) workspace.close('prefabs')
   walk(false)
@@ -319,7 +324,9 @@ const lookAt = (map: MapDocument) => {
 const ISLAND = 384
 const SEEN_AGAIN = 30_000
 let seen: { map: MapDocument; revision: number; at: number } | null = null
-const keeping = useKeeping(editor, () => view?.pose ?? null, lookAt)
+const alone = useStage(editor, { view: () => view, workspace, tell: (text, ms) => mapNote.value?.show(text, ms), problem })
+editor.openAlone = (what) => void alone.open(what)
+const keeping = useKeeping(editor, () => alone.pose, lookAt)
 const { problem: keepProblem, note } = keeping
 const isSaving = ref(false)
 /** How much of the file is written, from 0 to 1. */
@@ -333,7 +340,9 @@ const savedNote = ref('')
 
 const shared = new SharedMap()
 const mayEndSharing = () => !shared.hasGuests.value || confirm('Others are editing this map with you. Opening another one ends that. Go on?')
-const mayLeave = () => mayEndSharing() && (!document.value?.isChanged.value || confirm('The open map has changes that aren’t in its file yet. Go on without them?'))
+/** The prefab that is open by itself isn't part of the map, so nothing else keeps it. */
+const mayDropStage = () => !stage.value?.isChanged.value || confirm(`${stage.value.document.name.value} has changes you didn’t save. Go on without them?`)
+const mayLeave = () => mayEndSharing() && mayDropStage() && (!openMap.value?.isChanged.value || confirm('The open map has changes that aren’t in its file yet. Go on without them?'))
 
 const start = useTemplateRef('start')
 /** The start screen is still fading out. The bar of the site goes with it. */
@@ -570,22 +579,22 @@ async function takeLast() {
   history.replaceState(history.state, '', location.pathname + location.search)
   while (busy.value) await new Promise((resolve) => setTimeout(resolve, 100))
   if (id) void openListed(kind, decodeURIComponent(id))
-  else if (document.value) isStarting.value = false
+  else if (openMap.value) isStarting.value = false
   else void resume()
 }
 
 // ---------- Together with others ----------
 
-const share = () => document.value && void shared.start(document.value)
+const share = () => openMap.value && void shared.start(openMap.value)
 
-shared.whereAmI = () => view?.scene.place ?? null
+shared.whereAmI = () => (stage.value ? null : view?.scene.place ?? null)
 shared.onPlace = (id, place) => view?.scene.others.move(id, place)
 
 /** Everyone else on the map, with the player the game gives them. */
 function showPeople() {
-  view?.scene.others.set(shared.people.value.filter((x) => x.id !== shared.me.value).map((x) => ({ ...x, color: colorOf(x.id) })))
+  view?.scene.others.set((stage.value ? [] : shared.people.value).filter((x) => x.id !== shared.me.value).map((x) => ({ ...x, color: colorOf(x.id) })))
 }
-watch([shared.people, shared.me], showPeople)
+watch([shared.people, shared.me, stage], showPeople, { flush: 'post' })
 watch(shared.steamId, (id) => view?.scene.player.be(id || undefined))
 
 function findPerson(id: number) {
@@ -628,21 +637,21 @@ function takeInvite() {
 
 // ---------- Testing in the game ----------
 
-const tester = useMapTest(document, () => keeping.keeper, () => view?.focus ?? null)
+const tester = useMapTest(openMap, () => keeping.keeper, () => view?.focus ?? null)
 const testStatus = computed(() => tester?.status.value ?? null)
 const testing = computed(() => {
   if (!tester) return null
   const step = tester.test.value?.step ?? 'off'
   return tester.sending.value !== null || (step !== 'off' && step !== 'on') ? 'busy' : step
 })
-if (tester) editor.commands.add({ id: 'test-in-game', name: 'Put the map in the game', kind: 'File', key: 'F5', about: 'Test this map in Rust, or update it there', run: () => (workspace.open('test'), void tester.send()) })
+if (tester) editor.commands.add({ id: 'test-in-game', name: 'Put the map in the game', kind: 'File', key: 'F5', about: 'Test this map in Rust, or update it there', isOff: () => !!stage.value, run: () => (workspace.open('test'), void tester.send()) })
 
 // ---------- Reports from a server ----------
 
 const reports = new MapReports()
 reports.onNew = (x) => workspace.isSeen('reports') || mapNote.value?.show(`${x.name} reported something`, 2600)
 // Only with a map open, as there is nowhere to go before.
-watch(document, (map) => map && HAS_NEXT_CARBON && reports.resume())
+watch(openMap, (map) => map && HAS_NEXT_CARBON && reports.resume())
 
 /** Where they stood, looking the same way, with what they looked at selected. */
 function goToReport(report: MapReport) {
@@ -659,7 +668,7 @@ function goToReport(report: MapReport) {
 const onHide = () => shared.leave()
 
 /** The app asks about unsaved changes only. */
-const onLeave = (event: BeforeUnloadEvent) => (shared.hasGuests.value || editor.showcase.job) && !desktopApp() && event.preventDefault()
+const onLeave = (event: BeforeUnloadEvent) => (stage.value?.isChanged.value || ((shared.hasGuests.value || editor.showcase.job) && !desktopApp())) && event.preventDefault()
 
 useWindow(editor, () => (editor.showcase.job ? editor.showcase.part : isSaving.value ? savedPart.value : busy.value ? making.value?.part ?? busy.value.part : null),  openForApp)
 
@@ -671,17 +680,18 @@ async function openForApp(file: FileHandle) {
 
 /** Nothing is lost by this: the map as it is now becomes an earlier version itself. */
 function openVersion(version: Version) {
-  if (!mayEndSharing()) return
+  if (!mayEndSharing() || !mayDropStage()) return
   showsVersions.value = false
   return attempt('Reading the map', async () => {
     await reopenKept(version)
     // So it is this one that the start screen offers after a reload.
-    if (version.isLast && document.value) document.value.unsaved.lists = true
+    if (version.isLast && openMap.value) openMap.value.unsaved.lists = true
   })
 }
 
 async function save(isNew = false) {
-  const map = document.value
+  if (stage.value) return saveAlone(isNew)
+  const map = openMap.value
   if (!map || isSaving.value) return
   isSaving.value = true
   problem.value = ''
@@ -725,9 +735,19 @@ async function save(isNew = false) {
   }
 }
 
+/** The prefab that is open by itself, and all of it on the map. */
+async function saveAlone(isNew: boolean) {
+  savedNote.value = ''
+  const isLast = await alone.save(isNew)
+  if (!isLast) return
+  const { value: count } = alone.count
+  savedNote.value = count ? `Saved, also the ${count === 1 ? 'one' : count.toLocaleString('en-US')} on the map` : 'Saved'
+  setTimeout(() => (savedNote.value = ''), 5000)
+}
+
 watch(isStarting, (isOn) => {
   if (view) view.scene.isResting = isOn
-  if (isOn && document.value) lookAt(document.value)
+  if (isOn && openMap.value) lookAt(openMap.value)
 })
 
 // ---------- Keys ----------
@@ -760,6 +780,8 @@ const whereabouts = () => view?.whereabouts ?? null
 const seenFromAbove = fromAbove(editor, (x, z) => view?.isSea(x, z) ?? true)
 
 function toggleMap(isOpen = !isMapOpen.value) {
+  // There is nothing to see from above of one prefab by itself.
+  if (stage.value) isOpen = false
   if (isOpen) {
     view?.freeMouse()
     isMenuOpen.value = isViewOpen.value = isCameraOpen.value = false
@@ -869,7 +891,7 @@ function onKey(event: KeyboardEvent) {
     event.preventDefault()
     return event.repeat ? undefined : void toggleFull()
   }
-  if (!map || isStarting.value || isSearching.value || showsVersions.value || editor.skins.isBrowsing.value || editor.showcase.job) return
+  if (!map || isStarting.value || isSearching.value || showsVersions.value || alone.asks.value || editor.skins.isBrowsing.value || editor.showcase.job) return
   if (!isWalking.value && !view?.isFlying && (event.key === 'F1' || (event.code === 'KeyK' && (event.ctrlKey || event.metaKey) && !event.shiftKey) || event.key === 'F6')) {
     event.preventDefault()
     event.stopImmediatePropagation()
@@ -1047,16 +1069,16 @@ onBeforeUnmount(() => {
 
 // What the app has to know before it restarts for a new version.
 defineExpose({
-  hasMap: computed(() => !!document.value),
-  isFree: computed(() => !busy.value && !isSaving.value && !editor.showcase.job && shared.role.value === 'none'),
+  hasMap: computed(() => !!openMap.value),
+  isFree: computed(() => !busy.value && !isSaving.value && !alone.busy.value && !stage.value?.isChanged.value && !editor.showcase.job && shared.role.value === 'none'),
   isShared: computed(() => shared.role.value !== 'none'),
   /** Keeps the newest changes. Gives whether nothing is lost if the page goes now. */
   keep: async () => {
-    if (busy.value || isSaving.value) return false
-    document.value?.commit()
+    if (busy.value || isSaving.value || alone.busy.value) return false
+    openMap.value?.commit()
     await keeping.keep()
-    const map = document.value
-    return !map?.isChanged.value || (!map.hasUnsaved && !keeping.problem.value)
+    const map = openMap.value
+    return !stage.value?.isChanged.value && (!map?.isChanged.value || (!map.hasUnsaved && !keeping.problem.value))
   },
 })
 
@@ -1065,6 +1087,8 @@ const { menus, searchable } = useMenus(editor, workspace, guide, {
   hasFiles: computed(() => !!library.value),
   start: () => (isStarting.value = true),
   save: (isNew) => void save(isNew),
+  leave: () => void alone.leave(),
+  isBusy: () => !!alone.busy.value,
   openFiles: () => (showsFiles.value = true),
   openVersions: () => (showsVersions.value = true),
   search: () => (isSearching.value = true),
@@ -1091,7 +1115,7 @@ function toggleMenu() {
       <template v-if="document">
         <ShowcaseFrame v-if="tool === 'showcase'" :picture="picture" :room="room" />
         <template v-if="!workspace.isHidden.value">
-          <TopBar :workspace="workspace" :is-menu-open="isMenuOpen" :is-view-open="isViewOpen" :is-camera-open="isCameraOpen" @camera="isCameraOpen = !isCameraOpen" :is-walking="isWalking" :is-full="isFull" :is-saving="isSaving" :saved-part="savedPart" :keep-problem="keepProblem" :saved-note="savedNote" :people="shared.role.value === 'none' ? 0 : shared.people.value.length" :unread="shared.unread.value" :testing="testing" @menu="toggleMenu" @view="isViewOpen = !isViewOpen" @save="save" @search="isSearching = true" @map="toggleMap(true)" @walk="walk(!isWalking)" @full="toggleFull" />
+          <TopBar :workspace="workspace" :is-menu-open="isMenuOpen" :is-view-open="isViewOpen" :is-camera-open="isCameraOpen" @camera="isCameraOpen = !isCameraOpen" :is-walking="isWalking" :is-full="isFull" :is-saving="isSaving" :saved-part="savedPart" :keep-problem="keepProblem" :saved-note="savedNote" :people="shared.role.value === 'none' ? 0 : shared.people.value.length" :unread="shared.unread.value" :testing="testing" :busy="alone.busy.value" @leave="alone.leave" @menu="toggleMenu" @view="isViewOpen = !isViewOpen" @save="save" @search="isSearching = true" @map="toggleMap(true)" @walk="walk(!isWalking)" @full="toggleFull" />
           <ToolStrip :workspace="workspace" :bad="check.bad.value" :warnings="check.warnings.value" :reports="reports.open.value.length" @pick="pickTool" />
           <StatusLine :hints="hints" :loading="loading" :is-across="workspace.hasDrawer.value || isFitted" :spot="editor.spot.value" :size="document.size">
             <template v-if="testStatus" #default><button type="button" class="test-status" :class="testStatus.kind" title="The server this map is tested on. Click for more" @click="workspace.open('test')"><i />{{ testStatus.text }}</button></template>
@@ -1110,7 +1134,7 @@ function toggleMenu() {
         <DockWindow id="objects" title="Hierarchy" hotkey="H" :workspace="workspace"><ObjectsPanel /></DockWindow>
         <DockWindow id="prefabs" title="Prefabs" hotkey="O" :workspace="workspace"><PrefabsPanel :thumbnails="thumbnails" :files="files" @open="showsFiles = true" /></DockWindow>
         <DockWindow id="shots" title="Shots and scenes" :workspace="workspace"><ShowcaseStrip :is-flat="workspace.get('shots').place === 'bottom' || workspace.isNarrow.value" :has-settings="workspace.isSeen('tool')" @settings="!workspace.isSeen('tool') && workspace.open('tool')" /></DockWindow>
-        <DockWindow id="map" title="Map settings" hotkey="Shift M" :workspace="workspace"><MapPanel @check="(workspace.open('check'), check.start())" /></DockWindow>
+        <DockWindow id="map" :title="stage ? 'Prefab settings' : 'Map settings'" hotkey="Shift M" :workspace="workspace"><StagePanel v-if="stage" :stage="stage" :alone="alone" /><MapPanel v-else @check="(workspace.open('check'), check.start())" /></DockWindow>
         <DockWindow id="tool" :title="current.name" :hotkey="current.key" :workspace="workspace"><template #actions><button type="button" class="show-me" :title="lessonFor(tool) ? 'Show me how, step by step' : 'First steps'" @pointerdown.stop @dblclick.stop @click="guide.start(lessonFor(tool)?.id ?? 'first')"><GraduationCap :size="15" /> Show me</button></template><ContextPanel :tool="current" :thumbnails="thumbnails" @fit="fit" @strip="openStrip" /></DockWindow>
         <DockWindow id="graphics" title="Settings" hotkey="," :workspace="workspace"><GraphicsPanel :groups="settings" :stats="editor.stats.value" elsewhere="Ctrl K searches everything else." /></DockWindow>
         <DockWindow id="clothes" title="Clothes" hotkey="C" :workspace="workspace"><ClothingPanel :client="editor.client.value" :state="player" /></DockWindow>
@@ -1135,16 +1159,17 @@ function toggleMenu() {
     </div>
 
     <ContextMenu v-if="document" @break="breakApart" />
+    <StageAsk v-if="stage && alone.asks.value" :name="stage.document.name.value" @answer="alone.asks.value?.($event)" />
 
     <Transition name="start" @before-leave="isLeaving = true" @after-leave="isLeaving = false" @leave-cancelled="isLeaving = false">
-      <StartScreen v-if="isStarting" ref="start" :files="files" :busy="busy" :making="making" :can-build="!!editor.client.value" :problem="problem" :is-refused="isRefused" :is-plain="isPlain" :current="document && { name: document.name.value, size: document.size, objects: document.objects.size }" @create="create" @rules="rulesFor = $event" @compare="isComparing = true" @stop="stop?.abort()" @open="open" @draft="resume()" @join="join" @back="isStarting = false" />
+      <StartScreen v-if="isStarting" ref="start" :files="files" :busy="busy" :making="making" :can-build="!!editor.client.value" :problem="problem" :is-refused="isRefused" :is-plain="isPlain" :current="openMap && { name: openMap.name.value, size: openMap.size, objects: openMap.objects.size }" @create="create" @rules="rulesFor = $event" @compare="isComparing = true" @stop="stop?.abort()" @open="open" @draft="resume()" @join="join" @back="isStarting = false" />
     </Transition>
     <CommandPalette v-if="isSearching && document" :commands="searchable" :thumbnails="thumbnails" @close="isSearching = false" />
     <ToolTips v-if="root" :area="root" />
     <RulesWindow v-if="rulesFor" :client="editor.client.value ?? client" :is-rust="rulesFor === 'rust'" @close="rulesFor = null" />
     <CompareWindow v-if="isComparing" :path-of="(id) => editor.prefabs.pathOf(id)" @open="openCompared" @close="isComparing = false" />
     <ShowcaseWindow v-if="document && editor.showcase.job" :job="editor.showcase.job" @close="editor.showcase.job = null" />
-    <VersionsWindow v-if="showsVersions" :map="document?.id" :keep="keeping.keep" @open="openVersion" @close="showsVersions = false" />
+    <VersionsWindow v-if="showsVersions" :map="openMap?.id" :keep="keeping.keep" @open="openVersion" @close="showsVersions = false" />
   </div>
 </template>
 

@@ -8,6 +8,9 @@ export interface Kind {
   has: (path: string) => boolean
 }
 
+/** Rooms and marks that nobody sees. */
+export const VOLUMES = /volumes_and_triggers|monument_marker|prevent_building|safezone/
+
 /** What a prefab is for, by where the game keeps it. */
 export const KINDS: Kind[] = [
   { name: 'Everything', icon: Boxes, category: 'Decor', has: () => true },
@@ -18,7 +21,7 @@ export const KINDS: Kind[] = [
   { name: 'Deployables', icon: Lamp, category: 'Decor', has: (x) => /\.deployed\.prefab$|\/deployable\//.test(x) },
   { name: 'Electricity', icon: Zap, category: 'Decor', has: (x) => /\/(playerioents|io)\/|electric/.test(x) },
   { name: 'Loot and spawns', icon: PackageOpen, category: 'Decor', has: (x) => /(crate|barrel|loot|spawner|spawn_group)/.test(x) },
-  { name: 'Volumes and markers', icon: Flag, category: 'Decor', has: (x) => /volumes_and_triggers|monument_marker|prevent_building|safezone/.test(x) },
+  { name: 'Volumes and markers', icon: Flag, category: 'Decor', has: (x) => VOLUMES.test(x) },
 ]
 /** What none of them fits. */
 export const OTHER: Kind = { name: 'Other things', icon: Box, category: 'Decor', has: () => true }
