@@ -250,7 +250,7 @@ export class Shapes {
     const parts = items.flatMap((item) => {
       const mesh = meshes.get(item.mesh)
       if (!mesh) return []
-      const list = mesh.submeshes.map((_, i) => materials.get(item.materials[Math.min(i, item.materials.length - 1)] ?? '')?.material)
+      const list = mesh.submeshes.map((_, i) => materials.get(item.materials[i] ?? '')?.material)
       return list.some(Boolean) ? [{ item, mesh, geometry: this.geometry(item.mesh, mesh, isInstanced && isMirrored(item.matrix)), materials: list.map((x) => x ?? NOTHING) }] : []
     })
     let isHeld = true

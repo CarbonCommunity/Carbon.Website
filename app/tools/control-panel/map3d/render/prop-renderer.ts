@@ -828,7 +828,7 @@ export class PropRenderer {
       this.includeBand(record, band, maxRadius)
       record.isBuried &&= isBuried
       for (let s = 0; s < set.submeshes.length; s++) {
-        const materialKey = item.materials[Math.min(s, item.materials.length - 1)]
+        const materialKey = item.materials[s]
         const entry = materialKey ? materials.get(materialKey) : null
         if (!entry) {
           continue
@@ -895,7 +895,7 @@ export class PropRenderer {
       }
       const set = this.geometry(item.mesh, mesh)
       set.submeshes.forEach((geometry, s) => {
-        const key = item.materials[Math.min(s, item.materials.length - 1)]
+        const key = item.materials[s]
         const entry = key ? materials.get(key) : null
         if (entry && entry.kind !== 'decal' && !entry.material.transparent) {
           parts.push({ geometry, material: entry.material, matrix: new THREE.Matrix4().fromArray(item.matrix), loaded: entry.loaded })

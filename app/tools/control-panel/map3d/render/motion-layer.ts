@@ -610,7 +610,7 @@ export class MotionLayer {
     }
     const mesh = meshes.get(key)
     if (!mesh) return void (batch.isEmpty = true)
-    batch.materials = mesh.submeshes.map((_, i) => materials.get(batch.item.materials[Math.min(i, batch.item.materials.length - 1)] ?? '')?.material ?? NOTHING)
+    batch.materials = mesh.submeshes.map((_, i) => materials.get(batch.item.materials[i] ?? '')?.material ?? NOTHING)
     batch.radius = position.set(...mesh.boundsCenter).length() + scale.set(...mesh.boundsExtent).length()
     batch.skin = isSkinned ? (mesh.skin ?? null) : null
     batch.isEmpty = batch.materials.every((x) => x === NOTHING)
