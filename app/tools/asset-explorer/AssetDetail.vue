@@ -6,6 +6,7 @@ import type { AssetClient } from '../rust-files/client'
 import { type GameSkin, withSkin } from '../rust-files/skin'
 import { prefabId } from '../server/protocol'
 import { linkTo } from './address'
+import FavouriteButton from './FavouriteButton.vue'
 import FontStage from './FontStage.vue'
 import InterfaceStage from './InterfaceStage.vue'
 import { folderOf, nameOf, type Section, titleOf } from './kinds'
@@ -150,6 +151,7 @@ onBeforeUnmount(() => {
         <p v-if="id" class="id"><span>Prefab ID</span> <code>{{ id }}</code></p>
         <button type="button" class="button primary" @click="copyPath(path)"><Check v-if="isPathCopied" :size="16" /><Copy v-else :size="16" /> {{ isPathCopied ? 'Copied' : 'Copy path' }}</button>
         <button v-if="id" type="button" class="button" @click="copyId(id)"><Check v-if="isIdCopied" :size="16" /><Copy v-else :size="16" /> {{ isIdCopied ? 'Copied' : 'Copy ID' }}</button>
+        <FavouriteButton v-if="id" class="button" :path="path" />
       </div>
 
       <dl v-if="facts.length || prefab?.entity || gameSkin">
@@ -258,7 +260,7 @@ h3 {
 }
 
 .path.numbered {
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: 1fr 1fr auto;
 }
 
 .full,

@@ -1,6 +1,6 @@
 import { shallowRef } from 'vue'
 
-/** Prefabs somebody marked, and those used last. Kept in the browser, for every map. */
+/** Prefabs somebody marked, here or in the Asset Explorer, and those used last. Kept in the browser, for every map. */
 const read = (key: string): string[] => {
   try {
     const list = JSON.parse(localStorage.getItem(key) ?? '[]')
@@ -23,6 +23,9 @@ const MOST_RECENT = 40
 
 export const favourites = shallowRef(read(FAVOURITES))
 export const recent = shallowRef(read(RECENT))
+
+// Marked in another tab or window. Without a key, everything was cleared.
+if (import.meta.client) window.addEventListener('storage', ({ key }) => (key === FAVOURITES || key === null) && (favourites.value = read(FAVOURITES)))
 
 export function toggleFavourite(path: string) {
   favourites.value = favourites.value.includes(path) ? favourites.value.filter((x) => x !== path) : [...favourites.value, path]

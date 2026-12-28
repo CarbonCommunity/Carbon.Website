@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { FolderTree as FolderIcon, LayoutGrid, Grid3x3, Search, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, provide, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import { favourites } from '../map-editor/model/favourites'
 import type { Catalog } from '../rust-files/catalog'
 import FolderPicker from '../rust-files/FolderPicker.vue'
 import { useRustFiles } from '../rust-files/use-rust-files'
@@ -10,7 +11,7 @@ import AssetDetail from './AssetDetail.vue'
 import AssetGrid from './AssetGrid.vue'
 import FolderTree from './FolderTree.vue'
 import { foldersOf } from './folders'
-import { COLLECTIONS, infoOf, pathsOf, SECTIONS } from './kinds'
+import { type Collection, COLLECTIONS, infoOf, pathsOf, SECTIONS } from './kinds'
 import { playerKey, usePlayer } from './player'
 import { search, searchId } from './search'
 import { Thumbnails } from './thumbnails'
@@ -61,10 +62,14 @@ onBeforeUnmount(closeFiles)
 const lists = computed(() => catalog.value && Object.fromEntries(SECTIONS.map((x) => [x.id, pathsOf(catalog.value!, x.id)])))
 const section = computed(() => infoOf(place.section))
 const all = computed(() => lists.value?.[place.section] ?? [])
-/** Only what an interface can use is sorted into collections. */
-const collections = computed(() =>
-  place.section === 'cui' ? COLLECTIONS.map((x) => ({ ...x, paths: all.value.filter(x.has) })).filter((x) => x.paths.length) : []
-)
+/** What an interface can use is sorted into collections. Of the prefabs, those somebody marked are one. */
+const sorted = computed<Collection[]>(() => {
+  if (place.section === 'cui') return COLLECTIONS
+  if (place.section !== 'prefab') return []
+  const marked = new Set(favourites.value)
+  return [{ id: 'favourites', name: 'Favourites', has: (x) => marked.has(x) }]
+})
+const collections = computed(() => sorted.value.map((x) => ({ ...x, paths: all.value.filter(x.has) })).filter((x) => x.paths.length))
 const chosen = computed(() => collections.value.find((x) => x.id === collection.value)?.paths ?? all.value)
 const folders = computed(() => foldersOf(chosen.value))
 const inFolder = computed(() => (place.folder ? chosen.value.filter((x) => x.startsWith(place.folder)) : chosen.value))
@@ -90,7 +95,10 @@ watch(
   (isWanted) => isWanted && void client.value?.prefab(HANDS).catch(() => {}),
   { immediate: true }
 )
-watch(shown, () => grid.value?.toStart(), { flush: 'post' })
+// Taking one out of the favourites leaves the others where they are.
+watch([shown, favourites], ([, marked], [, before]) => marked === before && grid.value?.toStart(), { flush: 'post' })
+// Without the last one there is nothing to choose, and the next one marked shouldn't bring only that up.
+watch(collections, (list) => !list.some((x) => x.id === collection.value) && (collection.value = ''))
 
 const count = (value: number) => value.toLocaleString('en-US')
 

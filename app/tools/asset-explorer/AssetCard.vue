@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { Check, Copy } from '@lucide/vue'
 import { onBeforeUnmount, ref } from 'vue'
+import FavouriteButton from './FavouriteButton.vue'
 import { type SectionInfo, titleOf } from './kinds'
 import type { Thumbnails } from './thumbnails'
 import { useCopy } from './use-copy'
@@ -30,6 +31,7 @@ if (url.value === undefined) {
     <button type="button" class="copy" :class="{ done: isCopied }" :aria-label="`Copy the path of ${titleOf(path)}`" :title="isCopied ? 'Copied' : 'Copy path'" @click="copy(path)">
       <Check v-if="isCopied" :size="15" /><Copy v-else :size="15" />
     </button>
+    <FavouriteButton v-if="section.id === 'prefab'" class="favourite" :path="path" />
   </div>
 </template>
 
@@ -127,7 +129,8 @@ img {
   color: var(--text);
 }
 
-.copy {
+.copy,
+.favourite {
   position: absolute;
   top: 6px;
   right: 6px;
@@ -141,13 +144,22 @@ img {
   opacity: 0;
 }
 
+.favourite {
+  right: auto;
+  left: 6px;
+}
+
+.card:hover .favourite,
+.favourite:focus-visible,
+.favourite[aria-pressed='true'],
 .card:hover .copy,
 .copy:focus-visible,
 .copy.done {
   opacity: 1;
 }
 
-.copy:hover {
+.copy:hover,
+.favourite:hover {
   background: var(--bg-sunken);
 }
 
@@ -156,7 +168,8 @@ img {
 }
 
 @media (hover: none) {
-  .copy {
+  .copy,
+  .favourite {
     opacity: 1;
   }
 }
