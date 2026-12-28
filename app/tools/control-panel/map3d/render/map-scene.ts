@@ -173,6 +173,8 @@ const RAIN_LANDS = 150
 /** There has to be this much room above a place to stand on (m). */
 const HEADROOM = 2
 const LAND_TIME = 6
+/** Whoever steps down from higher than this (m) looks ahead afterwards. */
+const LEVEL_FROM = 6
 /** The game counts a quarter of every distance in the deep sea. */
 const DEEP_SEA_FARTHER = 4
 /** What reaches less far down than this (m) belongs to the surface. */
@@ -671,16 +673,41 @@ export class MapScene {
     this.precipitation.setLooks(found)
   }
 
-  /** Over the deep sea there is no land, only models: whoever steps down there waits for what is below them, for this long at most (s). */
+  /** Whoever steps down waits for what is solid below them, for this long at most (s). */
   private landing = 0
+  /** Where the camera was when they did (Unity space). */
+  private landFrom = 0
 
-  /** Puts who walks on what is lowest at their place and still out of the water, or into the sea. */
+  /** Puts who walks on what is below the camera. */
   private land(dt: number) {
-    const { walker, collision } = this
+    const { walker, collision, field } = this
     this.landing -= dt
     if (collision && !collision.covers(walker.x, walker.z) && this.landing > 0) return
     this.landing = 0
     const { x, z } = walker
+    if (field?.isOutlying(x, z)) return this.landAtSea(x, z)
+    const land = this.walkGround(x, -z)
+    // Inside the ground there is nothing to stand on, but in a tunnel or cave there is.
+    const isBelow = this.landFrom < land - 1 && ((this.loader?.volumes.typeAt(x, this.landFrom, z) ?? 0) & ~VolumeType.Dry) !== 0
+    const from = isBelow ? this.landFrom : Math.max(this.landFrom, land + 0.5)
+    const floor = this.floorBelow(x, from, z, isBelow ? LAND_FROM : from - land)
+    walker.place(x, floor ?? (isBelow ? from - EYES : land), z)
+    // From high up one looks down at the map, and would look at one's feet here.
+    if (from - walker.y > LEVEL_FROM) this.walkPitch = Math.max(0, this.walkPitch)
+  }
+
+  /** The first thing below that is flat enough to stand on. */
+  private floorBelow(x: number, from: number, z: number, depth: number) {
+    const end = from - depth
+    for (let hit; from > end && (hit = this.collision?.raycast(x, from, z, 0, -1, 0, from - end)); from -= hit.distance + 0.1) {
+      if (Math.abs(hit.ny) > 0.65) return from - hit.distance
+    }
+    return null
+  }
+
+  /** Over the deep sea there is no land, only models: on what is lowest and still out of the water, or into the sea. */
+  private landAtSea(x: number, z: number) {
+    const { walker, collision } = this
     const sea = this.field!.oceanLevel
     let ground = sea - 1.1
     let above = Infinity
@@ -740,8 +767,8 @@ export class MapScene {
   }
 
   /**
-   * Starts or stops first-person walking. Starting takes the mouse (pointer lock) where allowed. `isHere` goes on from
-   * where the camera is, and leaves it where it got to.
+   * Starts or stops first-person walking. Starting takes the mouse (pointer lock) where allowed, and begins on the ground
+   * below the camera. `isHere` leaves the camera where it got to.
    */
   setWalking(on: boolean, isHere = false) {
     if (on === this.walking) return
@@ -764,21 +791,19 @@ export class MapScene {
     if (on) {
       // The land, roads and things may have changed since the last walk.
       this.refreshCollision()
-      // Stand where the orbit pivot was, facing the way the camera faced.
-      const t = this.controls.target
       this.walkYaw = Math.atan2(-forward.x, -forward.z)
       const { x, y, z } = this.camera.position
-      this.walkPitch = isHere ? Math.asin(THREE.MathUtils.clamp(this.camera.getWorldDirection(new THREE.Vector3()).y, -0.997, 0.997)) : 0
+      this.walkPitch = Math.asin(THREE.MathUtils.clamp(this.camera.getWorldDirection(new THREE.Vector3()).y, -0.997, 0.997))
       const { spot } = this.player
-      if (isHere && spot && this.leftFrom && this.leftFrom.camera.distanceTo(this.camera.position) < 0.05) {
+      if (spot && this.leftFrom && this.leftFrom.camera.distanceTo(this.camera.position) < 0.05) {
         this.walker.place(spot.x, spot.y, spot.z)
         this.walkYaw = this.leftFrom.yaw
         this.walkPitch = this.leftFrom.pitch
-      } else if (isHere) this.placeWalker(x, y - EYES, -z)
-      else if (this.field?.isOutlying(t.x, -t.z)) {
-        this.walker.place(t.x, this.field.oceanLevel, -t.z)
+      } else {
+        this.walker.place(x, y - EYES, -z)
         this.landing = LAND_TIME
-      } else this.walker.place(t.x, this.walkGround(t.x, t.z), -t.z)
+        this.landFrom = y
+      }
       this.player.enter(-this.walkYaw)
       this.walk(0)
       this.renderer.domElement.focus()

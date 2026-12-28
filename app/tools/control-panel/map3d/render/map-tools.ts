@@ -17,8 +17,6 @@ const ZONE_TIME = 2000
 const ZONE_WORK = 1.5
 /** The place under the pointer is told this often (ms). */
 const SPOT_TIME = 80
-/** Up to this far above the ground, walking begins where the camera is (m). From higher up that would be a long fall. */
-const LOW = 12
 
 export interface Spot {
   position: Vec3
@@ -101,7 +99,7 @@ export class MapTools {
   }
 
   walk(isOn: boolean) {
-    this.navigation.walk(isOn, !isOn || this.navigation.height < LOW)
+    this.navigation.walk(isOn)
   }
 
   /** Opens or closes the door in front. */
