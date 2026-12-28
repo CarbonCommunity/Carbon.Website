@@ -14,6 +14,7 @@ import type { EffectData } from './effect'
 import type { FontData } from './font'
 import type { InterfaceData } from './interface'
 import type { FigureData, FigureRequest, Garment } from './figure'
+import type { HeldData } from './held'
 import type { LibraryInfo, ProceduralAssets, TerrainTextureSet } from './library'
 import type { GameSkin, Skin } from './skin'
 import type { ClipData } from './unity/clip'
@@ -50,6 +51,7 @@ export type AssetRequest =
   | { type: 'terrainTextures'; bundle: string; albedo: string[]; normal: string[]; maxSize: number }
   | { type: 'procedural' }
   | { type: 'figure'; request: FigureRequest }
+  | { type: 'held'; shortName: string }
   | { type: 'moves' }
   | { type: 'wardrobe' }
   | { type: 'placedNames' }
@@ -99,6 +101,7 @@ export interface AssetResults {
   terrainTextures: TerrainTextureSet
   procedural: ProceduralAssets
   figure: FigureData
+  held: HeldData | null
   moves: Record<string, ClipData>
   wardrobe: Garment[]
   placedNames: Record<string, string>

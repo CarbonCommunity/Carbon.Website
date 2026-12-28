@@ -380,6 +380,11 @@ export class AssetClient {
     return this.request(this.geometry, { type: 'figure', request })
   }
 
+  /** An item as players have it in their hands, by its short name, and how they hold it. Null for what can't be seen there. */
+  held(shortName: string) {
+    return this.request(this.geometry, { type: 'held', shortName })
+  }
+
   /** The clips that move a figure on foot, by name. */
   moves() {
     return this.request(this.textures, { type: 'moves' })

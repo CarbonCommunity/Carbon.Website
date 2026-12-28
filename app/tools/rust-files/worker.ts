@@ -1,6 +1,7 @@
 /// <reference lib="webworker" />
 import type { Picture } from './catalog'
 import { FigureReader } from './figure'
+import { HeldReader } from './held'
 import { storeOf } from './content-store'
 import type { AssetLibrary } from './library'
 import { openLibrary } from './open-library'
@@ -17,6 +18,7 @@ declare const self: DedicatedWorkerGlobalScope
 
 let library: AssetLibrary | null = null
 let figures: FigureReader | null = null
+let hands: HeldReader | null = null
 let skins: SkinReader | null = null
 
 /** What was read before. Not while developing, when the code that reads changes without a new name. */
@@ -159,7 +161,7 @@ async function handle(message: AssetMessage): Promise<{ result: unknown; transfe
     if (CODE && !message.store) prepared = PreparedStore.open(message.files, CODE)
     const sources = message.files.map((f) => new BlobSource(f.path, f.file))
     library = await openLibrary(sources, storeOf(message.store), (done, total) => reply({ id: message.id, kind: 'progress', done, total }))
-    figures = null
+    figures = hands = null
     skins = new SkinReader(library)
     return { result: library.info, transfer }
   }
@@ -201,6 +203,10 @@ async function handle(message: AssetMessage): Promise<{ result: unknown; transfe
     case 'figure':
       figures ??= new FigureReader(library)
       return { result: await figures.read(message.request), transfer }
+    case 'held':
+      figures ??= new FigureReader(library)
+      hands ??= new HeldReader(library, figures)
+      return { result: await hands.read(message.shortName), transfer }
     case 'moves':
       figures ??= new FigureReader(library)
       return { result: await figures.moves(), transfer }

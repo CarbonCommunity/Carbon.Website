@@ -339,7 +339,7 @@ export class FerriteLibrary extends AssetLibrary {
     return entry >= 0 ? decodeClip(await this.pack.read(entry)) : null
   }
 
-  protected async clipName(key: AssetKey): Promise<string> {
+  async clipName(key: AssetKey): Promise<string> {
     return (await this.readClip(key))?.name ?? ''
   }
 
