@@ -8,6 +8,7 @@ import { openPalette } from '../lib/palette'
 import { rustlas, tools, topNav } from '../nav'
 import { DOWNLOAD } from '../tools/map-editor/model/desktop'
 import AudienceSwitch from './AudienceSwitch.vue'
+import LanguageMenu from './LanguageMenu.vue'
 import Rotor from './Rotor.vue'
 import Sidebar from './Sidebar.vue'
 import SteamButton from './SteamButton.vue'
@@ -79,6 +80,7 @@ watch(isMenuOpen, (open) => (document.documentElement.style.overflow = open ? 'h
     <button type="button" class="search" @click="openPalette()">
       <Search :size="16" /><span>Search</span><kbd>{{ isMac ? '⌘' : 'Ctrl' }} K</kbd>
     </button>
+    <LanguageMenu />
     <SteamButton />
     <button type="button" class="toggle" :aria-expanded="isMenuOpen" aria-label="Menu" @click="isMenuOpen = !isMenuOpen">
       <X v-if="isMenuOpen" :size="22" /><Menu v-else :size="22" />
@@ -423,6 +425,16 @@ details[open] summary::before {
 @media (max-width: 560px) {
   .bar > .audience {
     display: none;
+  }
+}
+
+@media (max-width: 380px) {
+  .home span {
+    position: absolute;
+    overflow: hidden;
+    width: 1px;
+    height: 1px;
+    clip-path: inset(50%);
   }
 }
 </style>

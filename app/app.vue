@@ -1,10 +1,12 @@
 <script setup lang="ts">
 import { useHead } from '#imports'
 import { computed, onMounted, watch } from 'vue'
+import { prefix } from './lib/languages'
 import { lazy } from './lib/lazy'
 import { useData, useRoute } from './lib/page'
 import { audienceOf, prefs, startPrefs } from './lib/prefs'
 import { listenForPalette, palette } from './lib/palette'
+import { report } from './lib/report'
 import { sceneOf } from './lib/scenes'
 import Outline from './shell/Outline.vue'
 import PageFoot from './shell/PageFoot.vue'
@@ -14,6 +16,7 @@ import SiteFoot from './shell/SiteFoot.vue'
 import TopBar from './shell/TopBar.vue'
 
 const Palette = lazy(() => import('./shell/Palette.vue'))
+const ReportTranslation = lazy(() => import('./shell/ReportTranslation.vue'))
 
 const { frontmatter, page } = useData()
 const route = useRoute()
@@ -41,7 +44,7 @@ useHead(() => {
             { property: 'og:description', content: description || DESCRIPTION },
           ]),
     ],
-    link: isMissing ? [] : [{ rel: 'canonical', href: HOST + route.path }],
+    link: isMissing ? [] : [{ rel: 'canonical', href: HOST + prefix + route.path }],
   }
 })
 
@@ -76,6 +79,7 @@ onMounted(() => {
 
     <SiteFoot v-if="layout !== 'app'" />
     <Palette v-if="palette.isLoaded" />
+    <ReportTranslation v-if="report.isLoaded" />
   </div>
 </template>
 

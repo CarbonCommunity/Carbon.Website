@@ -1,9 +1,11 @@
-import { ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRightLeft, BookOpen, Boxes, ClipboardPaste, Copy, CopyPlus, Crosshair, Download, Eye, EyeOff, FolderCog, FolderOpen, Footprints, Gamepad2, GraduationCap, Group, Hammer, History, Keyboard, Lock, LockOpen, Map as MapIcon, MapPinned, Maximize, Mountain, PackageSearch, PanelsTopLeft, Pencil, Play, Redo2, Replace, ReplaceAll, RotateCcw, Save, SaveAll, ScanEye, Scissors, Search, Server, SlidersHorizontal, SquareDashed, SquareDashedMousePointer, Trash2, Undo2, Ungroup, Unlink, Users } from '@lucide/vue'
+import { ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRightLeft, BookOpen, Boxes, ClipboardPaste, Copy, CopyPlus, Crosshair, Download, Eye, EyeOff, FolderCog, FolderOpen, Footprints, Gamepad2, GraduationCap, Group, Hammer, History, Keyboard, Languages, Lock, LockOpen, Map as MapIcon, MapPinned, Maximize, Mountain, PackageSearch, PanelsTopLeft, Pencil, Play, Redo2, Replace, ReplaceAll, RotateCcw, Save, SaveAll, ScanEye, Scissors, Search, Server, SlidersHorizontal, SquareDashed, SquareDashedMousePointer, Trash2, Undo2, Ungroup, Unlink, Users } from '@lucide/vue'
 import { type Component, computed, type ComputedRef, type Ref } from 'vue'
 import type { Editor } from '../editor'
 import type { Guide } from '../guide/guide'
 import { lessonFor } from '../guide/lessons'
 import { HAS_NEXT_CARBON } from '../model/awaited'
+import { language } from '../../../lib/languages'
+import { reportTranslation } from '../../../lib/report'
 import { canDownload, desktopApp, DOWNLOAD } from '../model/desktop'
 import { readableName } from '../model/prefabs'
 import type { Command } from './commands'
@@ -13,6 +15,8 @@ import type { Workspace } from './workspace'
 
 export interface MenuItem {
   name: string
+  /** For the search, when its name changes or something else looks for it. */
+  id?: string
   key?: string
   isOff?: boolean
   /** Shows a check in front when it's on. */
@@ -28,7 +32,7 @@ export interface MenuItem {
 
 export interface MenuGroup {
   /** What commands say they belong to (see commands.ts). */
-  id: 'File' | 'Edit' | 'Selected' | 'Windows' | 'Help'
+  id: 'file' | 'edit' | 'selected' | 'windows' | 'help'
   name: string
   items: MenuItem[]
 }
@@ -74,16 +78,16 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
     const path = first && editor.prefabs.pathOf(first.prefab)
     const { value: stage } = editor.stage
     const { value: alone } = editor.alone
-    const what = !has ? 'nothing' : selected.value.length > 1 ? `${selected.value.length.toLocaleString('en-US')} objects` : path ? readableName(path) : 'one object'
+    const what = selected.value.length > 1 ? `${selected.value.length.toLocaleString('en-US')} objects` : path ? readableName(path) : 'one object'
     return [
-      stage ? { id: 'File', name: 'This prefab', items: [
+      stage ? { id: 'file', name: 'This prefab', items: [
         { name: 'Back to the map', icon: ArrowLeft, words: 'leave close exit return', run: act.leave },
         { name: 'Save', key: 'Ctrl S', icon: Save, isOff: act.isBusy(), words: 'keep apply', run: () => act.save() },
         { name: 'Save as a new one', key: 'Ctrl Shift S', icon: SaveAll, isOff: act.isBusy() || !stage.saved.value, words: 'copy variant', run: () => act.save(true) },
         { name: 'Prefab settings', key: 'Shift M', icon: MapIcon, words: 'name land', run: () => workspace.open('map') },
         { name: act.hasFiles.value ? 'Change Rust’s folder' : 'Open Rust’s folder', icon: FolderCog, words: 'bundles models game files', run: act.openFiles },
         { name: 'Settings', key: ',', icon: SlidersHorizontal, starts: true, words: 'graphics sound options quality fps', run: () => workspace.open('graphics') },
-      ] } : { id: 'File', name: 'This map', items: [
+      ] } : { id: 'file', name: 'This map', items: [
         { name: 'New or open', key: 'Ctrl O', icon: FolderOpen, words: 'load import start screen', run: act.start },
         { name: 'Save', key: 'Ctrl S', icon: Save, isOff: act.isSaving.value, words: 'export download write file', run: () => act.save() },
         { name: 'Save as', key: 'Ctrl Shift S', icon: SaveAll, isOff: act.isSaving.value, run: () => act.save(true) },
@@ -98,9 +102,9 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
         ...(HAS_NEXT_CARBON && map.old.size ? [{ name: 'Convert to Carbon', icon: ArrowRightLeft, words: 'rustedit rustscape migrate move import puzzles', run: act.check }] : []),
         { name: 'Settings', key: ',', icon: SlidersHorizontal, starts: true, words: 'graphics sound options quality fps', run: () => workspace.open('graphics') },
       ] },
-      { id: 'Edit', name: 'Edit', items: [
-        { name: map.undoName.value ? `Undo ${map.undoName.value.toLowerCase()}` : 'Undo', key: 'Ctrl Z', icon: Undo2, isOff: !map.undoName.value, run: () => map.undo() },
-        { name: map.redoName.value ? `Redo ${map.redoName.value.toLowerCase()}` : 'Redo', key: 'Ctrl Y', icon: Redo2, isOff: !map.redoName.value, run: () => map.redo() },
+      { id: 'edit', name: 'Edit', items: [
+        { name: map.undoName.value ? `Undo ${map.undoName.value.toLowerCase()}` : 'Undo', id: 'menu Edit Undo', key: 'Ctrl Z', icon: Undo2, isOff: !map.undoName.value, run: () => map.undo() },
+        { name: map.redoName.value ? `Redo ${map.redoName.value.toLowerCase()}` : 'Redo', id: 'menu Edit Redo', key: 'Ctrl Y', icon: Redo2, isOff: !map.redoName.value, run: () => map.redo() },
         { name: 'Cut', key: 'Ctrl X', icon: Scissors, isOff: !has, starts: true, run: () => (editor.copy(), editor.remove()) },
         { name: 'Copy', key: 'Ctrl C', icon: Copy, isOff: !has, run: () => editor.copy() },
         { name: 'Paste', key: 'Ctrl V', icon: ClipboardPaste, isOff: !editor.canPaste.value, run: () => ((tool.value = 'select'), editor.paste()) },
@@ -110,7 +114,7 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
         { name: 'Unlock everything', key: 'Alt Shift L', icon: LockOpen, isOff: !editor.locked.value.size, run: () => editor.unlock(editor.locked.value) },
         { name: 'Find a prefab to place', key: 'Shift P', icon: PackageSearch, isOff: !editor.prefabs.isKnown.value, starts: true, run: () => act.findPrefab() },
       ] },
-      { id: 'Selected', name: `Selected: ${what}`, items: [
+      { id: 'selected', name: has ? `Selected: ${what}` : 'Selected: nothing', items: [
         { name: 'Look at it', key: 'F', icon: Crosshair, isOff: !has, words: 'selection focus go to', run: () => editor.focusSelection() },
         { name: 'Duplicate', key: 'Ctrl D', icon: CopyPlus, isOff: !has, run: () => editor.duplicate() },
         { name: 'Drop to the ground', key: 'End', icon: ArrowDownToLine, isOff: !has, run: () => editor.drop() },
@@ -129,7 +133,7 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
         { name: 'Hide everything else', key: 'Alt I', icon: ScanEye, isOff: !has, run: () => editor.showOnly() },
         { name: 'Lock', key: 'Alt L', icon: Lock, isOff: !has, run: () => editor.lock() },
       ] },
-      { id: 'Windows', name: 'Panels', items: [
+      { id: 'windows', name: 'Panels', items: [
         // The others are in the first column.
         ...PANELS.slice(0, PANELS.findIndex((x) => x.id === 'map')).filter((x) => !workspace.away.value.has(x.id)).map((x) => ({ name: x.name, key: x.id === 'tool' ? 'U or K' : x.key, isOn: workspace.isSeen(x.id), words: 'panel window', run: () => workspace.toggle(x.id) })),
         { name: 'Hide panels', key: 'Tab', starts: true, icon: PanelsTopLeft, words: 'only the map toggle ui show windows focus mode', run: () => (workspace.isHidden.value = !workspace.isHidden.value) },
@@ -141,14 +145,15 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
         { name: 'Walk around', key: 'G', isOff: act.isWalking.value, icon: Footprints, words: 'on foot first person player', run: act.walk },
         { name: act.isFull.value ? 'Leave fullscreen' : 'Fullscreen', key: 'F11', icon: Maximize, run: act.toggleFull },
       ] },
-      { id: 'Help', name: 'Help', items: [
+      { id: 'help', name: 'Help', items: [
         { name: 'Search everything', key: 'Ctrl K', icon: Search, run: act.search },
         ...(stage ? [] : [{ name: 'Tutorial', icon: GraduationCap, words: 'learn first steps start', run: () => guide.start('first') }]),
         ...(guide.kept.lesson && !guide.lesson.value ? [{ name: 'Go on where you left it', icon: Play, words: 'tutorial lesson resume', run: () => guide.resume() }] : []),
         ...(lessonFor(tool.value) ? [{ name: `Show me: ${TOOLS.find((x) => x.id === tool.value)!.name.toLowerCase()}`, icon: Play, run: () => guide.start(lessonFor(tool.value)!.id) }] : []),
         { name: 'Tips while you work', isOn: guide.tips.kept.isOn, run: () => guide.tips.toggle() },
-        { name: 'Keys and shortcuts', key: '?', icon: Keyboard, words: 'keyboard hotkeys', run: () => workspace.open('keys') },
+        { name: 'Keys and shortcuts', id: 'menu Help Keys and shortcuts', key: '?', icon: Keyboard, words: 'keyboard hotkeys', run: () => workspace.open('keys') },
         ...(canDownload() ? [{ name: 'Get Carbon Suite for Windows', icon: Download, starts: true, href: DOWNLOAD }] : []),
+        ...(language === 'en' ? [] : [{ name: 'Report a translation', icon: Languages, words: 'language wrong text', run: reportTranslation }]),
         { name: 'Guides on carbonmod.gg', icon: BookOpen, starts: !canDownload(), words: 'documentation docs site', href: '/owners/' },
       ] },
     ]
@@ -156,7 +161,7 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
 
   /** With what other parts of the editor added. What is about the view has no column of its own, as View has a button. */
   const menus = computed(() => groups.value.map((group): MenuGroup => {
-    const added = group.id === 'Windows' ? [...editor.commands.of('View'), ...editor.commands.of('Windows')] : editor.commands.of(group.id)
+    const added = group.id === 'windows' ? [...editor.commands.of('view'), ...editor.commands.of('windows')] : editor.commands.of(group.id)
     return { ...group, items: [...group.items, ...added.map((x, i): MenuItem => ({ name: x.name, key: x.key, isOff: x.isOff?.(), isOn: x.isOn?.(), starts: !i, icon: x.icon, href: x.href, run: x.run }))] }
   }))
 
@@ -171,9 +176,9 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
   /** Everything in the menu, and what isn't in it. */
   const searchable = computed<Command[]>(() => {
     const isPanel = new Set(PANELS.map((x) => x.name))
-    const commandOf = (kind: string, x: MenuItem): Command => ({ id: `menu ${kind} ${x.name.replace(/^(Undo|Redo) .*/, '$1')}`, name: kind === 'Panels' && isPanel.has(x.name) ? `${x.name} panel` : x.name, kind, key: x.key, isOff: () => !!x.isOff, isOn: x.isOn === undefined ? undefined : () => !!x.isOn, icon: x.icon, words: x.words, href: x.href, run: x.run })
+    const commandOf = (kind: string, x: MenuItem, isInPanels = false): Command => ({ id: x.id ?? `menu ${kind} ${x.name}`, name: isInPanels && isPanel.has(x.name) ? `${x.name} panel` : x.name, kind, key: x.key, isOff: () => !!x.isOff, isOn: x.isOn === undefined ? undefined : () => !!x.isOn, icon: x.icon, words: x.words, href: x.href, run: x.run })
     return [
-      ...groups.value.flatMap(({ id, name, items }) => items.map((x) => commandOf(id === 'Selected' ? 'Selected' : name, x))),
+      ...groups.value.flatMap(({ id, name, items }) => items.map((x) => commandOf(id === 'selected' ? 'Selected' : name, x, id === 'windows'))),
       ...views.value.map((x) => commandOf('View', x)),
       ...editor.commands.all.value,
     ]
