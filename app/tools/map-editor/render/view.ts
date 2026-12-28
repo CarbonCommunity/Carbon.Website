@@ -361,6 +361,8 @@ export class EditorView {
     })
     watch([() => editor.route.isDrawing, () => editor.logic.isDrawing, editor.tool], () => this.setPoints([]))
     watch([editor.tool, () => editor.place.path, () => editor.place.custom, () => editor.place.isScatter, editor.client], () => void this.loadGhost())
+    // What is in the hand got its size before these were changed.
+    watch([() => editor.place.minScale, () => editor.place.maxScale], ([least, most]) => (this.size = Math.min(most, Math.max(least, this.size))))
     watch([() => editor.place.path, () => editor.place.custom, editor.client], async ([path, custom, client]) => {
       editor.seat.value = custom?.land ? { path: custom.id, stamp: custom.land, prefab: null } : null
       if (custom) return
