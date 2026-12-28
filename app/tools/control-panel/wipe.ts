@@ -51,7 +51,9 @@ const londonHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London',
 function wipeIn(year: number, month: number) {
   const first = new Date(Date.UTC(year, month, 1, 19))
   first.setUTCDate(1 + ((4 - first.getUTCDay() + 7) % 7))
-  return first.getTime() - (Number(londonHour.format(first)) - 19) * 3_600_000
+  // Not `format`: other languages write a word behind the hour.
+  const hour = Number(londonHour.formatToParts(first).find((x) => x.type === 'hour')!.value)
+  return first.getTime() - (hour - 19) * 3_600_000
 }
 
 /** When the monthly update of Rust wipes every server next, in milliseconds. */

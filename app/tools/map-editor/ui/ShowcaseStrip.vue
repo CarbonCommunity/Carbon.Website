@@ -98,7 +98,7 @@ function openItemMenu(event: MouseEvent, x: Item, isAtPointer = false) {
   const own = items.value.filter((y) => ids.has(y.id))
   const isMany = ids.size > 1
   const { isVideo } = showcase
-  openMenu(event, isMany ? `${ids.size} ${word(2)}` : x.name, [
+  openMenu(event, isMany ? `${ids.size} ${word(ids.size)}` : x.name, [
     { name: 'Rename', key: 'F2', icon: Pencil, isOff: isMany, run: () => void startNaming('item', x.id) },
     { name: 'Duplicate', icon: Copy, run: () => duplicate(ids) },
     { name: 'Set to this view', icon: RefreshCw, isOff: isMany || !showcase.isAway, run: () => void setToView() },
@@ -133,7 +133,7 @@ function openFolderMenu(event: MouseEvent, { folder, items: own }: FolderGroup<I
         ]
       : [{ name: `Make the pictures of this folder`, icon: Camera, starts: true, isOff: isEmpty || !studio.value, run: () => make(own) }]),
     { name: 'Delete the folder', about: isEmpty ? undefined : `Its ${word(2)} stay`, icon: Trash2, starts: true, run: () => removeFolder(folder.id, false) },
-    ...(isEmpty ? [] : [{ name: `Delete it with ${own.length === 1 ? `its ${word()}` : `its ${own.length} ${word(2)}`}`, icon: Trash2, run: () => removeFolder(folder.id, true) }]),
+    ...(isEmpty ? [] : [{ name: `Delete it with ${own.length === 1 ? `its ${word()}` : `its ${own.length} ${word(own.length)}`}`, icon: Trash2, run: () => removeFolder(folder.id, true) }]),
   ], isAtPointer)
 }
 

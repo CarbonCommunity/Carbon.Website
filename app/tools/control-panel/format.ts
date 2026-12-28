@@ -10,20 +10,25 @@ export const clock = (seconds: number) => short.format(seconds * 1000)
 export const day = (seconds: number) => onlyDay.format(seconds * 1000)
 export const date = (seconds: number) => long.format(seconds * 1000)
 
+const unit = (unit: string) => new Intl.NumberFormat('en-US', { style: 'unit', unit, unitDisplay: 'narrow' })
+const units = { day: unit('day'), hour: unit('hour'), minute: unit('minute'), second: unit('second') }
+/** "3d". German has "12 Min." and "5 Sek.", which are too long and look like the end of a sentence. */
+const inUnit = (value: number, name: keyof typeof units) => units[name].format(value).replace('Min.', 'min').replace('Sek.', 's').replace(/\.$/, '')
+
 /** "3d 4h", "12m 5s": the two largest parts. */
 export function duration(seconds: number) {
   const parts = [
-    [Math.floor(seconds / 86400), 'd'],
-    [Math.floor(seconds / 3600) % 24, 'h'],
-    [Math.floor(seconds / 60) % 60, 'm'],
-    [Math.floor(seconds) % 60, 's'],
+    [Math.floor(seconds / 86400), 'day'],
+    [Math.floor(seconds / 3600) % 24, 'hour'],
+    [Math.floor(seconds / 60) % 60, 'minute'],
+    [Math.floor(seconds) % 60, 'second'],
   ] as const
   const first = parts.findIndex(([value]) => value > 0)
-  if (first < 0) return '0s'
+  if (first < 0) return inUnit(0, 'second')
   return parts
     .slice(first, first + 2)
     .filter(([value]) => value > 0)
-    .map(([value, unit]) => value + unit)
+    .map(([value, name]) => inUnit(value, name))
     .join(' ')
 }
 

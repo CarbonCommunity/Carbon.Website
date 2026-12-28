@@ -4,7 +4,7 @@
  */
 import { spawn } from 'node:child_process'
 import { cpSync, existsSync, mkdirSync, rmSync, writeFileSync } from 'node:fs'
-import { availableParallelism, totalmem } from 'node:os'
+import { availableParallelism, freemem } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { runnerImport } from 'vite'
@@ -21,16 +21,20 @@ if (!languages.includes('en')) throw new Error('English has to be built, too.')
 // Reading the file above makes Vite think of all this as development.
 const { NODE_ENV: _, ...env } = process.env
 
+const running = new Set()
 function build(language) {
   const begin = Date.now()
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, [join(root, 'node_modules/nuxt/bin/nuxt.mjs'), 'build'], { cwd: root, env: { ...env, SITE_LANGUAGE: language }, stdio: ['ignore', 'pipe', 'pipe'] })
+    running.add(child)
     let log = ''
     for (const stream of [child.stdout, child.stderr]) stream.on('data', (data) => (log += data))
     child.on('error', reject)
     child.on('exit', (code) => {
+      running.delete(child)
       if (code) {
         console.error(log)
+        for (const other of running) other.kill()
         return reject(new Error(`The build in "${language}" failed.`))
       }
       for (const line of new Set(log.split('\n').filter((x) => /\bWARN\b|warning/i.test(x)))) console.warn(`${language}: ${line.trim()}`)
@@ -40,8 +44,8 @@ function build(language) {
   })
 }
 
-// Each takes about 3 GB and two cores.
-const atOnce = Math.max(1, Math.min(languages.length, Math.floor(availableParallelism() / 2), Math.floor(totalmem() / 5e9)))
+// Each takes about 5 GB and two cores. What others need for their work stays free.
+const atOnce = Math.max(1, Math.min(languages.length, Math.floor(availableParallelism() / 2), Math.floor(freemem() / 6e9)))
 const waiting = [...languages]
 await Promise.all(Array.from({ length: atOnce }, async () => {
   while (waiting.length) await build(waiting.shift())

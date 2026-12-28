@@ -48,8 +48,8 @@ const levels = computed(() => sculpt.mode === 'flatten' || sculpt.mode === 'heig
       <RangeField v-if="sculpt.mode === 'shore'" v-model="sculpt.beach" label="Width of the beach" :min="5" :max="150" :least="1" :most="WHOLE_MAP" unit="m" />
       <div v-if="levels" class="named"><span>Changes</span><div class="segments" role="group" aria-label="Which ground changes">
         <button type="button" :aria-pressed="sculpt.fill === 'both'" @click="sculpt.fill = 'both'">All</button>
-        <button type="button" :aria-pressed="sculpt.fill === 'up'" title="Only fills what is lower" @click="sculpt.fill = 'up'">Lower</button>
-        <button type="button" :aria-pressed="sculpt.fill === 'down'" title="Only cuts off what is higher" @click="sculpt.fill = 'down'">Higher</button>
+        <button type="button" :aria-pressed="sculpt.fill === 'up'" title="Only fills what is lower" @click="sculpt.fill = 'up'">Low ground</button>
+        <button type="button" :aria-pressed="sculpt.fill === 'down'" title="Only cuts off what is higher" @click="sculpt.fill = 'down'">High ground</button>
       </div></div>
       <label v-if="sculpt.mode === 'flatten'" class="check" title="Goes on with the slope there is where you press, instead of level"><input v-model="sculpt.followsSlope" type="checkbox" /> Keep the slope</label>
       <BrushFields :is-hard="sculpt.mode === 'ramp'" :is-plain="sculpt.mode === 'ramp'"><label class="check" title="Objects on it go up and down with the ground"><input v-model="sculpt.movesObjects" type="checkbox" /> Move objects too</label><label class="check" :title="COAST"><input v-model="sculpt.movesCoast" type="checkbox" /> Move the coast too</label></BrushFields>

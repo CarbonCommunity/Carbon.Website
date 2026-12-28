@@ -160,7 +160,8 @@ export function take(folder: string, language: Language, paths: string[]) {
       }
       const message = all.get(`${area}\0${key}`)
       if (!message) continue
-      const translation = manyLines(text!)
+      // Editors and people drop the space at the end of a line, and the next word would stick to it. Chinese has none.
+      const translation = manyLines(text!) + (key.endsWith(' ') && language !== 'zh' && !/\s$/.test(text!) ? ' ' : '')
       const fault = check(message, translation, language)
       if (fault) problems.push(`${id}\t${fault}\n\t${oneLine(key)}\n\t${text}`)
       else {

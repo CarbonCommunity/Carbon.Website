@@ -102,7 +102,7 @@ import BuildHand from './ui/BuildHand.vue'
 import BuildWheel from './ui/BuildWheel.vue'
 import { onBuildKey } from './ui/build-keys'
 import VersionsWindow from './ui/VersionsWindow.vue'
-import { Workspace } from './ui/workspace'
+import { STRIP, Workspace } from './ui/workspace'
 
 const editor = new Editor()
 provide(editorKey, editor)
@@ -746,7 +746,7 @@ async function saveAlone(isNew: boolean) {
   const isLast = await alone.save(isNew)
   if (!isLast) return
   const { value: count } = alone.count
-  savedNote.value = count ? `Saved, also the ${count === 1 ? 'one' : count.toLocaleString('en-US')} on the map` : 'Saved'
+  savedNote.value = !count ? 'Saved' : count === 1 ? 'Saved, also the one on the map' : `Saved, also the ${count.toLocaleString('en-US')} on the map`
   setTimeout(() => (savedNote.value = ''), 5000)
 }
 
@@ -1119,7 +1119,7 @@ function toggleMenu() {
 </script>
 
 <template>
-  <div ref="root" class="map-editor" :class="{ whole: document && !isStarting && !isLeaving }" @dragover.prevent @drop.prevent="onDrop">
+  <div ref="root" class="map-editor" :style="{ '--strip': `${STRIP}px` }" :class="{ whole: document && !isStarting && !isLeaving }" @dragover.prevent @drop.prevent="onDrop">
     <h1 class="sr-only">Map Editor</h1>
     <div ref="layer" class="workspace" :class="{ fitted: isFitted }">
       <div ref="canvas" class="canvas" :style="isFitted ? { left: `${picture.x}px`, top: `${picture.y}px`, width: `${picture.width}px`, height: `${picture.height}px` } : undefined" />

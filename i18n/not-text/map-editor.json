@@ -85,6 +85,9 @@
     "White",
     "Invisible"
   ],
+  "app/tools/map-editor/model/routes.ts": [
+    "[hierarchy:road|trail]"
+  ],
   "app/tools/map-editor/model/rust-maker.ts": [
     "Arid",
     "Temperate",

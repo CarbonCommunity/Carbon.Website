@@ -20,6 +20,12 @@ body {
   text-rendering: optimizeLegibility;
 }
 
+/* Chinese breaks between any two characters, also inside a word. A title has room to break at a space or comma. */
+:lang(zh) :is(h1, h2, h3) {
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
 h1,
 h2,
 h3,

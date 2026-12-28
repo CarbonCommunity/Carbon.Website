@@ -280,9 +280,9 @@ export function collectScript(code: string, also: ReadonlySet<string> = NONE, of
   return messages
 }
 
-/** The locale numbers and dates are written in. */
-const LOCALE = /(\.toLocale(?:Date|Time)?String\(\s*|new Intl\.(?:NumberFormat|DateTimeFormat|DisplayNames|ListFormat|RelativeTimeFormat)\(\s*\[?)(['"])en(?:-US|-GB)?\2/g
-export const withLocale = (code: string, locale: string) => code.replace(LOCALE, (_, call: string, quote: string) => `${call}${quote}${locale}${quote}`)
+/** The locale numbers and dates are written in. The English site leaves some of them to the browser, a translated one has them all in its language. */
+const LOCALE = /(\.toLocale(?:Date|Time)?String\(\s*|new Intl\.(?:NumberFormat|DateTimeFormat|DisplayNames|ListFormat|RelativeTimeFormat)\(\s*\[?)(?:(['"])en(?:-US|-GB)?\2|undefined\b|\[\]|(?=\)))/g
+export const withLocale = (code: string, locale: string) => code.replace(LOCALE, (_, call: string, quote = "'") => `${call}${quote}${locale}${quote}`)
 
 // ---------- Vue templates ----------
 

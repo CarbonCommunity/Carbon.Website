@@ -133,10 +133,12 @@ async function leave(isKept: boolean) {
 }
 
 .range > span {
+  display: -webkit-box;
   overflow: hidden;
   padding-right: 4px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.1;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .scrub {
