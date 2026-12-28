@@ -47,6 +47,10 @@
   "app/tools/control-panel/files/scroll-marks.ts": [
     "cm-scroll-mark is-error"
   ],
+  "app/tools/control-panel/format.ts": [
+    "Min.",
+    "Sek."
+  ],
   "app/tools/control-panel/map-labels.ts": [
     "{FONT_SIZE}px {fontFamily}"
   ],
