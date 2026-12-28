@@ -29,7 +29,7 @@ interface Kept {
   finished: string[]
 }
 
-const nothing = (): Since => ({ turned: 0, flown: 0, walked: 0, grids: new Set(), brushed: 0, hadShift: false, hadAlt: false, added: 0, changed: 0, drawn: 0, bent: 0, undone: false, saved: false })
+const nothing = (): Since => ({ turned: 0, flown: 0, walked: 0, grids: new Set(), brushed: 0, hadShift: false, hadAlt: false, added: 0, changed: 0, drawn: 0, bent: 0, looks: 0, undone: false, saved: false })
 
 /** Runs the lessons: watches the map while someone follows one, and tells when a step is done. Costs nothing otherwise. */
 export class Guide {
@@ -58,7 +58,7 @@ export class Guide {
   private readonly drawing = new Set<GridName>()
   private readonly at = new Vector3()
   private readonly ahead = new Vector3()
-  private readonly was = { at: new Vector3(), ahead: new Vector3(), isSet: false }
+  private readonly was = { at: new Vector3(), ahead: new Vector3(), isSet: false, look: '' }
 
   constructor(
     private readonly editor: Editor,
@@ -195,6 +195,10 @@ export class Guide {
     const { since, was, at, ahead } = this
     const view = this.viewOf()
     if (!view) return
+    const { state } = this.editor.build
+    const look = `${state.grade}/${state.skins[state.grade]}`
+    if (was.isSet && look !== was.look) since.looks++
+    was.look = look
     const { position, target } = view.pose
     at.fromArray(position)
     ahead.fromArray(target).sub(at).normalize()
