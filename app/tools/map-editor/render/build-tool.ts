@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { MapScene } from '../../control-panel/map3d/render/map-scene'
 import type { HeldShape } from '../../control-panel/map3d/render/shapes'
-import { Placing, REACH, type Spot } from '../../building/placing'
+import { Placing, RAISED, REACH, type Spot } from '../../building/placing'
 import { Solids } from '../../building/solids'
 import type { Editor } from '../editor'
 import type { Vec3 } from '../format/world-file'
@@ -12,12 +12,12 @@ import { BlockGhost } from './block-ghost'
 
 /** Looking at nothing, sockets this far away are still found (m). */
 const SKY = 120
+/** How far in front of the eyes a block is on foot, as long as nothing is closer (m). */
+const ARM = 4
 /** The mouse went this far on foot, and picks a part of the wheel (pixels). */
 const PULL = 24
 /** It never goes farther from the middle, so turning back is quick. */
 const LONGEST = 160
-/** The right button was held for the wheel, and not only pressed (ms). */
-const HOLD = 260
 
 /** What the tool needs of the view it is part of. */
 interface Stage {
@@ -39,7 +39,8 @@ export class BuildTool {
   private solids: Solids | null = null
   private spot: Spot | null = null
   private last = ''
-  private wheelSince = 0
+  /** The right button is down. */
+  private isHeld = false
 
   constructor(private readonly stage: Stage) {
     this.ghost = new BlockGhost(stage.scene.root, stage.hold)
@@ -82,17 +83,22 @@ export class BuildTool {
     const { origin, direction } = this.stage.ray()
     const { state } = build
     const look = build.look.value!
-    const distance = at ? Math.hypot(at[0] - origin.x, at[1] - origin.y, at[2] - origin.z) : SKY
+    const isOnFoot = scene.walking
+    const seen = at ? Math.hypot(at[0] - origin.x, at[1] - origin.y, at[2] - origin.z) : SKY
+    // On foot it floats in front of the hands when nothing is closer, so looking up or down sets how high it stands.
+    const isFloating = isOnFoot && seen > ARM
+    const distance = isFloating ? ARM : seen
+    const lift = isOnFoot ? state.lift - RAISED : state.lift
     const key = [origin.x, origin.y, origin.z, direction.x, direction.y, direction.z, distance, state.path, look.path, state.turns, state.lift, state.isFree, state.color, blocks.version, this.solids?.version].join()
     if (key === this.last) return
     this.last = key
-    const aim = { from: origin.toArray(), way: direction.toArray(), distance, isGround: !!at && (state.isFree || this.stage.isOnGround(at)) }
-    const reach = scene.walking ? REACH : Infinity
-    let spot = scene.walking && distance > REACH ? null : this.placing.find(block, aim, state.turns * (block.turn || 90), state.lift, reach)
+    const aim = { from: origin.toArray(), way: direction.toArray(), distance, isGround: isFloating || (!!at && (state.isFree || this.stage.isOnGround(at))) }
+    let spot = this.placing.find(block, aim, state.turns * (block.turn || 90), lift, isOnFoot ? REACH : Infinity)
     // What only goes onto others is shown all the same, so there is something in the hand.
-    if (!spot && at && !(scene.walking && distance > REACH)) {
+    const held = isFloating ? origin.clone().addScaledVector(direction, ARM).toArray() : at
+    if (!spot && held) {
       const turn = new THREE.Quaternion().setFromAxisAngle(new THREE.Vector3(0, 1, 0), Math.atan2(direction.x, direction.z) + state.turns * (block.turn || 90) * THREE.MathUtils.DEG2RAD)
-      spot = { block, position: [at[0], at[1] + state.lift, at[2]], rotation: [turn.x, turn.y, turn.z, turn.w], problem: 'Goes onto other blocks' }
+      spot = { block, position: [held[0], held[1] + lift, held[2]], rotation: [turn.x, turn.y, turn.z, turn.w], problem: 'Goes onto other blocks' }
     }
     this.spot = spot
     build.problem.value = (!state.isFree && spot?.problem) || ''
@@ -123,9 +129,10 @@ export class BuildTool {
   /** The right button: opens the menu of what is in the hand. */
   async openWheel(isOther: boolean) {
     const { editor, scene } = this.stage
-    this.wheelSince = performance.now()
+    this.isHeld = true
     if (!this.isHammering) return editor.build.openWheel(isOther ? 'grades' : 'blocks', null, scene.walking)
     const key = await this.stage.pick()
+    if (scene.walking && !this.isHeld) return
     if (key !== null && editor.blocks.built.get(key)) editor.build.openWheel('grades', key, scene.walking)
   }
 
@@ -140,9 +147,11 @@ export class BuildTool {
     build.wheel.value = { ...wheel, pull: next, picked: far > PULL ? sliceAt(wheel.slices, next.x, next.y) : wheel.picked }
   }
 
-  /** The right button came up again. Held down, that picks what it is on. */
+  /** On foot it's only open for as long as the right button is held. As in the game, letting go changes nothing. */
   letGo() {
-    if (performance.now() - this.wheelSince > HOLD) this.finish()
+    this.isHeld = false
+    const { wheel } = this.stage.editor.build
+    if (wheel.value?.pull) wheel.value = null
   }
 
   finish() {

@@ -7,7 +7,7 @@ import { isOnZones } from '../model/zone-actions'
 export const useHints = (editor: Editor, isWalking: Ref<boolean>, isNoclip: Ref<boolean>) => computed<[string, string][]>(() => {
   const { route, logic, sculpt, paint, tool, place, gizmo, build } = editor
   if (isNoclip.value) return [['W A S D', 'fly through anything'], ['Shift', 'faster'], ['Space', 'up'], ['C', 'slower'], ['L', 'light'], ['O', 'walk again'], ['Esc', 'stop walking']]
-  if (tool.value === 'build' && build.wheel.value) return [['Move', 'to one of them'], ['Click', 'take it'], ['Q E', 'skins'], ['Esc', 'close']]
+  if (tool.value === 'build' && build.wheel.value) return [['Move', 'to one of them'], ['Click', 'take it'], ['Q E', 'skins'], build.wheel.value.pull ? ['Let go', 'close'] : ['Esc', 'close']]
   if (isWalking.value && tool.value === 'build') return [['W A S D', 'walk'], ['Click', build.state.mode === 'plan' ? 'build' : 'change it'], ['Right button', 'the menu'], ['Q E', 'skins'], ['R', 'turn'], ['Shift right', build.state.mode === 'plan' ? 'materials' : 'the menu'], ['G', 'step out of the body']]
   if (isWalking.value) return [['W A S D', 'walk'], ['Shift', 'run'], ['Space', 'jump'], ['C', 'crouch'], ['L', 'light'], ['E', 'open doors'], ['Tab', 'clothes'], ['O', 'noclip'], ['G', 'step out of the body']]
   if (logic.isDrawing && logic.tab === 'zones' && editor.zones.shape !== 'outline') return [['Drag', editor.zones.shape === 'sphere' ? 'from the middle outward' : 'from one corner to the other'], ['Esc', 'cancel']]

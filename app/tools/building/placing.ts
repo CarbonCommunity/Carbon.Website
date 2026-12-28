@@ -31,6 +31,8 @@ const BEHIND = 0.6
 const LOOKED = 240
 /** Metres. The game has arms this long. */
 export const REACH = 5
+/** How far out of the ground the first foundation of a base stands (m). In the game it's about this much for someone who looks straight ahead. */
+export const RAISED = 0.9
 /** Walls closer than this to a foundation they aren't connected to are too close (m). */
 const TOO_CLOSE = 1.49
 /** What only touches is fine (m). */
@@ -134,9 +136,24 @@ export class Placing {
     const own = block.sockets.find((x) => x.kind === 'terrain')
     if (!own || !isGround || !Number.isFinite(distance)) return null
     const [x, y, z] = plus(from, [way[0] * distance, way[1] * distance, way[2] * distance])
-    const spot: Spot = { block, rotation: times(around(yawOf(way)), around(turn)), position: [x, y + lift, z] }
+    const rotation = times(around(yawOf(way)), around(turn))
+    const spot: Spot = { block, rotation, position: [x, this.heightFor(own, rotation, [x, y + lift, z]), z] }
     const problem = this.failsChecks(spot, own.checks) ? GROUND : this.problemOf(spot, own)
     return problem ? { ...spot, problem } : spot
+  }
+
+  /** As high as wanted, or as close to that as it goes on a slope: with its feet in the ground, and its floor out of it. */
+  private heightFor(own: BlockSocket, rotation: Turn, [x, y, z]: Three) {
+    let [least, most] = [-Infinity, Infinity]
+    for (const { kind, at, wants } of own.checks) {
+      if (kind !== 'ground') continue
+      const from = rotate(rotation, at)
+      const ground = this.world.ground(x + from[0], z + from[2])
+      if (ground === null) continue
+      if (wants) most = Math.min(most, ground - from[1] - TOUCHING)
+      else least = Math.max(least, ground - from[1])
+    }
+    return least <= most ? Math.min(most, Math.max(least, y)) : y
   }
 
   failsChecks(spot: Placed, checks: PlaceCheck[]): boolean {

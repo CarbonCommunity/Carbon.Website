@@ -1,5 +1,6 @@
 import { computed, reactive, shallowReactive, shallowRef } from 'vue'
 import type { AssetClient } from '../../rust-files/client'
+import { RAISED } from '../../building/placing'
 import { drawnPicture } from '../../rust-files/render/drawn-picture'
 import type { Block, BlockLook } from '../../rust-files/building/blocks'
 import type { Vec3 } from '../format/world-file'
@@ -56,7 +57,7 @@ export class Build {
     /** How often it was turned. */
     turns: 0,
     /** How far out of the ground the first foundation stands (m). */
-    lift: 0,
+    lift: RAISED,
     /** Puts blocks anywhere, whatever the game would say. */
     isFree: false,
   })

@@ -278,6 +278,8 @@ export class EditorView {
     window.addEventListener('keyup', this.onHeld)
     canvas.addEventListener('pointermove', this.onMove)
     document.addEventListener('mousemove', this.onPull)
+    document.addEventListener('mousedown', this.onMouse)
+    document.addEventListener('mouseup', this.onMouse)
     // Not only on the canvas: the name of a monument can lie under the pointer by then, and the stroke would never end.
     window.addEventListener('pointerup', this.onUp)
     canvas.addEventListener('pointercancel', this.onUp)
@@ -1012,7 +1014,6 @@ export class EditorView {
 
   private readonly onUp = (event: PointerEvent) => {
     const { press, document, gizmoPress } = this
-    if (event.button === 2 && this.editor.build.wheel.value?.pull) this.builder.letGo()
     if (event.button !== 0) return
     this.gizmoPress = null
     if (gizmoPress && !event.shiftKey && !event.ctrlKey && !event.metaKey && Math.hypot(event.clientX - gizmoPress.x, event.clientY - gizmoPress.y) <= CLICK) {
@@ -1109,11 +1110,16 @@ export class EditorView {
   private buildOnFoot(event: PointerEvent) {
     // The first click only takes the mouse.
     if (document.pointerLockElement !== this.scene.renderer.domElement) return
-    const { value: wheel } = this.editor.build.wheel
-    if (wheel && event.button === 0) this.builder.finish()
-    else if (wheel) this.editor.build.wheel.value = null
-    else if (event.button === 0) void this.build()
+    if (this.editor.build.wheel.value) return
+    if (event.button === 0) void this.build()
     else if (event.button === 2) void this.builder.openWheel(event.shiftKey)
+  }
+
+  /** With one button held down, only these are told about another one. */
+  private readonly onMouse = ({ type, button }: MouseEvent) => {
+    if (!this.scene.walking || !this.builder.isActive) return
+    if (type === 'mouseup' && button === 2) this.builder.letGo()
+    else if (type === 'mousedown' && button === 0 && this.editor.build.wheel.value) this.builder.finish()
   }
 
   private readonly onPull = (event: MouseEvent) => this.scene.isLookHeld && this.builder.pull(event.movementX, event.movementY)
@@ -2750,6 +2756,8 @@ export class EditorView {
     document.removeEventListener('pointerlockchange', this.onLock)
     window.removeEventListener('keydown', this.onHeld)
     document.removeEventListener('mousemove', this.onPull)
+    document.removeEventListener('mousedown', this.onMouse)
+    document.removeEventListener('mouseup', this.onMouse)
     window.removeEventListener('keyup', this.onHeld)
     this.doors?.dispose()
     this.brushes.dispose()
