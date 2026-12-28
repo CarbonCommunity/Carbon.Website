@@ -9,8 +9,9 @@ import { randomFrom } from '../terrain/noise'
 
 /** Metres a side of the parts it grows in. The same as the cells the scene loads things in. */
 const CELL = 96
-/** How long it may grow in a frame (ms), and how long after a change of the land it starts again. */
+/** How long it may grow in a frame (ms), the same while people wait for it, and how long after a change of the land it starts again. */
 const SHARE = 3
+const SHARE_WAITING = 30
 const PAUSE = 500
 
 /** Metres a side of the largest map that gets more of everything, and how finely a map is looked over for what suits. */
@@ -109,8 +110,13 @@ export class GrowthLayer {
     return this.cells.get(cell)?.get(path) ?? []
   }
 
+  /** There is more to come. */
+  get isGrowing() {
+    return this.isShown && this.waiting.size > 0 && this.rules.length > 0
+  }
+
   /** Grows a little more, from here outwards. */
-  update(x: number, z: number) {
+  update(x: number, z: number, isPatient = false) {
     const start = performance.now()
     if (!this.waiting.size || !this.rules.length || start - this.changed < PAUSE) return
     const near = ([cx, cz]: [number, number]) => (cx + CELL / 2 - x) ** 2 + (cz + CELL / 2 - z) ** 2
@@ -121,7 +127,7 @@ export class GrowthLayer {
       const plants = this.grow(...at)
       this.cells.set(cell, plants)
       for (const path of new Set([...(old?.keys() ?? []), ...plants.keys()])) this.onChange(path, cell)
-      if (performance.now() - start > SHARE) return
+      if (performance.now() - start > (isPatient ? SHARE_WAITING : SHARE)) return
     }
   }
 

@@ -40,6 +40,7 @@ const PART_REACH = 12
 const UNREAD_REACH = 45
 /** How long changes may take in a frame (ms). */
 const FLUSH_SHARE = 4
+const FLUSH_WAITING = 30
 /** Metres between the places cells are looked up at. No cell is smaller. */
 const CELL_STEP = 90
 const largest = (scale: readonly number[]) => Math.max(Math.abs(scale[0]), Math.abs(scale[1]), Math.abs(scale[2]))
@@ -309,6 +310,11 @@ export class ObjectLayer {
     }
   }
 
+  /** Changes are on their way to the scene. */
+  get isBusy() {
+    return this.isStreaming && (this.dirty.size > 0 || this.busy.size > 0)
+  }
+
   /** What changed goes to the scene. Of a lot, as much as fits in this many ms, and the rest with the next frames. */
   private flush(share: number) {
     const { loader } = this
@@ -333,7 +339,7 @@ export class ObjectLayer {
   }
 
   update(seconds: number) {
-    this.flush(FLUSH_SHARE)
+    this.flush(this.scene.isWaiting ? FLUSH_WAITING : FLUSH_SHARE)
     this.effects?.update(seconds, () => this.placedEffects())
     // Which prefabs draw nothing only turns out as they are read.
     if (this.isStreaming && performance.now() - this.checked > 2000) {
