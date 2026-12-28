@@ -1,6 +1,11 @@
+import { prefabId } from '../../server/protocol'
 import type { MapDocument } from './document'
 import type { MapObject } from './objects'
 import { type Prefabs, readableName } from './prefabs'
+
+/** What map makers place to give something a name on the map. The name is its category. */
+const MARKER = 'assets/bundled/prefabs/modding/volumes_and_triggers/monument_marker.prefab'
+export const MARKER_ID = prefabId(MARKER)
 
 /** Whether an object can have its name on the map: monuments and the markers map makers place. */
 export const isLabelled = (object: MapObject | null) => !!object && !/^(Decor|River \d+|Road \d+|Powerline \d+|Rail \d+|Dungeon|DungeonBase)$/.test(object.category)

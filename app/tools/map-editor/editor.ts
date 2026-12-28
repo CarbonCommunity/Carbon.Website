@@ -16,9 +16,10 @@ import { addCustomPrefab, type CustomPrefab, customPrefabs } from './model/custo
 import type { MapDocument } from './model/document'
 import type { LogicItem, ObjectOptions, WireColor } from './model/logic'
 import type { MapObject } from './model/objects'
-import { ownIn, type PlacedOwn } from './model/own-placed'
+import { groupsIn, ownOf, type PlacedOwn } from './model/own-placed'
 import { categoryOf, isUseful } from './model/kinds'
 import { NOTE_COLORS, pickedNote } from './model/notes'
+import { MARKER_ID } from './model/named'
 import { Prefabs, readableName } from './model/prefabs'
 import type { RouteKind } from './model/routes'
 import { FOV, type Look, type Scene, type Shot, type Still } from './model/showcase'
@@ -211,19 +212,24 @@ export class Editor {
     return out
   })
 
-  /** Which of someone's own prefabs with land of their own are selected as a whole. */
-  readonly ownWithLand = computed<PlacedOwn[]>(() => {
-    const { value: document } = this.document
+  /** The same objects can have been saved with different land. Then it's the one that has the most of what lies there now. */
+  readonly betterOwn = (list: PlacedOwn[]) => {
+    const landed = list.filter((x) => x.prefab.land)
+    if (!landed.length) return list[0]
+    const fits = landed.filter(({ prefab, place }) => Math.abs(footingOf(prefab.land!, { ...place, prefab: 0, category: '' }, this.document.value!)?.by ?? Infinity) < 1.5)
+    return (fits.length ? fits : landed).reduce((a, b) => (b.prefab.land!.radius > a.prefab.land!.radius ? b : a))
+  }
+
+  /** Which of someone's own prefabs are selected as a whole. */
+  readonly ownPlaced = computed<PlacedOwn[]>(() => {
     const { value: selected } = this.selected
-    const landed = customPrefabs.value.filter((x) => x.land)
-    if (!document || !landed.length || selected.length > MOST_MATCHED) return []
-    // The same objects were saved with different land: the most of what lies there now.
-    const better = (list: PlacedOwn[]) => {
-      const fits = list.filter(({ prefab, place }) => Math.abs(footingOf(prefab.land!, { ...place, prefab: 0, category: '' }, document)?.by ?? Infinity) < 1.5)
-      return (fits.length ? fits : list).reduce((a, b) => (b.prefab.land!.radius > a.prefab.land!.radius ? b : a))
-    }
-    return ownIn(selected, landed, (x) => this.prefabs.shown(x), better).filter((x) => this.withGroups([x.objects[0].key]).size === x.objects.length)
+    const groups = groupsIn(customPrefabs.value.length && selected.length <= MOST_MATCHED ? selected : [])
+    if (!groups.size) return []
+    const { objects: all } = this.document.value!
+    const whole = groupsIn([...this.withGroups(selected.map((x) => x.key))].map((key) => all.get(key)!))
+    return [...groups].flatMap(([key, objects]) => (whole.get(key)!.length === objects.length && ownOf(key, objects, customPrefabs.value, (x) => this.prefabs.shown(x), this.betterOwn)) || [])
   })
+  readonly ownWithLand = computed(() => this.ownPlaced.value.filter((x) => x.prefab.land))
 
   setDocument(document: MapDocument | null) {
     this.selection.value = new Set()
@@ -545,7 +551,7 @@ export class Editor {
         for (const part of spawned.get(path) ?? []) pieces.push({ prefab: prefabId(part.path), category: 'Decor', ...placeOfMatrix(new Matrix4().fromArray(part.matrix).premultiply(place)), scale: [1, 1, 1] })
       }
       // The map only has a name for whole monuments.
-      if (MONUMENT.test(path)) pieces.push({ prefab: prefabId(MARKER), category: readableName(path), position: object.position, rotation: [0, 0, 0], scale: [1, 1, 1] })
+      if (MONUMENT.test(path)) pieces.push({ prefab: MARKER_ID, category: readableName(path), position: object.position, rotation: [0, 0, 0], scale: [1, 1, 1] })
       return pieces
     })
   }
@@ -804,7 +810,6 @@ const NEAREST_LOOK = 4
 /** What the camera looks at where a shape isn't known. */
 const LIKELY_OBJECT = new Box3(new Vector3(-1.1, 0, -1.1), new Vector3(1.1, 2.6, 1.1))
 const LIKELY_MONUMENT = new Box3(new Vector3(-60, 0, -60), new Vector3(60, 30, 60))
-const MARKER = 'assets/bundled/prefabs/modding/volumes_and_triggers/monument_marker.prefab'
 
 export function middleOf(objects: { position: Vec3 }[]): Vec3 {
   const min = [Infinity, Infinity, Infinity]

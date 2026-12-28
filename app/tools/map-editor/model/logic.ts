@@ -1,6 +1,7 @@
 import type { Vec3 } from '../format/world-file'
 import { type Showcase, type ShowcaseFile, type ShowcaseLogo, readShowcase, showcaseFile } from './showcase'
 import { type MapNote, type NoteFile, noteFile, readNotes } from './notes'
+import { runsOf } from './runs'
 import { type MapZone, type ZoneFile, zoneFile, zoneItem } from './zones'
 
 /**
@@ -227,6 +228,9 @@ export interface LogicFile {
   notes?: NoteFile[]
   /** The objects whose scale someone chose. Carbon tells players the size of those the server spawns. */
   scaled?: number[]
+  /** Only for the editor: which objects and paths somebody put on the map after it was made or opened, as runs. */
+  added?: number[]
+  addedPaths?: number[]
 }
 
 export interface Placed {
@@ -236,6 +240,7 @@ export interface Placed {
   scale: Vec3
   isScaled?: boolean
   group?: number
+  isAdded?: boolean
 }
 
 const round = (value: number) => Math.round(value * 1000) / 1000
@@ -276,7 +281,7 @@ export function unpackLogic(text: string): LogicItem[] {
   return packed.items.map((x: any) => (x.pictures ? { ...x, pictures: picturesAt(x.pictures, packed.pictures) } : x))
 }
 
-export function logicFile(items: Iterable<LogicItem>, objects: Placed[]): LogicFile {
+export function logicFile(items: Iterable<LogicItem>, objects: Placed[], paths: { isAdded?: boolean }[] = []): LogicFile {
   const index = new Map(objects.map((x, i) => [x.key, i]))
   const ref = (key: number): ObjectRef | null => {
     const at = index.get(key)
@@ -343,6 +348,10 @@ export function logicFile(items: Iterable<LogicItem>, objects: Placed[]): LogicF
   if (groups.size) file.groups = [...groups.values()]
   const scaled = objects.flatMap((x, i) => (x.isScaled && x.scale.some((v) => v !== 1) ? [i] : []))
   if (scaled.length) file.scaled = scaled
+  const added = runsOf(objects.length, (i) => !!objects[i].isAdded)
+  if (added.length) file.added = added
+  const addedPaths = runsOf(paths.length, (i) => !!paths[i].isAdded)
+  if (addedPaths.length) file.addedPaths = addedPaths
   return file
 }
 

@@ -5,6 +5,7 @@ import { prefabId } from '../../server/protocol'
 import type { Editor } from '../editor'
 import type { Vec3 } from '../format/world-file'
 import { categoryOf, isUseful, kindOf } from '../model/kinds'
+import { MARKER_ID } from '../model/named'
 import { lookAtNote, noteName, notesIn } from '../model/notes'
 import { readableName, searchNamed } from '../model/prefabs'
 import { routeColor, routeKind, routeLabel } from '../model/routes'
@@ -29,7 +30,6 @@ export interface Found {
   score: number
 }
 
-const MARKER = prefabId('assets/bundled/prefabs/modding/volumes_and_triggers/monument_marker.prefab')
 const MOST = 60
 /** What the game draws from far away instead of the real thing. Hardly anybody wants to place it. */
 const FAR = /hlod|lighting|_lod\d/
@@ -65,7 +65,7 @@ export function placesOn(editor: Editor): Place[] {
   const counts = new Map<number, number>()
   for (const { key, prefab, category, position } of document.objects.values()) {
     counts.set(prefab, (counts.get(prefab) ?? 0) + 1)
-    const isMarker = prefab === MARKER
+    const isMarker = prefab === MARKER_ID
     const path = prefabs.pathOf(prefab)
     // Not every map file calls them monuments.
     if (!isMarker && !(path && categoryOf(path) === 'Monument')) continue

@@ -15,6 +15,8 @@ export interface MapObject {
   isScaled?: boolean
   /** Objects with the same group are selected together. */
   group?: number
+  /** Somebody put it on the map after that was made or opened. What came with the map doesn't have it. */
+  isAdded?: boolean
   /** What RustEdit has wires or settings for. */
   old?: OldLink
 }

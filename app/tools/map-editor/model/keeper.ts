@@ -110,8 +110,8 @@ export class MapKeeper {
     if (unsaved.lists) {
       unsaved.lists = false
       const lists = await flatten(document, breathe)
-      const { objects, keys, groups, scaled } = lists
-      this.send({ type: 'lists', lists }, [objects.ids, objects.places, objects.category, keys, groups, scaled].map((x) => x.buffer as ArrayBuffer))
+      const { objects, keys, groups, scaled, added } = lists
+      this.send({ type: 'lists', lists }, [objects.ids, objects.places, objects.category, keys, groups, scaled, added!].map((x) => x.buffer as ArrayBuffer))
       await breathe()
     }
     for (const grid of GRID_NAMES) {
@@ -144,6 +144,7 @@ async function flatten(document: MapDocument, breathe: () => Promise<void>): Pro
   const keys = new Uint32Array(count)
   const groups = new Uint32Array(count)
   const scaled = new Uint8Array(count)
+  const added = new Uint8Array(count)
   const { ids, places, category, categories } = objects
   const known = new Map<string, number>()
   for (let i = 0; i < count; i++) {
@@ -156,6 +157,7 @@ async function flatten(document: MapDocument, breathe: () => Promise<void>): Pro
     keys[i] = object.key
     groups[i] = object.group ?? 0
     scaled[i] = object.isScaled ? 1 : 0
+    added[i] = object.isAdded ? 1 : 0
     const at = i * 9
     for (let k = 0; k < 3; k++) {
       places[at + k] = position[k]
@@ -164,5 +166,5 @@ async function flatten(document: MapDocument, breathe: () => Promise<void>): Pro
     }
     if ((i & 1023) === 1023) await breathe()
   }
-  return { objects, keys, groups, scaled, paths, logic, old, isTouched }
+  return { objects, keys, groups, scaled, added, paths, logic, old, isTouched }
 }

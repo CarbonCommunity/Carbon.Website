@@ -15,7 +15,9 @@ export interface MapLists {
   keys: Uint32Array
   groups: Uint32Array
   scaled: Uint8Array
-  paths: FilePath[]
+  /** Whether someone put it there after the map was made or opened. Maps that were kept earlier don't have it. */
+  added?: Uint8Array
+  paths: (FilePath & { isAdded?: boolean })[]
   /** The logic items, as JSON. */
   logic: string
   /** What RustEdit has in the map, for where everything is now. */
@@ -106,7 +108,7 @@ export class MapCopy {
   }
 
   private extra(): FileMap | null {
-    const { objects, keys, groups, scaled, logic, isTouched } = this.lists
+    const { objects, keys, groups, scaled, added, paths, logic, isTouched } = this.lists
     // A map that was only opened and saved doesn't get rules of the editor's own.
     if (this.isFromFile && !isTouched && !this.order.includes(LOGIC_MAP)) return null
     const { places, ids } = objects
@@ -117,9 +119,10 @@ export class MapCopy {
       scale: [places[i * 9 + 6], places[i * 9 + 7], places[i * 9 + 8]],
       isScaled: scaled[i] === 1,
       group: groups[i] || undefined,
+      isAdded: added?.[i] === 1,
     }))
     const items = unpackLogic(logic)
-    return { name: LOGIC_MAP, data: new TextEncoder().encode(JSON.stringify(logicFile(items, placed))) }
+    return { name: LOGIC_MAP, data: new TextEncoder().encode(JSON.stringify(logicFile(items, placed, paths))) }
   }
 
   /** Keeps it in the browser. Only what changed since the last time is written. */

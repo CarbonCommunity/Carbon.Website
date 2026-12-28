@@ -85,13 +85,8 @@ function placeIn(objects: MapObject[], known: Map<number, number[]>, { objects: 
   return best
 }
 
-/**
- * Finds which groups are one of somebody's own prefabs. The map only knows groups, so this also works for a map that was
- * opened again, for copies, and for what somebody else placed. `better` decides between prefabs that are the same but for
- * their land.
- */
-export function ownIn(objects: MapObject[], prefabs: CustomPrefab[], shown: Shown, better: (list: PlacedOwn[]) => PlacedOwn = (list) => list[0]): PlacedOwn[] {
-  if (!prefabs.length) return []
+/** What is grouped, by the group. */
+export function groupsIn(objects: Iterable<MapObject>) {
   const groups = new Map<number, MapObject[]>()
   for (const object of objects) {
     if (object.group === undefined) continue
@@ -99,15 +94,46 @@ export function ownIn(objects: MapObject[], prefabs: CustomPrefab[], shown: Show
     if (group) group.push(object)
     else groups.set(object.group, [object])
   }
-  return [...groups].flatMap(([key, members]) => {
-    const known = byPrefab(members)
-    const found = prefabs.flatMap((prefab): PlacedOwn[] => {
-      const place = prefab.objects.length ? placeIn(members, known, prefab, shown) : null
-      return place ? [{ prefab, objects: members, place: { ...placeOfMatrix(place.matrix), key }, ...place }] : []
-    })
-    if (!found.length) return []
-    const most = Math.max(...found.map((x) => x.share))
-    const same = found.filter((x) => x.share === most)
-    return [same.length > 1 ? better(same) : same[0]]
+  return groups
+}
+
+type Better = (list: PlacedOwn[]) => PlacedOwn
+
+/**
+ * Which of somebody's own prefabs a group is. The map only knows groups, so this also works for a map that was opened
+ * again, for copies, and for what somebody else placed. `better` decides between prefabs that are the same but for their land.
+ */
+export function ownOf(key: number, objects: MapObject[], prefabs: CustomPrefab[], shown: Shown, better: Better): PlacedOwn | null {
+  const known = byPrefab(objects)
+  const found = prefabs.flatMap((prefab): PlacedOwn[] => {
+    const place = prefab.objects.length ? placeIn(objects, known, prefab, shown) : null
+    return place ? [{ prefab, objects, place: { ...placeOfMatrix(place.matrix), key }, ...place }] : []
   })
+  if (!found.length) return null
+  const most = Math.max(...found.map((x) => x.share))
+  const same = found.filter((x) => x.share === most)
+  return same.length > 1 ? better(same) : same[0]
+}
+
+/** Finds all of them on a map. Groups that are still the same aren't looked at again, as this goes on while the map is edited. */
+export class OwnFinder {
+  private prefabs: CustomPrefab[] = []
+  private known = new Map<number, { objects: MapObject[]; own: PlacedOwn | null }>()
+
+  constructor(private readonly shown: Shown, private readonly better: Better) {}
+
+  find(groups: Map<number, MapObject[]>, prefabs: CustomPrefab[]) {
+    const before = prefabs === this.prefabs ? this.known : null
+    this.prefabs = prefabs
+    this.known = new Map()
+    const out: PlacedOwn[] = []
+    if (!prefabs.length) return out
+    for (const [key, objects] of groups) {
+      let known = before?.get(key)
+      if (known?.objects.length !== objects.length || known.objects.some((x, i) => x !== objects[i])) known = { objects, own: ownOf(key, objects, prefabs, this.shown, this.better) }
+      this.known.set(key, known)
+      if (known.own) out.push(known.own)
+    }
+    return out
+  }
 }

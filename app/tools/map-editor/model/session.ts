@@ -2,6 +2,7 @@ import { onScopeDispose, watch } from 'vue'
 import type { Editor, ToolId } from '../editor'
 import type { Pose } from '../../control-panel/map3d/render/navigation'
 import type { MapDocument } from './document'
+import { placesIn, runsOf } from './runs'
 
 /** How a map was left: the camera, the tool and what is selected. The map itself is in the draft, and how the tools are set goes for every map. */
 export interface Session {
@@ -57,26 +58,14 @@ const settingsOf = ({ gizmo, snap, brush, limits, sculpt, paint, view, place, ro
 const routesOf = (document: MapDocument, kind: string) => [...document.logic.values()].filter((x) => x.kind === kind && (x.kind !== 'bradley' || x.nodes.length > 1))
 const placeIn = (keys: Iterable<number>, key: number | null) => (key === null ? -1 : [...keys].indexOf(key))
 
-/** Which of the map's objects these are: from, how many, from, how many... */
-function rangesOf(document: MapDocument, picked: ReadonlySet<number>) {
-  const out: number[] = []
-  if (!picked.size) return out
-  let i = 0
-  for (const key of document.objects.keys()) {
-    if (picked.has(key)) {
-      if (out.length && out.at(-2)! + out.at(-1)! === i) out[out.length - 1]++
-      else out.push(i, 1)
-    }
-    i++
-  }
-  return out
+/** Which of the map's objects these are. */
+function keptOf(document: MapDocument, picked: ReadonlySet<number>) {
+  if (!picked.size) return []
+  const keys = [...document.objects.keys()]
+  return runsOf(keys.length, (i) => picked.has(keys[i]))
 }
 
-function inRanges(keys: number[], ranges: number[] = []) {
-  const out = new Set<number>()
-  for (let i = 0; i < ranges.length; i += 2) for (const key of keys.slice(ranges[i], ranges[i] + ranges[i + 1])) out.add(key)
-  return out
-}
+const keysIn = (keys: number[], runs?: number[]) => new Set([...placesIn(runs, keys.length)].map((i) => keys[i]))
 
 export function sessionOf(editor: Editor, document: MapDocument, camera: Pose | null): Session {
   const item = editor.logic.key === null ? undefined : document.logic.get(editor.logic.key)
@@ -86,13 +75,13 @@ export function sessionOf(editor: Editor, document: MapDocument, camera: Pose | 
     revision: document.revision.value,
     camera,
     tool: editor.tool.value,
-    objects: rangesOf(document, editor.selection.value),
+    objects: keptOf(document, editor.selection.value),
     path: placeIn(document.paths.keys(), editor.route.key),
     route: item ? { kind: item.kind, index: routesOf(document, item.kind).indexOf(item) } : null,
     wired: placeIn(document.objects.keys(), editor.logic.object),
     nodes: [...editor.nodes.value],
-    hidden: rangesOf(document, editor.hidden.value),
-    locked: rangesOf(document, editor.locked.value),
+    hidden: keptOf(document, editor.hidden.value),
+    locked: keptOf(document, editor.locked.value),
   }
 }
 
@@ -152,9 +141,9 @@ export function restoreSession(editor: Editor, document: MapDocument, session: S
   // The numbers only mean the same things in the same lists.
   if (session.revision !== document.revision.value) return
   const keys = [...document.objects.keys()]
-  editor.hidden.value = inRanges(keys, session.hidden)
-  editor.locked.value = inRanges(keys, session.locked)
-  editor.selection.value = inRanges(keys, session.objects)
+  editor.hidden.value = keysIn(keys, session.hidden)
+  editor.locked.value = keysIn(keys, session.locked)
+  editor.selection.value = keysIn(keys, session.objects)
   editor.route.key = [...document.paths.keys()][session.path] ?? null
   editor.logic.key = session.route ? routesOf(document, session.route.kind)[session.route.index]?.key ?? null : null
   editor.logic.object = keys[session.wired] ?? null

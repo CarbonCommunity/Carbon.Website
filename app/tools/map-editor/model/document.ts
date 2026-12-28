@@ -8,11 +8,14 @@ import { FLOOR, GRID_NAMES, type GridName, type Grids, gridsOf, HEIGHT, type Rec
 import type { MapKeeper } from './keeper'
 import { LOGIC_MAP, type LogicFile, type LogicItem, logicItems } from './logic'
 import { type MapObject, objectsOf } from './objects'
+import { placesIn, runsOf } from './runs'
 import { isRustEdit, linkThings, type OldThing, type RustEditData, sameThings } from './rustedit-data'
 import { type CellChange, cellsOf, swapTiles, takeCells, type TileChange, TileRecorder } from './tiles'
 
 export interface MapPathItem extends FilePath {
   key: number
+  /** Somebody drew it. The others came with the map. */
+  isAdded?: boolean
 }
 
 /** What the document keeps lists of. */
@@ -54,6 +57,9 @@ export interface SharedLists {
   /** Place in the list and group. */
   groups: [number, number][]
   scaled: number[]
+  /** Which objects and paths didn't come with the map, as runs. Whoever has an older editor open doesn't send it. */
+  added?: number[]
+  addedPaths?: number[]
   /** What RustEdit has in the map, also what was taken out, as that can come back. */
   old: { key: number; name: string; data: string; things?: string[]; isIn: boolean }[]
   /** Place in the list, thing and set. */
@@ -175,6 +181,7 @@ export class MapDocument {
       made.forEach((x, i) => {
         x.group = group
         x.isScaled = objects[i].isScaled
+        x.isAdded = true
       })
       for (const item of logic ? giveLogic(logic, objects, made, this.nextKey, this.logic.values()) : []) this.logic.set(item.key, item)
     }
@@ -192,6 +199,9 @@ export class MapDocument {
       for (const i of group) if (objects[i]) objects[i].group = id
     }
     for (const i of file.scaled ?? []) if (objects[i]) objects[i].isScaled = true
+    for (const i of placesIn(file.added, objects.length)) objects[i].isAdded = true
+    const paths = [...this.paths.values()]
+    for (const i of placesIn(file.addedPaths, paths.length)) paths[i].isAdded = true
     const keys = objects.map((x) => x.key)
     for (const item of logicItems(file, keys, this.nextKey)) this.logic.set(item.key, item)
   }
@@ -203,12 +213,14 @@ export class MapDocument {
 
   // ---------- Joining someone ----------
 
-  private takeShared(file: WorldFile, { objects: keys, paths, logic, groups, scaled, old, links, firstKey }: SharedLists) {
+  private takeShared(file: WorldFile, { objects: keys, paths, logic, groups, scaled, added, addedPaths, old, links, firstKey }: SharedLists) {
     let at = 0
     const objects = objectsOf(file.objects, () => keys[at++])
     file.paths.forEach((path, i) => this.paths.set(paths[i], { ...path, key: paths[i] }))
     for (const [i, group] of groups) objects[i].group = group
     for (const i of scaled) objects[i].isScaled = true
+    for (const i of placesIn(added, objects.length)) objects[i].isAdded = true
+    for (const i of placesIn(addedPaths, paths.length)) this.paths.get(paths[i])!.isAdded = true
     for (const item of logic) this.logic.set(item.key, item)
     for (const { key, name, data, things, isIn } of old) {
       const map: RustEditData = { key, name, data: Uint8Array.from(atob(data), (x) => x.charCodeAt(0)) }
@@ -224,6 +236,7 @@ export class MapDocument {
   /** What belongs to the file for someone who joins. Each call gives another range of keys. */
   sharedLists(): SharedLists {
     const objects = [...this.objects.values()]
+    const paths = [...this.paths.values()]
     let last = this.lastKey
     for (const list of [this.objects, this.paths, this.logic]) for (const key of list.keys()) last = Math.max(last, key)
     this.ranges = Math.max(this.ranges, Math.floor(last / KEY_RANGE)) + 1
@@ -233,6 +246,8 @@ export class MapDocument {
       logic: [...this.logic.values()],
       groups: objects.flatMap((x, i): [number, number][] => (x.group === undefined ? [] : [[i, x.group]])),
       scaled: objects.flatMap((x, i) => (x.isScaled ? [i] : [])),
+      added: runsOf(objects.length, (i) => !!objects[i].isAdded),
+      addedPaths: runsOf(paths.length, (i) => !!paths[i].isAdded),
       old: [...this.knownOld.values()].map(({ key, name, data, things }) => ({ key, name, data: textOfBytes(data), things: things?.map((x) => x.id), isIn: this.old.has(key) })),
       links: objects.flatMap((x, i): [number, string, number][] => (this.isKnown(x) ? [[i, x.old!.thing.id, x.old!.set]] : [])),
       firstKey: this.ranges * KEY_RANGE,
@@ -398,11 +413,12 @@ export class MapDocument {
       const items: ItemChange[] = []
       const note = (key: number, after: Kinds[K] | null) => {
         const before = list.get(key) ?? null
+        const id = `${kind}|${key}`
+        const known = this.open!.items.get(id)
+        if (after) markAdded(kind, before ?? known?.before ?? null, after)
         if (after) list.set(key, after)
         else list.delete(key)
         items.push({ kind, key, before, after })
-        const id = `${kind}|${key}`
-        const known = this.open!.items.get(id)
         if (known) known.after = after
         else this.open!.items.set(id, { kind, key, before, after })
       }
@@ -547,6 +563,13 @@ export class MapDocument {
     const length = Math.hypot(dx, 1, dz)
     return [dx / length, 1 / length, dz / length]
   }
+}
+
+/** What wasn't there before is marked for good, and so is another prefab in the place of one that was. */
+function markAdded(kind: Kind, before: Kinds[Kind] | null, after: Kinds[Kind]) {
+  if (kind !== 'objects' && kind !== 'paths') return
+  const [was, now] = [before, after] as [Partial<MapObject> | null, MapObject]
+  if (!was || was.isAdded || was.prefab !== now.prefab) now.isAdded = true
 }
 
 /** As base64, a part at a time, as a call only takes so many arguments. */
