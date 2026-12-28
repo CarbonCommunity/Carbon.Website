@@ -6,6 +6,7 @@ import type { Vec3 } from '../format/world-file'
 import type { PrefabFacts } from '../../rust-files/catalog'
 import type { NpcProfile } from '../model/logic'
 import { readableName } from '../model/prefabs'
+import { WHOLE_MAP } from '../model/ranges'
 import { fitsLand, onlyParts } from '../terrain/monument-land'
 import { MONUMENT, type MonumentSeat, seatOf } from '../terrain/monument-seat'
 import { shapeLand } from '../check/footing'
@@ -195,7 +196,7 @@ const takesLand = ref(false)
 const landReach = ref(0)
 watch(takesLand, (isOn) => isOn && (landReach.value = Math.min(400, Math.ceil(editor.reachOfSelected.value + 10))))
 function saveAs() {
-  editor.saveAsPrefab(name.value.trim() || 'My prefab', takesLand.value ? Math.min(400, Math.max(5, landReach.value || 0)) : 0)
+  editor.saveAsPrefab(name.value.trim() || 'My prefab', takesLand.value ? landReach.value : 0)
   takesLand.value = false
   isNaming.value = false
   name.value = ''
@@ -266,7 +267,7 @@ function saveAs() {
         </form>
         <template v-if="isNaming">
           <label class="check" title="Goes under it wherever you place it, and on new maps the generator makes"><input v-model="takesLand" type="checkbox" /> With the land around it</label>
-          <RangeField v-if="takesLand" v-model="landReach" label="How far" :min="5" :max="400" unit="m" />
+          <RangeField v-if="takesLand" v-model="landReach" label="How far" :min="5" :max="400" :least="1" :most="WHOLE_MAP" unit="m" />
         </template>
       </section>
 

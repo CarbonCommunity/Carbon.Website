@@ -2,6 +2,8 @@
 import { CopyPlus, Dices, FileImage, Trash2 } from '@lucide/vue'
 import { computed, inject, onMounted, ref, useTemplateRef } from 'vue'
 import { editorKey } from '../editor'
+import { FLOOR, HEIGHT } from '../model/grids'
+import { WHOLE_MAP } from '../model/ranges'
 import { readHeights } from '../model/height-tasks'
 import { stampOf } from '../terrain/height-map'
 import { LANDFORMS, type StampMode } from '../terrain/landforms'
@@ -56,9 +58,9 @@ async function read(event: Event) {
     <p v-if="problem" class="note problem" role="alert">{{ problem }}</p>
     <p class="note" role="status">{{ stamp.isCopying ? 'Drag a circle around the land to copy.' : 'Click to stamp it. Or press and drag to size and turn it first, with Ctrl for its height.' }}</p>
     <section>
-      <RangeField v-model="stamp.radius" label="Size" :min="4" :max="700" unit="m" title="Shift and the wheel, or hold S and move sideways" />
-      <RangeField v-model="stamp.height" label="Height" :min="1" :max="500" :step="0.5" unit="m" title="Ctrl and the wheel, or hold S and move up and down" />
-      <RangeField v-model="stamp.turn" label="Turn (R)" :min="0" :max="359" unit="°" title="R turns it by 15°, Alt and the wheel by 5°" />
+      <RangeField v-model="stamp.radius" label="Size" :min="4" :max="700" :least="1" :most="WHOLE_MAP" unit="m" title="Shift and the wheel, or hold S and move sideways" />
+      <RangeField v-model="stamp.height" label="Height" :min="1" :max="500" :least="0.1" :most="HEIGHT" :step="0.5" unit="m" title="Ctrl and the wheel, or hold S and move up and down" />
+      <RangeField v-model="stamp.turn" label="Turn (R)" :min="0" :max="359" :least="-360" :most="360" unit="°" title="R turns it by 15°, Alt and the wheel by 5°" />
       <RangeField v-model="stamp.fade" label="Soft edge" :min="0" :max="1" :step="0.01" :scale="100" unit="%" />
       <div class="named"><span>Changes land</span><div class="segments" role="group" aria-label="How it goes together with the land">
         <button v-for="x in MODES" :key="x.id" type="button" :aria-pressed="stamp.mode === x.id" :title="x.about" @click="stamp.mode = x.id">{{ x.name }}</button>
@@ -67,7 +69,7 @@ async function read(event: Event) {
     <section>
       <template v-if="stamp.mode !== 'add'">
         <label class="check" title="Else it stands on the ground around it"><input v-model="stamp.standsOnSea" type="checkbox" /> Set its bottom</label>
-        <RangeField v-if="stamp.standsOnSea" v-model="stamp.base" label="Bottom at" :min="-100" :max="400" unit="m" />
+        <RangeField v-if="stamp.standsOnSea" v-model="stamp.base" label="Bottom at" :min="-100" :max="400" :least="FLOOR" :most="FLOOR + HEIGHT" unit="m" />
       </template>
       <label class="check" title="Mountains become holes, and holes mountains"><input v-model="stamp.isFlipped" type="checkbox" /> Upside down</label>
       <label v-if="landform?.id === 'lake'" class="check" title="Fresh water almost up to the rim, and the game knows it’s a lake"><input v-model="stamp.isFilled" type="checkbox" /> Fill with water</label>

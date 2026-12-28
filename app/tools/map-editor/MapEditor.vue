@@ -70,6 +70,7 @@ import MapPanel from './ui/MapPanel.vue'
 import MainMenu from './ui/MainMenu.vue'
 import { useMenus } from './ui/menus'
 import ObjectsPanel from './ui/ObjectsPanel.vue'
+import { held } from './model/ranges'
 import PrefabsPanel from './ui/PrefabsPanel.vue'
 import QuickPrefab from './ui/QuickPrefab.vue'
 import CompareWindow from './ui/CompareWindow.vue'
@@ -972,7 +973,7 @@ function onOwnKey(event: KeyboardEvent, map: MapDocument) {
   else if (event.key === 'End') editor.drop()
   else if (event.key === 'Home') seeAll()
   else if (event.key === '[') brush.radius = Math.max(1, Math.round(brush.radius * 0.85))
-  else if (event.key === ']') brush.radius = Math.min(400, Math.ceil(brush.radius * 1.15))
+  else if (event.key === ']') brush.radius = held(Math.ceil(brush.radius * 1.15), brush.radius, 1, 400)
   else if (event.code === 'KeyF') editor.focusSelection()
   else if (event.code === 'KeyG') walk(true)
   else if (event.code === 'KeyM' && !event.shiftKey) toggleMap()

@@ -4,6 +4,7 @@ import { computed, inject } from 'vue'
 import { editorKey, type LogicTab } from '../editor'
 import { type BradleyPath, type Connection } from '../model/logic'
 import { readableName } from '../model/prefabs'
+import { MOST_MINUTES } from '../model/ranges'
 import { lengthOf } from '../model/routes'
 import LootFields from './LootFields.vue'
 import NpcFields from './NpcFields.vue'
@@ -116,7 +117,7 @@ function look(key: number) {
       <section v-if="bradley">
         <label class="named">Name <input class="field" :value="bradley.name" maxlength="40" @change="edit('Rename patrol', { name: ($event.target as HTMLInputElement).value.trim() || bradley.name })" /></label>
         <label class="check"><input type="checkbox" :checked="bradley.isLoop" @change="edit('Change patrol', { isLoop: ($event.target as HTMLInputElement).checked })" /> Closed loop</label>
-        <RangeField :model-value="bradley.respawnMinutes" label="New one after" :min="0" :max="240" unit="min" @update:model-value="(x) => edit('Change patrol', { respawnMinutes: x }, 'respawn')" />
+        <RangeField :model-value="bradley.respawnMinutes" label="New one after" :min="0" :max="240" :most="MOST_MINUTES" unit="min" @update:model-value="(x) => edit('Change patrol', { respawnMinutes: x }, 'respawn')" />
         <p class="note">{{ bradley.respawnMinutes ? 'Counted from when it was destroyed.' : 'At 0 it follows the server’s own setting, bradley.respawndelayminutes.' }}</p>
         <button type="button" class="button small danger" @click="remove('Delete patrol', bradley.key)"><Trash2 :size="15" /> Delete</button>
       </section>

@@ -34,7 +34,7 @@ onMounted(() => root.value?.focus({ preventScroll: true }))
     <label class="check" title="The map ends where the panels begin, instead of going on below them. There is less to draw"><input v-model="isFitted" type="checkbox" /> Fit between the panels</label>
     <slot name="note" />
     <div class="fields">
-      <RangeField v-if="view.zones" v-model="view.zoneRange" label="Volumes up to" :min="50" :max="FAR_ZONES" :step="50" unit="m" title="How far away they are drawn. All the way up shows all of them" />
+      <RangeField v-if="view.zones" v-model="view.zoneRange" label="Volumes up to" :min="50" :max="FAR_ZONES" :least="1" :step="50" unit="m" title="How far away they are drawn. All the way up shows all of them" />
       <RangeField v-model="hour" label="Time of day" :min="0" :max="24" :step="0.25" is-clock />
       <slot name="time" />
       <WeatherField v-model="weather" />

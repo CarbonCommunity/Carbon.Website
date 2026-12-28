@@ -8,6 +8,7 @@ import { categoryOf, isUseful, kindOf } from '../model/kinds'
 import { MARKER_ID } from '../model/named'
 import { lookAtNote, noteName, notesIn } from '../model/notes'
 import { readableName, searchNamed } from '../model/prefabs'
+import { WHOLE_MAP } from '../model/ranges'
 import { routeColor, routeKind, routeLabel } from '../model/routes'
 import type { Command } from './commands'
 import { fit, wordsOf } from './find'
@@ -124,7 +125,7 @@ function numberOf(editor: Editor, query: string): Found[] {
   const value = whole + (minutes ?? 0) / 60
   const set = (name: string, run: () => void, icon: Component): Found[] => [{ id: `set ${what}`, name, kind: 'Setting', icon, run, score: 150 }]
   if (what === 'size' || what === 'brush') {
-    const radius = Math.min(400, Math.max(1, value))
+    const radius = Math.min(WHOLE_MAP, Math.max(1, value))
     return set(`Brush size ${radius} m`, () => (editor.brush.radius = radius), Paintbrush)
   }
   if (what === 'strength') {

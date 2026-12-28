@@ -3,7 +3,7 @@ import { ImageUp, Trash2 } from '@lucide/vue'
 import { ref, useTemplateRef } from 'vue'
 import { makeLogo } from '../model/brand'
 import { urlOf } from '../model/pictures'
-import { CORNERS, type Corner, type Watermark } from '../model/showcase'
+import { CORNERS, type Corner, MARK_SIZE, type Watermark } from '../model/showcase'
 import RangeField from './RangeField.vue'
 import { useShowcase } from './use-showcase'
 
@@ -53,7 +53,7 @@ const isOn = (event: Event) => (event.target as HTMLInputElement).checked
     <template v-if="mark.kind !== 'none'">
       <label v-if="mark.kind === 'text'" class="named">Name <input class="field" type="text" maxlength="200" :placeholder="name" :value="mark.text" @input="emit('change', { text: textOf($event) }, 'mark-text')" /></label>
       <label class="named">Where <select class="field" :value="mark.corner" @change="emit('change', { corner: textOf($event) as Corner })"><option v-for="x in CORNERS" :key="x" :value="x">{{ x[0].toUpperCase() + x.slice(1) }}</option></select></label>
-      <RangeField :model-value="mark.size" label="Size" :min="0.01" :max="0.5" :step="0.005" :scale="100" unit="%" @update:model-value="(value) => emit('change', { size: value }, 'mark-size')" />
+      <RangeField :model-value="mark.size" label="Size" :min="MARK_SIZE.least" :max="MARK_SIZE.most" v-bind="MARK_SIZE.typed" :step="0.005" :scale="100" unit="%" @update:model-value="(value) => emit('change', { size: value }, 'mark-size')" />
       <RangeField :model-value="mark.opacity" label="Strength" :min="0.05" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => emit('change', { opacity: value }, 'mark-opacity')" />
       <template v-if="isForAll">
         <label class="check"><input type="checkbox" :checked="mark.onPictures" @change="emit('change', { onPictures: isOn($event) })" /> On pictures</label>

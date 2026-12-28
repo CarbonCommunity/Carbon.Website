@@ -6,7 +6,7 @@ import { BIOMES, GROUNDS, TOPOLOGIES } from '../model/layers'
 import { LOOKS } from '../terrain/looks'
 import { type PaintLayer, paintAll } from '../terrain/paint'
 import { applyRules } from '../terrain/landscape'
-import { GRID_NAMES, wholeOf } from '../model/grids'
+import { FLOOR, GRID_NAMES, HEIGHT, wholeOf } from '../model/grids'
 import BrushFields from './BrushFields.vue'
 import RangeField from './RangeField.vue'
 
@@ -89,7 +89,7 @@ function runRules() {
       </div>
       <p class="note">{{ topology?.about ?? 'Several at once. Ctrl and click adds or takes one away.' }}</p>
     </template>
-    <RangeField v-else-if="paint.layer === 'water'" v-model="paint.waterLevel" label="Water height" :min="-10" :max="300" :step="0.1" unit="m" />
+    <RangeField v-else-if="paint.layer === 'water'" v-model="paint.waterLevel" label="Water height" :min="-10" :max="300" :least="FLOOR" :most="FLOOR + HEIGHT" :step="0.1" unit="m" />
 
     <p v-if="paint.layer !== 'look' && paint.layer !== 'topology'" class="note">{{ layer.about }}</p>
 

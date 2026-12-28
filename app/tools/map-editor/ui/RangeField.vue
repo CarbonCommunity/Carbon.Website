@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { computed, nextTick, ref, useTemplateRef } from 'vue'
+import { held } from '../model/ranges'
 
-/** A number between two others on a line: drag anywhere on it to change it, click it to type. */
-const props = withDefaults(defineProps<{ label: string; min: number; max: number; step?: number; unit?: string; /** Shown and typed this many times as large, for parts of 1 as percent. */ scale?: number; /** Hours, shown and typed as 17:30. */ isClock?: boolean }>(), { step: 1, unit: '', scale: 1 })
+/** A number between two others on a line: drag anywhere on it to change it, click it to type. What is typed can go past the ends of the line, up to `least` and `most`. */
+const props = withDefaults(defineProps<{ label: string; min: number; max: number; /** The least and the most that can be typed. Without them it's the ends of the line. */ least?: number; most?: number; /** There are no halves of it. */ isWhole?: boolean; step?: number; unit?: string; /** Shown and typed this many times as large, for parts of 1 as percent. */ scale?: number; /** Hours, shown and typed as 17:30. */ isClock?: boolean }>(), { step: 1, unit: '', scale: 1 })
 const value = defineModel<number>({ required: true })
 const input = useTemplateRef('input')
 const bar = useTemplateRef('bar')
 const isTyping = ref(false)
 const isDragging = ref(false)
-let drag: { x: number; value: number } | null = null
+let drag: { x: number; value: number; start: number } | null = null
 
 const shown = computed(() => {
   if (!props.isClock) return String(Math.round(value.value * props.scale * 1000) / 1000)
@@ -23,17 +24,18 @@ const fill = computed(() => {
   return { '--from': Math.min(from, to), '--to': Math.max(from, to), '--at': to }
 })
 
-function set(next: number) {
+/** `from` is where it was before: what was typed past the ends can come back from there. */
+function set(next: number, from = value.value) {
   const steps = Math.round((next - props.min) / props.step)
   // Steps such as 0.1 don't add up exactly.
   const exact = Number((props.min + steps * props.step).toFixed(6))
-  value.value = Math.min(props.max, Math.max(props.min, exact))
+  value.value = held(exact, from, props.min, props.max)
 }
 
 function down(event: PointerEvent) {
   if (event.button !== 0 || isTyping.value) return
   bar.value!.setPointerCapture(event.pointerId)
-  drag = { x: event.clientX, value: value.value }
+  drag = { x: event.clientX, value: value.value, start: value.value }
 }
 
 function move(event: PointerEvent) {
@@ -43,9 +45,9 @@ function move(event: PointerEvent) {
   isDragging.value = true
   const fine = event.shiftKey ? 0.1 : 1
   drag.value += ((moved * (props.max - props.min)) / bar.value!.clientWidth) * fine
-  drag.value = Math.min(props.max, Math.max(props.min, drag.value))
+  drag.value = held(drag.value, drag.start, props.min, props.max)
   drag.x = event.clientX
-  set(drag.value)
+  set(drag.value, drag.start)
 }
 
 function up() {
@@ -71,7 +73,8 @@ function finish(isKept: boolean) {
   const typed = input.value?.value.replace(',', '.') ?? ''
   const [whole, minutes = 0] = (props.isClock ? typed.split(':') : [typed]).map(Number)
   const number = (whole + minutes / 60) / props.scale
-  if (isKept && input.value?.value.trim() && Number.isFinite(number)) value.value = Math.min(props.max, Math.max(props.min, number))
+  if (!isKept || !input.value?.value.trim() || !Number.isFinite(number)) return
+  value.value = Math.min(props.most ?? props.max, Math.max(props.least ?? props.min, props.isWhole ? Math.round(number) : number))
 }
 
 async function press(event: KeyboardEvent) {
@@ -105,11 +108,11 @@ async function leave(isKept: boolean) {
       role="slider"
       tabindex="0"
       :aria-label="label"
-      :aria-valuemin="min * scale"
-      :aria-valuemax="max * scale"
+      :aria-valuemin="Math.min(min, value) * scale"
+      :aria-valuemax="Math.max(max, value) * scale"
       :aria-valuenow="value * scale"
       :aria-valuetext="`${shown} ${unit}`"
-      title="Drag to change, with Shift for small steps. Click to type."
+      :title="`Drag to change, with Shift for small steps. Click to type${least === undefined && most === undefined ? '' : ', also past the ends'}.`"
       @pointerdown="down"
       @pointermove="move"
       @pointerup="up"

@@ -2,6 +2,8 @@
 import { AlignCenterHorizontal, AlignCenterVertical, AlignEndHorizontal, AlignEndVertical, AlignStartHorizontal, AlignStartVertical, ArrowDownToLine, ArrowUpToLine, FlipHorizontal2, FlipVertical2, Layers, MoveHorizontal, MoveVertical, Rows3, UnfoldVertical, FoldVertical } from '@lucide/vue'
 import { type Component, computed, inject, onBeforeUnmount, watch } from 'vue'
 import { editorKey } from '../editor'
+import { MOST_COPIES } from '../model/arrange'
+import { FAR, SCALES } from '../model/ranges'
 import { lengthOf, routeKind, routeLabel } from '../model/routes'
 import RangeField from './RangeField.vue'
 
@@ -48,7 +50,7 @@ watch(() => props.tab, (value) => {
   if (value !== 'repeat' || !selected.value.length || selected.value.length > 200) return
   const box = selected.value.map((x) => editor.boundsOf(x)).reduce((all, x) => all.union(x))
   repeat.gap = Math.min(80, Math.max(0.5, Math.round((box.max.x - box.min.x) * 10) / 10))
-  repeat.radius = Math.min(150, Math.max(repeat.radius, Math.round(repeat.gap * 2)))
+  repeat.radius = Math.max(repeat.radius, Math.min(150, Math.round(repeat.gap * 2)))
 }, { immediate: true })
 
 const isRepeating = computed(() => props.tab === 'repeat')
@@ -76,15 +78,15 @@ watch(() => shuffle.maxSize, (value) => (shuffle.minSize = Math.min(shuffle.minS
       <label v-if="repeat.pattern === 'path'" class="named">Along
         <select v-model="repeat.path" class="field"><option v-if="!paths.length" :value="null">There is no road yet</option><option v-for="x in paths" :key="x.key" :value="x.key">{{ x.name }}, {{ routeLabel(routeKind(x)).toLowerCase() }}, {{ Math.round(lengthOf(x.nodes)).toLocaleString('en-US') }} m</option></select>
       </label>
-      <RangeField v-else v-model="repeat.count" label="How many" :min="2" :max="100" />
-      <RangeField v-if="repeat.pattern !== 'circle'" v-model="repeat.gap" label="One every" :min="0.5" :max="200" :step="0.1" unit="m" />
+      <RangeField v-else v-model="repeat.count" label="How many" :min="2" :max="100" :most="MOST_COPIES" is-whole />
+      <RangeField v-if="repeat.pattern !== 'circle'" v-model="repeat.gap" label="One every" :min="0.5" :max="200" :least="0.01" :most="FAR" :step="0.1" unit="m" />
       <template v-if="repeat.pattern === 'row'">
-        <RangeField v-model="repeat.direction" label="Direction" :min="0" :max="360" :step="5" unit="°" />
-        <RangeField v-model="repeat.rows" label="Rows" :min="1" :max="50" />
+        <RangeField v-model="repeat.direction" label="Direction" :min="0" :max="360" :least="-360" :step="5" unit="°" />
+        <RangeField v-model="repeat.rows" label="Rows" :min="1" :max="50" :most="MOST_COPIES" is-whole />
       </template>
-      <RangeField v-if="repeat.pattern === 'circle'" v-model="repeat.radius" label="Radius" :min="1" :max="300" :step="0.5" unit="m" />
+      <RangeField v-if="repeat.pattern === 'circle'" v-model="repeat.radius" label="Radius" :min="1" :max="300" :least="0" :most="FAR" :step="0.5" unit="m" />
       <template v-if="repeat.pattern === 'path'">
-        <RangeField v-model="repeat.aside" label="From its middle" :min="-60" :max="60" :step="0.5" unit="m" />
+        <RangeField v-model="repeat.aside" label="From its middle" :min="-60" :max="60" :least="-FAR" :most="FAR" :step="0.5" unit="m" />
         <label class="check"><input v-model="repeat.isBothSides" type="checkbox" /> On both sides</label>
       </template>
       <label v-if="repeat.pattern !== 'row'" class="check"><input v-model="repeat.turns" type="checkbox" /> {{ repeat.pattern === 'circle' ? 'Turn with the circle' : 'Turn with the road' }}</label>
@@ -93,9 +95,9 @@ watch(() => shuffle.maxSize, (value) => (shuffle.minSize = Math.min(shuffle.minS
     </template>
     <template v-if="tab === 'vary'">
       <RangeField v-model="shuffle.turn" label="Turn up to" :min="0" :max="180" unit="°" />
-      <RangeField v-model="shuffle.minSize" label="Smallest" :min="0.1" :max="5" :step="0.05" unit="×" />
-      <RangeField v-model="shuffle.maxSize" label="Largest" :min="0.1" :max="5" :step="0.05" unit="×" />
-      <RangeField v-model="shuffle.move" label="Move up to" :min="0" :max="50" :step="0.5" unit="m" />
+      <RangeField v-model="shuffle.minSize" label="Smallest" :min="0.1" :max="5" :least="SCALES.least" :most="SCALES.most" :step="0.05" unit="×" />
+      <RangeField v-model="shuffle.maxSize" label="Largest" :min="0.1" :max="5" :least="SCALES.least" :most="SCALES.most" :step="0.05" unit="×" />
+      <RangeField v-model="shuffle.move" label="Move up to" :min="0" :max="50" :most="FAR" :step="0.5" unit="m" />
       <button type="button" class="button small primary main" title="Click again for another try. Undo takes it back" @click="editor.shuffled()">Vary {{ selected.length === 1 ? 'it' : 'them' }}</button>
     </template>
   </div>

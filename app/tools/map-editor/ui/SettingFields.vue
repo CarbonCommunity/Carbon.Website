@@ -12,7 +12,7 @@ defineProps<{ group: SettingGroup }>()
     <h3 v-if="section.title">{{ section.title }}</h3>
     <template v-for="x in section.settings" :key="x.label">
       <template v-if="!x.isOff?.()">
-        <RangeField v-if="x.kind === 'range'" :model-value="x.get()" :label="x.label" :title="x.title" :min="x.min" :max="x.max" :step="x.step" :scale="x.scale" :unit="x.unit" @update:model-value="x.set" />
+        <RangeField v-if="x.kind === 'range'" :model-value="x.get()" :label="x.label" :title="x.title" :min="x.min" :max="x.max" :least="x.least" :most="x.most" :step="x.step" :scale="x.scale" :unit="x.unit" @update:model-value="x.set" />
         <label v-else-if="x.kind === 'switch'" class="check" :title="x.title"><input type="checkbox" :checked="x.get()" @change="x.set(($event.target as HTMLInputElement).checked)" /> {{ x.label }}</label>
         <label v-else-if="x.kind === 'list'" class="named" :title="x.title">{{ x.label }}
           <select class="field" :value="x.get()" @change="x.set(Number(($event.target as HTMLSelectElement).value))"><option v-for="y in x.options" :key="y.value" :value="y.value">{{ y.name }}</option></select>

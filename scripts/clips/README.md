@@ -23,6 +23,7 @@ The videos go to `site/public/map-editor`, and the steps with their times to `ap
 
 After a change to the editor:
 
-1. Run `npm run clips:check`.
-2. If a clip it names shows something that works differently now, change its scene and steps in `scenes.mjs`. If a tool does more or less than before, also change what `FeatureList.vue` says.
-3. Run `npm run clips` and look at the videos.
+1. Run `npm run clips:check`. It only compares files, so it also names clips that would look the same again.
+2. Leave those. A clip is only recorded again when a change is more than a detail and can be seen in it.
+3. If a clip shows something that works differently now, change its scene and steps in `scenes.mjs`. If a tool does more or less than before, also change what `FeatureList.vue` says.
+4. Record those clips with `npm run clips -- shape paint` and look at the videos.

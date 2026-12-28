@@ -2,6 +2,8 @@
 import { ArrowDownFromLine, ArrowUpFromLine, CloudRain, Dices, Equal, Mountain, MoveUpRight, Ruler, StairsArrowUpRight, TreePalm, Triangle, WavesHorizontal } from '@lucide/vue'
 import { computed, inject, ref, watch } from 'vue'
 import { editorKey } from '../editor'
+import { FLOOR, HEIGHT } from '../model/grids'
+import { WHOLE_MAP } from '../model/ranges'
 import BrushFields from './BrushFields.vue'
 import RangeField from './RangeField.vue'
 import StampFields from './StampFields.vue'
@@ -41,9 +43,9 @@ const levels = computed(() => sculpt.mode === 'flatten' || sculpt.mode === 'heig
         <button v-for="x in MODES" :key="x.id" type="button" :aria-pressed="sculpt.mode === x.id" :title="x.about" @click="sculpt.mode = x.id"><component :is="x.icon" /> {{ x.name }}</button>
       </div>
       <p class="note">{{ MODES.find((x) => x.id === sculpt.mode)?.about }}</p>
-      <RangeField v-if="sculpt.mode === 'height'" v-model="sculpt.height" label="Height" :min="-100" :max="480" :step="0.5" unit="m" title="Alt and click takes the height under the pointer" />
-      <RangeField v-if="sculpt.mode === 'terrace'" v-model="sculpt.step" label="Height of a step" :min="1" :max="60" :step="0.5" unit="m" />
-      <RangeField v-if="sculpt.mode === 'shore'" v-model="sculpt.beach" label="Width of the beach" :min="5" :max="150" unit="m" />
+      <RangeField v-if="sculpt.mode === 'height'" v-model="sculpt.height" label="Height" :min="-100" :max="480" :least="FLOOR" :most="FLOOR + HEIGHT" :step="0.5" unit="m" title="Alt and click takes the height under the pointer" />
+      <RangeField v-if="sculpt.mode === 'terrace'" v-model="sculpt.step" label="Height of a step" :min="1" :max="60" :least="0.1" :most="HEIGHT" :step="0.5" unit="m" />
+      <RangeField v-if="sculpt.mode === 'shore'" v-model="sculpt.beach" label="Width of the beach" :min="5" :max="150" :least="1" :most="WHOLE_MAP" unit="m" />
       <div v-if="levels" class="named"><span>Changes</span><div class="segments" role="group" aria-label="Which ground changes">
         <button type="button" :aria-pressed="sculpt.fill === 'both'" @click="sculpt.fill = 'both'">All</button>
         <button type="button" :aria-pressed="sculpt.fill === 'up'" title="Only fills what is lower" @click="sculpt.fill = 'up'">Lower</button>
