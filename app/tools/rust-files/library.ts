@@ -10,6 +10,7 @@ import { type AnimationInfo, fitClip, movesAny, pathsOfRig, pointsAlike, readAni
 import type { Catalog, Picture, PrefabFacts, Socket, Sound } from './catalog'
 import { type AssetKey, assetKey } from './unity/asset-database'
 import { backwards, endsOpen, type DoorData, type DoorMove, pickDoorClips, readDoorEffects, readSlidingDoor } from './door'
+import { dimmed, type EntityLooks, plainMaterial, splitState } from './entity-state'
 import { type EffectData, type EffectSound, readEffect, readEmitters } from './effect'
 import type { FontData } from './font'
 import { joined, type Nested } from './nested'
@@ -26,6 +27,7 @@ import { readStock, type Stock } from './stock'
 import { readZones, type Zone } from './zones'
 import { type GrowthRule, readGrowth, readSpawnRules, readSpread, type SpawnRule } from './spawn-rules'
 import { type PlacedPrefab, type PrefabStamp, readPlaced, readStamp, readWorldRules, type RuleSource, type WorldRules } from './world-rules'
+import { looksOf, readSwitches, stateOf, type Switches } from './unity/switches'
 import { mipByteSize, type TextureData } from './unity/texture'
 
 /** Level scene roots that the viewer draws itself (terrain, water, sky) or that hold no visuals. */
@@ -167,7 +169,8 @@ export abstract class AssetLibrary {
   abstract prefabRoot(path: string): Promise<{ file: AssetFile; root: AssetObject } | null>
   /** A mesh the way it was made. */
   protected abstract plainMesh(key: AssetKey): Promise<MeshData | null>
-  abstract material(key: AssetKey): Promise<MaterialData | null>
+  /** A material the way the game has it. */
+  protected abstract storedMaterial(key: AssetKey): Promise<MaterialData | null>
   abstract texture(key: AssetKey, maxSize: number): Promise<TextureData | null>
   /** "Assets/…/x.asset" → key. Only Unity needs to be told which bundle holds it. */
   abstract containerAsset(bundleName: string, assetPath: string): Promise<AssetKey | null>
@@ -203,6 +206,13 @@ export abstract class AssetLibrary {
   /** The path of a file by an object in it. Empty when it has none. */
   protected abstract pathOf(found: ResolvedAsset): Promise<string>
 
+  /** A material, which doesn't glow if its key says so. */
+  async material(key: AssetKey): Promise<MaterialData | null> {
+    const stored = plainMaterial(key)
+    const material = await this.storedMaterial(stored)
+    return material && stored !== key ? dimmed(material) : material
+  }
+
   /** A mesh, in the pose its key asks for. */
   async mesh(key: AssetKey): Promise<MeshData | null> {
     const asked = poseOf(key)
@@ -234,7 +244,7 @@ export abstract class AssetLibrary {
     const nested: Nested[] = []
     for (const { guid, matrix } of template.refs) {
       const path = await this.prefabOfGuid(guid, lower)
-      const found = path && path !== lower ? await this.prefab(path, withSkinned, depth + 1) : null
+      const found = path && path !== splitState(lower).path ? await this.prefab(path, withSkinned, depth + 1) : null
       if (found) nested.push({ template: found, matrix })
     }
     return joined(template, nested)
@@ -274,7 +284,7 @@ export abstract class AssetLibrary {
   async effect(path: string, isPart = false): Promise<EffectData | null> {
     if (isPart) {
       const emitters = (await this.prefab(path))?.emitters
-      const place = emitters && (await this.prefabRoot(path.toLowerCase()))
+      const place = emitters && (await this.prefabRoot(splitState(path.toLowerCase()).path))
       return place ? readEmitters(this.db, place.file, emitters) : null
     }
     const found = path.toLowerCase().endsWith('.prefab') ? await this.prefabRoot(path.toLowerCase()) : null
@@ -560,14 +570,36 @@ export abstract class AssetLibrary {
   }
 
   private async extractPrefab(lower: string, withSkinned: boolean): Promise<TemplateData | null> {
-    const found = await this.prefabRoot(lower)
+    const { path, flags } = splitState(lower)
+    const found = await this.prefabRoot(path)
+    const switches = found && flags !== null ? await this.switchesOf(path) : null
+    const state = switches ? await stateOf(found!.file, switches, flags!) : undefined
     // Ferrite leaves out the plain material models come with. Someone looking at one still wants to see its shape.
-    const withBare = withSkinned && !lower.endsWith('.prefab')
-    return found ? extractHierarchy(this.db, found.file, [found.root], lower, { keepRootTransform: false, withSkinned, withBare, playing: this.playingIn(found.file) }) : null
+    const withBare = withSkinned && !path.endsWith('.prefab')
+    return found ? extractHierarchy(this.db, found.file, [found.root], path, { keepRootTransform: false, withSkinned, withBare, playing: this.playingIn(found.file), state }) : null
   }
 
   private playingIn(file: AssetFile) {
-    return (animator: any) => readPlaying(this.db, file, animator, (key) => this.clip(key)).catch(() => null)
+    return (animator: any, told?: Map<string, number>) => readPlaying(this.db, file, animator, (key) => this.clip(key), told).catch(() => null)
+  }
+
+  private readonly switches = new Map<string, Promise<Switches | null>>()
+
+  private switchesOf(path: string) {
+    let pending = this.switches.get(path)
+    if (!pending) {
+      pending = this.prefabRoot(path).then((found) => found && readSwitches(this.db, found.file, found.root))
+      this.switches.set(path, pending)
+      // A read that failed isn't the last one.
+      pending.catch(() => this.switches.delete(path))
+    }
+    return pending
+  }
+
+  /** What the state of an entity changes about what its prefab looks like. Null when nothing does. */
+  async entityLooks(path: string): Promise<EntityLooks | null> {
+    const switches = await this.switchesOf(path.toLowerCase())
+    return switches && looksOf(switches)
   }
 
   /** A hand-built level (e.g. a test island), already in world space. */

@@ -2,6 +2,7 @@ import * as THREE from 'three'
 import { ENTITY_FLAGS, PROJECTILE } from '../../../server/live'
 import type { AssetClient } from '../../../rust-files/client'
 import { isDoorPath } from '../render/doors'
+import type { EffectLayer } from '../render/effect-layer'
 import type { MapScene } from '../render/map-scene'
 import type { PlacedPrefabs } from '../render/placed-prefabs'
 import type { PropLoader } from '../render/prop-loader'
@@ -19,6 +20,7 @@ import { OnMap } from './on-map'
 import { OpenDoors } from './open-doors'
 import { LivePeople } from './people'
 import { Poses } from './poses'
+import { EntityStates } from './states'
 import { LiveStills } from './stills'
 
 /** Who draws something. 'map': the map has it already. */
@@ -55,6 +57,7 @@ export interface LiveFiles {
   loader: PropLoader
   shapes: Shapes
   placed: PlacedPrefabs
+  effects: EffectLayer
 }
 
 const position = new THREE.Vector3()
@@ -78,6 +81,8 @@ export class LiveLayer {
   private doors: OpenDoors | null = null
   private onMap: OnMap | null = null
   private noises: Noises | null = null
+  private states: EntityStates | null = null
+  private effects: EffectLayer | null = null
   /** What has to be looked at in the next frames, and whether the news about it came with others or by itself. */
   private readonly waiting = new Set<number>()
   private readonly swinging = new Set<number>()
@@ -121,7 +126,9 @@ export class LiveLayer {
     this.letGo()
     const { scene, poses } = this
     const parts = files && new BlockParts(files.client, this.arrangeAll)
-    const piecesOf = (entity: LiveEntity) => parts?.piecesOf(entity) ?? [{ path: entity.shown.path, at: null }]
+    const states = (this.states = files && new EntityStates(files.client, this.arrangeAll))
+    this.effects = files?.effects ?? null
+    const piecesOf = (entity: LiveEntity) => parts?.piecesOf(entity, states!.pathOf(entity)) ?? [{ path: entity.shown.path, at: null }]
     this.stills = new LiveStills(scene, files?.loader ?? null, this.boxes[0], piecesOf, (id) => this.shown(id, 'still'))
     this.movers = new LiveMovers(scene.root, poses, files?.shapes ?? null, this.boxes[1], () => scene.environment.movingShadows, piecesOf, (id) => this.shown(id, 'mover'))
     this.people.setFiles(files?.client ?? null, files?.loader ?? null)
@@ -143,7 +150,12 @@ export class LiveLayer {
     }
   }
 
-  /** What a skin is made of turned out. */
+  /** What moves right now, for whoever draws its fire and smoke. */
+  emitting() {
+    return this.movers.emitting()
+  }
+
+  /** What a skin is made of turned out, or what the flags change about a prefab. */
   private readonly arrangeAll = (path: string) => {
     for (const [id, { entity }] of this.things) if (entity.shown.path === path) this.waiting.add(id)
   }
@@ -155,7 +167,7 @@ export class LiveLayer {
     this.doors?.dispose()
     this.onMap?.dispose()
     this.noises?.dispose()
-    this.doors = this.onMap = this.noises = null
+    this.doors = this.onMap = this.noises = this.states = this.effects = null
   }
 
   /** More of the map came, which can have what is drawn here already. */
@@ -200,8 +212,7 @@ export class LiveLayer {
   }
 
   private readonly move = (entity: LiveEntity) => {
-    this.poses.move(entity, this.clock.stamp(), this.clock.interval)
-    this.wake(entity.id)
+    if (this.poses.move(entity, this.clock.stamp(), this.clock.interval)) this.wake(entity.id)
   }
 
   /** What is on it moves as well. */
@@ -260,11 +271,13 @@ export class LiveLayer {
   private arrange(thing: Thing, isNews = false) {
     const { entity } = thing
     const { id } = entity
+    // It comes back once that is known. Else it would show as it isn't for a moment.
+    if (this.states && !entity.person && !this.states.isKnown(entity)) return
     if (thing.key === null && !entity.person) thing.key = this.onMap?.find(entity) ?? null
     const isOpen = !thing.isStuck && !!this.doors && (entity.flags & ENTITY_FLAGS.open) !== 0 && isDoorPath(entity.shown.path.toLowerCase())
     const isShutting = !isOpen && !!this.doors?.shut(entity)
     const before = thing.drawer
-    const next = (thing.drawer = entity.person ? 'person' : isOpen || isShutting ? 'door' : !this.rests(entity) ? 'mover' : thing.key !== null && this.onMap!.isThere(thing.key, entity) ? 'map' : 'still')
+    const next = (thing.drawer = entity.person ? 'person' : isOpen || isShutting ? 'door' : !this.rests(entity) ? 'mover' : thing.key !== null && this.onMap!.isThere(thing.key, entity) && this.states!.isPlain(entity) ? 'map' : 'still')
     if (entity.person) return this.people.put(entity)
     if (next === 'door') {
       if (isOpen) this.doors!.open(entity, isNews && before !== null)
@@ -338,7 +351,9 @@ export class LiveLayer {
     this.flamed = now
     const { position: eye } = this.scene.camera
     let left = MOST_FIRES
-    for (const { x, y, z } of this.movers.burning.values()) {
+    for (const { at: { x, y, z }, path } of this.movers.burning.values()) {
+      // It has a fire of its own.
+      if (this.effects?.emits(path)) continue
       if (Math.hypot(x - eye.x, y - eye.y, -z - eye.z) > FIRE_RANGE) continue
       if (!left--) break
       this.marks.add(FLAME, { x: x + (Math.random() - 0.5) * 0.5, y: y + Math.random() * 0.5, z: z + (Math.random() - 0.5) * 0.5 }, 0.5 + Math.random() * 0.6)

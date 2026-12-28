@@ -61,13 +61,14 @@ export class Poses {
     return hasMoved
   }
 
-  /** Only its place in the world is another. */
+  /** Only its place in the world is another. False when that is only what gets lost on the way: the server tells of some things again that stand still. */
   move(entity: LiveEntity, time: number, interval: number) {
     const node = this.nodes.get(entity.id)
-    if (!node) return
+    if (!node || (!entity.person && !isElsewhere(node.world.newest!.place, entity.place))) return false
     node.world.add(time, entity.place, interval, entity.person?.pose)
     node.moved = time
     node.at = NaN
+    return true
   }
 
   private attach(id: number, node: Node, place: LivePlace, time: number) {

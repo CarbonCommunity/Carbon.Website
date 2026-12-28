@@ -29,10 +29,11 @@ export class BlockParts {
     private readonly onKnown: (path: string) => void
   ) {}
 
-  piecesOf({ shown: { path }, look, block }: LiveEntity): Piece[] {
+  /** `state`: the prefab it looks like with its flags, for all but blocks. */
+  piecesOf({ shown: { path }, look, block }: LiveEntity, state = path): Piece[] {
     const skin = look.kind === 'building' ? this.skins.get(path) : null
     if (skin === undefined) this.read(path)
-    if (!skin || !block) return this.plainOf(path)
+    if (!skin || !block) return this.plainOf(state)
     const key = `${path}|${block.parts}|${block.color}|${block.wallpaper?.map((x) => `${x.skin},${x.rotation}`) ?? ''}`
     let pieces = this.made.get(key)
     if (!pieces) this.made.set(key, (pieces = this.make(path, skin, block)))

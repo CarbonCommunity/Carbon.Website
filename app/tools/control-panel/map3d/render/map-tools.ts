@@ -4,6 +4,8 @@ import { gridOf } from '../world/places'
 import { Doors, isDoorPath, type PlacedDoor } from './doors'
 import { GroundLines } from './ground-lines'
 import type { FlySettings } from './fly-motion'
+import { splitSkin } from '../../../rust-files/skin'
+import { EffectLayer, type PlacedEffect } from './effect-layer'
 import type { LiveFeed } from '../live/live-feed'
 import { LiveLayer } from '../live/live-layer'
 import { viewpointOf } from '../live/viewpoint'
@@ -49,6 +51,11 @@ export class MapTools {
   private zones: ZoneLayer | null = null
   /** What is on the server right now, while it's shown. */
   private live: LiveLayer | null = null
+  /** Fire, smoke and sparks. */
+  private effects: EffectLayer | null = null
+  private showsEffects = true
+  /** What the map had of them when it was last looked at. */
+  private emitting = -1
   private isZonesDirty = false
   /** They are worked out a little every frame. */
   private zoning: Generator<void, void> | null = null
@@ -88,6 +95,12 @@ export class MapTools {
     this.zones?.setRange(settings.zoneRange)
   }
 
+  /** Whether fires burn, windmills turn and so on. */
+  setMotion(isOn: boolean) {
+    this.showsEffects = this.scene.showsMotion = isOn
+    this.effects?.setOn(isOn)
+  }
+
   setFlySettings(settings: FlySettings) {
     this.navigation.setFlySettings(settings)
   }
@@ -117,8 +130,8 @@ export class MapTools {
   }
 
   private bringLive() {
-    const { loader, placed, shapes, scene: { client } } = this
-    this.live?.setFiles(loader && placed && shapes && client ? { client, loader, placed, shapes } : null)
+    const { loader, placed, shapes, effects, scene: { client } } = this
+    this.live?.setFiles(loader && placed && shapes && effects && client ? { client, loader, placed, shapes, effects } : null)
   }
 
   private drawLines() {
@@ -151,6 +164,7 @@ export class MapTools {
       this.live?.onPlaced(added)
     }
     this.live?.update(seconds)
+    this.updateEffects(seconds)
     this.updateDoors(seconds, added)
     this.updateZones()
     scene.camera.getWorldDirection(this.looking)
@@ -169,6 +183,11 @@ export class MapTools {
     if (!loader || !client) return
     this.placed = new PlacedPrefabs(this.scene, loader)
     this.shapes = new Shapes(client, () => this.scene.loader)
+    this.effects = new EffectLayer(client, this.scene, () => {})
+    this.effects.moving = () => this.live?.emitting() ?? []
+    this.effects.setOn(this.showsEffects)
+    this.emitting = -1
+    this.scene.root.add(this.effects.group)
     this.bringLive()
   }
 
@@ -178,7 +197,29 @@ export class MapTools {
     this.zones?.dispose()
     this.zoning = null
     this.shapes?.dispose()
-    this.doors = this.zones = this.shapes = this.placed = null
+    this.effects?.dispose()
+    this.doors = this.zones = this.shapes = this.placed = this.effects = null
+  }
+
+  private updateEffects(seconds: number) {
+    const { effects, loader } = this
+    if (!effects || !loader) return
+    if (this.emitting !== loader.emittingVersion) {
+      this.emitting = loader.emittingVersion
+      for (const { path, isBare } of loader.emitting) if (isBare) void effects.read(splitSkin(path).name)
+      effects.change()
+    }
+    effects.update(seconds, () => this.bareEffects(loader))
+  }
+
+  /** Where those are that are all there is of a prefab. */
+  private *bareEffects(loader: PropLoader): Iterable<PlacedEffect> {
+    let key = 0
+    for (const { path, placements, isBare } of loader.emitting) {
+      if (!isBare) continue
+      const { name } = splitSkin(path)
+      for (const { matrix: m } of placements) yield { key: key++, path: name, position: [m[12], m[13], m[14]], matrix: () => new THREE.Matrix4().fromArray(m as number[]) }
+    }
   }
 
   private doorsOf(placed: PlacedPrefabs, keys: Iterable<number>) {

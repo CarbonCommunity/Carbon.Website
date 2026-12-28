@@ -2,9 +2,11 @@ import type { AssetFile, AssetObject, AssetSource } from '../asset-source'
 import { type AssetKey, assetKey } from './asset-database'
 import { builtinMeshKey } from './builtin-meshes'
 import { crc32 } from './clip'
+import { withoutGlow } from '../entity-state'
 import { type Emitter, type Motion, MOTION_SCRIPTS, type Mover, motionsOf, type Playing, type Toggle, toggleOf } from './motion'
 import type { PPtr } from './serialized-file'
 import { posedKey } from './posed-mesh'
+import type { EntityState } from './switches'
 
 /** One drawable: a mesh + materials at a transform, visible for a camera-distance band. */
 export interface RenderItem {
@@ -323,7 +325,9 @@ export interface ExtractOptions {
   /** Keeps meshes none of whose materials are in the game's files. */
   withBare?: boolean
   /** What an animator does by itself. Without this, animated things stand still. */
-  playing?: (animator: any) => Promise<Playing | null>
+  playing?: (animator: any, told?: Map<string, number>) => Promise<Playing | null>
+  /** Makes it look like an entity in this state, instead of the way it is stored. */
+  state?: EntityState
 }
 
 /**
@@ -355,7 +359,12 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
   const emitters: { emitter: Emitter; chain: bigint[] }[] = []
   const toggles: Toggle[] = []
   /** GameObjects that are there or gone because their entity is on, whatever is stored. */
-  const stated = new Map<bigint, boolean>()
+  const { state } = options
+  const stated = new Map<bigint, boolean>(state?.active)
+  /** Transforms with nothing on them to see, though bones may still go by them. */
+  const flat = new Set<bigint>()
+  /** Transform → whether the lamps below it shine, as what holds particles can say. */
+  const lit = new Map<bigint, boolean>()
   /** GameObjects that are there, and component → the transform it is on. */
   const awake = new Set<bigint>()
   const places = new Map<bigint, bigint>()
@@ -366,6 +375,13 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
   const componentRenderers = new Map<bigint, bigint[]>()
   let nextGroup = 0
 
+  /** A component that can be switched on and off. */
+  const readSwitched = async (info: AssetObject) => {
+    const data = await file.read(info)
+    const isOn = state?.enabled.get(info.pathID)
+    return isOn === undefined ? data : { ...data, m_Enabled: isOn ? 1 : 0 }
+  }
+
   const readLocal = async (pptr: PPtr | null | undefined) => {
     if (!pptr || pptr.m_FileID !== 0 || pptr.m_PathID === 0n) {
       return null
@@ -374,11 +390,27 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     return info ? { info, data: await file.read(info) } : null
   }
 
+  /** A transform, where the state of the entity has it. */
+  const placed = async (info: AssetObject) => {
+    const transform = await file.read(info)
+    const place = state?.places.get(info.pathID)
+    if (!place) return transform
+    const { by, position, turn, isGone } = place
+    const { m_LocalPosition: p, m_LocalRotation: q, m_LocalScale: s } = transform
+    if (isGone) flat.add(info.pathID)
+    return {
+      ...transform,
+      m_LocalPosition: position ? { x: position[0], y: position[1], z: position[2] } : by ? { x: p.x + by[0], y: p.y + by[1], z: p.z + by[2] } : p,
+      m_LocalRotation: turn ? quaternionOf(turn) : q,
+      m_LocalScale: isGone ? { x: s.x * FLAT, y: s.y * FLAT, z: s.z * FLAT } : s,
+    }
+  }
+
   const visit = async (transformInfo: AssetObject, parent: Mat4, biome: number, biomeCenter: [number, number, number], isRoot: boolean, dormant: boolean, above = -1, mover = -1, animators: { path: string; playing: Playing }[] = []) => {
     if (transformInfo.classID === CLASS_RECTTRANSFORM) {
       return // UI
     }
-    const transform = await file.read(transformInfo)
+    const transform = await placed(transformInfo)
     const go = await readLocal(transform.m_GameObject)
     // Asset scenes store every prefab root disabled; only the hierarchy below it counts.
     const ignoreActive = isRoot && !options.keepRootTransform
@@ -450,10 +482,10 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
           node.meshFilter = (await file.read(info)).m_Mesh
           break
         case CLASS_MESHRENDERER:
-          node.renderer = { pathID: info.pathID, data: await file.read(info), isSkinned: false }
+          node.renderer = [...chain, transformInfo.pathID].some((id) => flat.has(id)) ? null : { pathID: info.pathID, data: await readSwitched(info), isSkinned: false }
           break
         case CLASS_SKINNEDMESHRENDERER:
-          node.renderer = { pathID: info.pathID, data: await file.read(info), isSkinned: true }
+          node.renderer = { pathID: info.pathID, data: await readSwitched(info), isSkinned: true }
           node.meshFilter = node.renderer.data.m_Mesh
           break
         case CLASS_BOXCOLLIDER:
@@ -465,7 +497,7 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
           if (dormant || (!isSolid && (go.data.m_Layer !== LAYER_TRIGGER || info.classID === CLASS_MESHCOLLIDER))) {
             break
           }
-          const c = await file.read(info)
+          const c = await readSwitched(info)
           if (c.m_Enabled === 0 || c.m_Enabled === false) {
             break
           }
@@ -495,10 +527,10 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
           break
         }
         case CLASS_LIGHT:
-          lamp = await file.read(info)
+          lamp = await readSwitched(info)
           break
         case CLASS_ANIMATOR: {
-          const playing = isWatched && options.playing ? await options.playing(await file.read(info)) : null
+          const playing = isWatched && options.playing ? await options.playing(await file.read(info), state?.told.get(info.pathID)) : null
           if (playing) animators = [...animators, { path: '', playing }]
           break
         }
@@ -518,12 +550,13 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
           componentNodes.set(info.pathID, node)
           const script = await db.scriptName(file, info)
           if (isWatched && MOTION_SCRIPTS.has(script)) {
-            for (const [id, motion] of motionsOf(script, await file.read(info), transformInfo.pathID, matrix)) motions.set(id, motion)
+            for (const [id, motion] of motionsOf(script, await readSwitched(info), transformInfo.pathID, matrix)) motions.set(id, motion)
           }
           switch (script) {
             case 'ParticleSystemCull':
             case 'ParticleSystemLOD':
               if (isWatched) {
+                places.set(info.pathID, transformInfo.pathID)
                 const mb = await file.read(info)
                 const far = script === 'ParticleSystemCull' ? mb.Distance : mb.States?.find((x: any) => x.emission <= 0)?.distance
                 if (far > 0) emitting.far = far
@@ -535,8 +568,11 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
               break
             case 'ParticleSystemContainer':
               places.set(info.pathID, transformInfo.pathID)
+              if (state && (state.plays.has(info.pathID) || state.scripted.has(info.pathID)) && Number((await file.read(info)).includeLights)) lit.set(transformInfo.pathID, !!state.plays.get(info.pathID))
               break
             case 'EntityFlag_Toggle': {
+              // How things are for its flags is known already.
+              if (state) break
               const toggle = isWatched ? toggleOf(await file.read(info)) : null
               if (!toggle) break
               toggles.push(toggle)
@@ -657,7 +693,7 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     if (emitting.system !== undefined) emitters.push({ emitter: emitting as Emitter, chain: [...chain] })
     const playingHere = animators.length ? animators.map((x) => x.playing.get(x.path ? crc32(x.path) : 0)).find((x) => !!x) : undefined
     // Where the prefab itself is, only the map says.
-    const motion = isWatched ? motions.get(transformInfo.pathID) ?? (isRoot ? undefined : playingHere) : undefined
+    const motion = isWatched ? state?.motions.get(transformInfo.pathID)?.(matrix) ?? motions.get(transformInfo.pathID) ?? (isRoot ? undefined : playingHere) : undefined
     if (motion) {
       const { m_LocalPosition: p, m_LocalRotation: q, m_LocalScale: s } = transform
       const isOrigin = isRoot && !options.keepRootTransform
@@ -665,6 +701,8 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
       node.mover = mover = movers.length - 1
     }
     movedBy.set(transformInfo.pathID, mover)
+    const isLit = lamp && lit.size ? chain.map((id) => lit.get(id)).findLast((x) => x !== undefined) : undefined
+    if (isLit !== undefined) lamp = { ...lamp, m_Enabled: isLit ? 1 : 0 }
     const light = lamp && !dormant ? lightOf(lamp, flicker, matrix, isSet(lamp.m_Cookie) ? await cookieName(db, file, lamp.m_Cookie) : '') : null
     if (light) {
       if (mover >= 0) light.mover = mover
@@ -815,6 +853,9 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     // oil rig deck markings), often mixed with ordinary submeshes: MaterialFactory draws their decal
     // submeshes as depth-offset overlays. Dropping them loses the roads, which only the far LOD bakes in.
     const materials = await materialsOf(renderer.data.m_Materials)
+    for (const [i, own] of state?.materials.get(renderer.pathID) ?? []) if (i < materials.length) materials[i] = (await materialsOf([own]))[0]
+    const dark = state?.dark.get(renderer.pathID)
+    if (dark?.size) materials.forEach((key, i) => key && (dark.has(-1) || dark.has(i)) && (materials[i] = withoutGlow(key)))
     if (!options.withBare && materials.every((m) => m === null)) {
       continue
     }
@@ -924,10 +965,34 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
 
   // An oven that is stored cold has no fire yet.
   const off = new Set(toggles.filter((x) => x.wakes.length && !x.wakes.some((id) => awake.has(id))).flatMap((x) => x.plays.map((id) => places.get(id))))
-  const playing = emitters.filter((x) => !x.chain.some((id) => off.has(id))).map((x) => x.emitter)
+  const playing = state ? emitters.flatMap((x) => playingIn(state, x, places)) : emitters.filter((x) => !x.chain.some((id) => off.has(id))).map((x) => x.emitter)
   const isMoved = [...items, ...lights].some((x) => x.mover !== undefined)
 
   return { name, ...(isMoved ? { movers } : {}), ...(playing.length ? { emitters: playing } : {}), items: items.filter((x) => !x.isShadowOnly), shadows: items.filter((x) => x.isShadowOnly), refs, colliders, volumes, lights: lights.filter((light) => !light.hours || light.hours.some(([, strength]) => strength > 0)), ...(options.withSkinned ? { nodes: rig } : {}) }
+}
+
+/** What a transform is scaled by that nobody should see. At nothing at all its bones couldn't be turned back. */
+const FLAT = 1e-4
+
+/** Of the game's angles, in degrees: around Z first, then X, then Y. */
+function quaternionOf([x, y, z]: [number, number, number]) {
+  const [a, b, c] = [x, y, z].map((v) => (v * Math.PI) / 360)
+  const [sx, cx, sy, cy, sz, cz] = [Math.sin(a), Math.cos(a), Math.sin(b), Math.cos(b), Math.sin(c), Math.cos(c)]
+  return { x: sx * cy * cz + cx * sy * sz, y: cx * sy * cz - sx * cy * sz, z: cx * cy * sz - sx * sy * cz, w: cx * cy * cz + sx * sy * sz }
+}
+
+/** An emitter, if it goes on in this state: what was told last to it, or to the closest thing that holds it, counts. */
+function playingIn({ plays, scripted }: EntityState, { emitter, chain }: { emitter: Emitter; chain: bigint[] }, places: Map<bigint, bigint>): Emitter[] {
+  let [found, depth] = [undefined as boolean | undefined, -1]
+  const depthOf = (id: bigint) => (id === emitter.system ? chain.length : chain.lastIndexOf(places.get(id) ?? 0n))
+  for (const [id, isOn] of plays) {
+    const at = depthOf(id)
+    if (at < 0 || at < depth) continue
+    ;[found, depth] = [isOn, at]
+  }
+  if (found !== undefined) return found ? [{ ...emitter, isShown: true }] : []
+  for (const id of scripted) if (depthOf(id) >= 0) return []
+  return [{ ...emitter, isShown: false }]
 }
 
 /** C# properties are saved under the name of the field behind them. */

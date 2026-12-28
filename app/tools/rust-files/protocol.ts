@@ -11,6 +11,7 @@ import type { AnimationInfo } from './animations'
 import type { DoorData } from './door'
 import type { Catalog, Picture, PrefabFacts, Sound } from './catalog'
 import type { EffectData } from './effect'
+import type { EntityLooks } from './entity-state'
 import type { FontData } from './font'
 import type { InterfaceData } from './interface'
 import type { FigureData, FigureRequest, Garment } from './figure'
@@ -81,6 +82,7 @@ export type AssetRequest =
   | { type: 'effect'; path: string; isPart?: boolean }
   | { type: 'door'; path: string }
   | { type: 'skinParts'; path: string }
+  | { type: 'entityLooks'; path: string }
   | { type: 'blocks' }
   | { type: 'colorSets' }
   | { type: 'animations'; path: string }
@@ -114,6 +116,7 @@ export interface AssetResults {
   font: FontData | null
   prefabFacts: PrefabFacts | null
   skinParts: SkinParts | null
+  entityLooks: EntityLooks | null
   blocks: Block[]
   colorSets: ColorSets
   stock: Stock | null

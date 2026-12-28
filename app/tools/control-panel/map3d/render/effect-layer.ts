@@ -1,13 +1,13 @@
 import * as THREE from 'three'
-import type { MapScene } from '../../control-panel/map3d/render/map-scene'
-import type { HeldShape } from '../../control-panel/map3d/render/shapes'
-import type { AssetClient } from '../../rust-files/client'
-import { type EffectData, splitEffect } from '../../rust-files/effect'
-import { ModelAssets } from '../../rust-files/render/model-assets'
-import { ParticleLook } from '../../rust-files/render/particle-look'
-import { ParticleEffect, type ShapeMesh, withRandom } from '../../rust-files/render/particles'
-import { splitSkin } from '../../rust-files/skin'
-import { randomFrom } from '../terrain/noise'
+import { randomFrom } from '../../../map-editor/terrain/noise'
+import type { AssetClient } from '../../../rust-files/client'
+import { type EffectData, splitEffect } from '../../../rust-files/effect'
+import { ModelAssets } from '../../../rust-files/render/model-assets'
+import { ParticleLook } from '../../../rust-files/render/particle-look'
+import { ParticleEffect, type ShapeMesh, withRandom } from '../../../rust-files/render/particles'
+import { splitSkin } from '../../../rust-files/skin'
+import type { MapScene } from './map-scene'
+import type { HeldShape } from './shapes'
 
 /** Effects farther away than this don't play (m). */
 const RANGE = 160
@@ -148,6 +148,13 @@ export interface PlacedEffect {
   position: readonly number[]
 }
 
+/** Something that isn't part of the map, and moves. Its matrix is followed. */
+export interface MovingEffect {
+  key: string
+  path: string
+  matrix: THREE.Matrix4
+}
+
 /** Some of the particles of a prefab that is something else besides. */
 interface Part {
   data: EffectData
@@ -185,7 +192,7 @@ export class EffectLayer {
   /** What plays where, by the key of the object. */
   private readonly shown = new Map<number, { path: string; root: THREE.Object3D }>()
   private readonly parts = new Map<string, Part[] | null>()
-  private readonly shownParts = new Map<string, { playing: Playing; root: THREE.Object3D }>()
+  private readonly shownParts = new Map<string, { playing: Playing; root: THREE.Object3D; follows: THREE.Matrix4 | null }>()
   private loading = 0
   private isOn = true
   private looked = -Infinity
@@ -259,6 +266,14 @@ export class EffectLayer {
     return looks.length ? new Playing(particles, looks, isRepeated) : null
   }
 
+  /** What moves by itself, and may have particles. */
+  moving: () => Iterable<MovingEffect> = () => []
+
+  /** Whether a prefab has particles, as far as is known. */
+  emits(path: string) {
+    return this.isOn && !!this.parts.get(splitSkin(path).name)?.length
+  }
+
   /** One that can be moved around freely, like those of `Shapes`. */
   async hold(path: string): Promise<HeldShape | null> {
     const playing = await this.read(path)
@@ -281,6 +296,11 @@ export class EffectLayer {
       if (this.ready.size) this.choose(placed())
       this.chooseParts()
     }
+    for (const { root, follows } of this.shownParts.values()) {
+      if (!follows) continue
+      root.matrix.copy(follows)
+      root.matrixWorldNeedsUpdate = true
+    }
     const { sunColor, ambient } = this.scene.environment.volumetricInput
     const daylight = Math.min(1, Math.max(0.03, (brightness(sunColor) + brightness(ambient)) / NOON))
     const still = this.scene.still?.at ?? null
@@ -292,28 +312,32 @@ export class EffectLayer {
   private chooseParts() {
     const { loader, camera } = this.scene
     const eye = new THREE.Vector3(camera.position.x, camera.position.y, -camera.position.z)
-    const close: { key: string; far: number; part: Part; matrix: THREE.Matrix4 }[] = []
+    const close: { key: string; far: number; part: Part; matrix: THREE.Matrix4; follows: THREE.Matrix4 | null }[] = []
+    /** Those of one prefab at one place. False while it isn't known what it has. */
+    const take = (path: string, m: ArrayLike<number>, name: string, follows: THREE.Matrix4 | null) => {
+      const parts = this.parts.get(path)
+      if (parts === null) return true
+      const away = Math.hypot(m[12] - eye.x, m[13] - eye.y, m[14] - eye.z)
+      // Monuments reach far from their middle.
+      if (away > MOST_RANGE + (parts ? Math.max(0, ...parts.map((x) => x.center.length())) * 2 : LARGEST)) return true
+      if (!parts) {
+        this.readParts(path)
+        return false
+      }
+      const matrix = follows ?? new THREE.Matrix4().fromArray(m as number[])
+      parts.forEach((part, i) => {
+        const far = SPOT.copy(part.center).applyMatrix4(matrix).distanceTo(eye)
+        if (far < part.range) close.push({ key: `${path}#${i}@${name}`, far, part, matrix, follows })
+      })
+      return true
+    }
     for (const { path: look, placements, isBare } of loader?.emitting ?? []) {
       if (isBare) continue
       const path = splitSkin(look).name
-      const parts = this.parts.get(path)
-      if (parts === null) continue
-      for (const placement of placements) {
-        const m = placement.matrix
-        const away = Math.hypot(m[12] - eye.x, m[13] - eye.y, m[14] - eye.z)
-        // Monuments reach far from their middle.
-        if (away > MOST_RANGE + (parts ? Math.max(0, ...parts.map((x) => x.center.length())) * 2 : LARGEST)) continue
-        if (!parts) {
-          this.readParts(path)
-          break
-        }
-        const matrix = new THREE.Matrix4().fromArray(m as number[])
-        parts.forEach((part, i) => {
-          const far = SPOT.copy(part.center).applyMatrix4(matrix).distanceTo(eye)
-          if (far < part.range) close.push({ key: `${path}#${i}@${m[12].toFixed(2)},${m[13].toFixed(2)},${m[14].toFixed(2)}`, far, part, matrix })
-        })
-      }
+      if (this.parts.get(path) === null) continue
+      for (const { matrix: m } of placements) if (!take(path, m, `${m[12].toFixed(2)},${m[13].toFixed(2)},${m[14].toFixed(2)}`, null)) break
     }
+    for (const { key, path, matrix } of this.moving()) take(splitSkin(path).name, matrix.elements, key, matrix)
     close.sort((a, b) => a.far - b.far)
     const wanted = new Map(close.slice(0, this.scene.isFilming ? Infinity : MOST_PARTS).map((x) => [x.key, x]))
     for (const [key, { playing, root }] of this.shownParts) {
@@ -321,17 +345,18 @@ export class EffectLayer {
       playing.drop(root)
       this.shownParts.delete(key)
     }
-    for (const [key, { part, matrix }] of wanted) {
+    for (const [key, { part, matrix, follows }] of wanted) {
       if (!part.playing) {
         this.readPart(part)
         continue
       }
       let own = this.shownParts.get(key)
       if (!own) {
-        own = { playing: part.playing, root: part.playing.copy() }
+        own = { playing: part.playing, root: part.playing.copy(), follows }
         this.shownParts.set(key, own)
         this.group.add(own.root)
       }
+      own.follows = follows
       own.root.matrix.copy(matrix)
       own.root.matrixWorldNeedsUpdate = true
     }

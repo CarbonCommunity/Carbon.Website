@@ -258,6 +258,8 @@
   "Each of these amounts to full control of the server. Only give them to people you trust with all of it.": "Cada uno de estos equivale al control total del servidor. Dáselos solo a gente a la que le confiarías todo.",
   "Earlier command": "Comando anterior",
   "East": "Este",
+  "Effects": "Efectos",
+  "Effects and movement": "Efectos y movimiento",
   "Electricity and pipes": "Electricidad y tuberías",
   "Empty": "Vacío",
   "Empty, {position}": "Vacío, {position}",
@@ -308,6 +310,7 @@
   "Finding the clothes": "Buscando la ropa",
   "Finding the model": "Buscando el modelo",
   "Finds who asked for memory by walking the call stack. Slower": "Averigua quién pidió memoria recorriendo la pila de llamadas. Más lento",
+  "Fire, smoke and sparks, and what moves by itself: windmills, fans, pump jacks, lanterns and warning lights": "Fuego, humo y chispas, y lo que se mueve solo: molinos, ventiladores, bombas de petróleo, faroles y luces de aviso",
   "Firework pattern": "Patrón de fuegos artificiales",
   "Firework patterns": "Patrones de fuegos artificiales",
   "Floating city": "Ciudad flotante",
@@ -933,6 +936,7 @@
   "Set the message of the day": "Poner el mensaje del día",
   "Settings": "Ajustes",
   "Shift 1 to 9": "Shift 1 a 9",
+  "Shift F": "Shift F",
   "Shop name": "Nombre de tienda",
   "Shop names": "Nombres de tiendas",
   "Short name": "Nombre corto",
@@ -1157,6 +1161,7 @@
   "There is nothing left of this sculpture": "No queda nada de esta escultura",
   "There is nothing to look for here": "Aquí no hay nada que buscar",
   "There is nothing to rename here": "Aquí no hay nada a lo que cambiar el nombre",
+  "These are in Rust’s files. Open its folder under Models to see them": "Esto está en los archivos de Rust. Abre su carpeta en Modelos para verlo",
   "These are the first {MAX_FOUND} of {found}. Type more of the name.": "Estos son los primeros {MAX_FOUND} de {found}. Escribe más letras del nombre.",
   "These channels are hidden": "Estos canales están ocultos",
   "They can’t join this server again until you run unban with their Steam ID.": "No podrá volver a entrar en este servidor hasta que ejecutes unban con su Steam ID.",
@@ -1432,6 +1437,7 @@
   "sunny fair aurora": "soleado sol buen tiempo despejado aurora sunny fair",
   "the folder of the plugins": "la carpeta de los plugins",
   "the server’s folder": "la carpeta del servidor",
+  "there": "ese lugar",
   "through the relay": "a través del servidor intermedio",
   "thunder lightning snow blizzard": "trueno truenos relámpago rayo nieve ventisca thunder lightning snow blizzard",
   "tilted": "inclinado",
@@ -1569,6 +1575,5 @@
   "{viewers} people watch.": "{viewers} personas mirando.",
   "{who} still has {permission}. It probably comes from a parent group, so take it there.": "{who} todavía tiene {permission}. Seguramente viene de un grupo padre, así que quítalo allí.",
   "{x}{text} characters. Some Carbon versions cut off after {SAFE_LENGTH}.": "{x}{text} caracteres. Algunas versiones de Carbon cortan después de {SAFE_LENGTH}.",
-  "“{name}” can’t be a name in C#": "“{name}” no puede ser un nombre en C#",
-  "there": "ese lugar"
+  "“{name}” can’t be a name in C#": "“{name}” no puede ser un nombre en C#"
 }

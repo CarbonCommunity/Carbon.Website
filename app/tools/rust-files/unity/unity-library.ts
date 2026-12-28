@@ -384,7 +384,7 @@ export class UnityLibrary extends AssetLibrary {
     return resolved ? shapeCable(await decodeMesh(await resolved.file.read(resolved.info), this.db)) : builtinMesh(key)
   }
 
-  async material(key: AssetKey): Promise<MaterialData | null> {
+  protected async storedMaterial(key: AssetKey): Promise<MaterialData | null> {
     const resolved = await this.db.resolveKey(key)
     if (!resolved) {
       return null

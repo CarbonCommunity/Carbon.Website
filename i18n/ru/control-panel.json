@@ -262,6 +262,8 @@
   "Each of these amounts to full control of the server. Only give them to people you trust with all of it.": "Каждое из них равносильно полному контролю над сервером. Давайте их только тем, кому полностью доверяете.",
   "Earlier command": "Предыдущая команда",
   "East": "Восток",
+  "Effects": "Эффекты",
+  "Effects and movement": "Эффекты и движение",
   "Electricity and pipes": "Электричество и трубы",
   "Empty": "Пусто",
   "Empty, {position}": "Пусто, {position}",
@@ -312,6 +314,7 @@
   "Finding the clothes": "Поиск одежды",
   "Finding the model": "Поиск модели",
   "Finds who asked for memory by walking the call stack. Slower": "Ищет, кто запросил память, проходя по стеку вызовов. Медленнее",
+  "Fire, smoke and sparks, and what moves by itself: windmills, fans, pump jacks, lanterns and warning lights": "Огонь, дым, искры и всё, что движется само: ветряки, вентиляторы, нефтекачалки, фонари и сигнальные огни",
   "Firework pattern": "Узор фейерверка",
   "Firework patterns": "Узоры фейерверков",
   "Floating city": "Плавучий город",
@@ -940,6 +943,7 @@
   "Set the message of the day": "Менять сообщение дня",
   "Settings": "Настройки",
   "Shift 1 to 9": "Shift от 1 до 9",
+  "Shift F": "Shift F",
   "Shop name": "Название магазина",
   "Shop names": "Названия магазинов",
   "Short name": "Короткое имя",
@@ -1164,6 +1168,7 @@
   "There is nothing left of this sculpture": "От этой скульптуры ничего не осталось",
   "There is nothing to look for here": "Здесь нечего искать",
   "There is nothing to rename here": "Здесь нечего переименовывать",
+  "These are in Rust’s files. Open its folder under Models to see them": "Всё это хранится в файлах Rust. Чтобы увидеть это, откройте его папку в «Моделях»",
   "These are the first {MAX_FOUND} of {found}. Type more of the name.": "Это первые {MAX_FOUND} из {found}. Введите имя подробнее.",
   "These channels are hidden": "Эти каналы скрыты",
   "They can’t join this server again until you run unban with their Steam ID.": "Игрок не сможет зайти на этот сервер, пока вы не выполните unban с его Steam ID.",
@@ -1439,6 +1444,7 @@
   "sunny fair aurora": "солнечно солнце ясно погожий сияние sunny fair aurora",
   "the folder of the plugins": "папке плагинов",
   "the server’s folder": "папка сервера",
+  "there": "этого места",
   "through the relay": "через ретранслятор",
   "thunder lightning snow blizzard": "гром гроза молния шторм снег метель thunder lightning snow blizzard",
   "tilted": "наклон",
@@ -1576,6 +1582,5 @@
   "{viewers} people watch.": "Смотрят люди: {viewers}.",
   "{who} still has {permission}. It probably comes from a parent group, so take it there.": "У {who} всё ещё есть {permission}. Скорее всего, оно приходит из родительской группы, отберите его там.",
   "{x}{text} characters. Some Carbon versions cut off after {SAFE_LENGTH}.": "{x}Символов: {text}. Некоторые версии Carbon обрезают после {SAFE_LENGTH}.",
-  "“{name}” can’t be a name in C#": "«{name}» не может быть именем в C#",
-  "there": "этого места"
+  "“{name}” can’t be a name in C#": "«{name}» не может быть именем в C#"
 }
