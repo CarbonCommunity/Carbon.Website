@@ -108,7 +108,16 @@ watch(isMenuOpen, (open) => (document.documentElement.style.overflow = open ? 'h
   height: var(--bar);
   padding: 0 24px;
   border-bottom: 1px solid var(--line);
-  background: var(--bg);
+}
+
+/* On the bar itself the frost would hold everything fixed in it, and the menu could not have its own. */
+.bar::before {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: var(--glass);
+  backdrop-filter: var(--frost);
+  content: '';
 }
 
 .home {
@@ -177,7 +186,8 @@ details[open] summary::before {
   grid-template-columns: 360px 250px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-large);
-  background: var(--surface);
+  background: var(--glass);
+  backdrop-filter: var(--frost);
   box-shadow: 0 24px 60px rgb(0 0 0 / 0.5);
   overflow: hidden;
 }
@@ -197,7 +207,7 @@ details[open] summary::before {
 }
 
 .menu a:hover {
-  background: var(--raised);
+  background: rgb(255 255 255 / 0.08);
 }
 
 .menu a svg {
@@ -219,7 +229,7 @@ details[open] summary::before {
 }
 
 .rust {
-  background: var(--bg-sunken);
+  background: rgb(0 0 0 / 0.28);
 }
 
 .rust p {
@@ -297,7 +307,7 @@ details[open] summary::before {
 }
 
 .suite .button:hover {
-  background: #dc4029;
+  background-color: #dc4029;
 }
 
 .search {

@@ -114,12 +114,12 @@
 
 /* Only stands out when there is something to save. */
 .map-editor .workspace > .top .save.waiting {
-  background: var(--ember-deep);
+  background: var(--ember-deep) var(--gloss);
   color: #fff;
 }
 
 .map-editor .workspace > .top .save.waiting:not(:disabled):hover {
-  background: #6b8b3b;
+  background: #6b8b3b var(--gloss);
 }
 
 .map-editor .workspace > .top .back {
@@ -280,13 +280,13 @@
 }
 
 .map-editor .workspace > .strip .tools button[aria-pressed='true'] {
-  background: var(--ember-deep);
+  background: var(--ember-deep) var(--gloss);
   color: #fff;
   font-weight: 640;
 }
 
 .map-editor .workspace > .strip .open button[aria-pressed='true'] {
-  background: var(--picked);
+  background: var(--picked) var(--gloss);
   color: #fff;
 }
 

@@ -107,7 +107,7 @@
 }
 
 .map-editor .panel-body.panel-body .check input:checked {
-  background: var(--ember-deep);
+  background: var(--ember-deep) var(--gloss);
   box-shadow: none;
 }
 
@@ -141,7 +141,7 @@
 }
 
 .map-editor .panel-body.panel-body .segments > button[aria-pressed='true'] {
-  background: var(--picked);
+  background: var(--picked) var(--gloss);
 }
 
 .map-editor .panel-body.panel-body .choices,
@@ -203,7 +203,7 @@
 }
 
 .map-editor .panel-body.panel-body .button:not(.primary, .danger, :disabled):hover {
-  background: var(--hover);
+  background-color: var(--hover);
 }
 
 .map-editor .panel-body.panel-body .button svg {

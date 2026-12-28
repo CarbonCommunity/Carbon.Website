@@ -193,13 +193,14 @@ dialog {
   padding: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-large);
-  background: var(--surface);
+  background: var(--glass);
+  backdrop-filter: var(--frost);
   color: var(--text);
   box-shadow: 0 32px 90px rgb(0 0 0 / 0.6);
 }
 
 dialog::backdrop {
-  background: rgb(10 9 9 / 0.7);
+  background: rgb(10 9 9 / 0.5);
 }
 
 .input {
@@ -249,7 +250,7 @@ li {
 }
 
 li[aria-selected='true'] {
-  background: var(--raised);
+  background: rgb(255 255 255 / 0.08);
 }
 
 li > svg {

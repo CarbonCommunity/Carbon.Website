@@ -136,7 +136,8 @@ onBeforeUnmount(() => {
   padding: 4px;
   border: 1px solid var(--line-strong);
   outline: none;
-  background: var(--panel);
+  background: var(--menu);
+  backdrop-filter: var(--frost);
   box-shadow: 0 12px 34px rgb(0 0 0 / 0.55);
 }
 

@@ -577,7 +577,9 @@ const things = (count: number) => (count === 1 ? '1 object' : count ? `${count.t
 .start {
   --columns: 42% minmax(0, 1fr);
   --control: 28px;
-  --behind: rgb(26 28 24 / 0.93);
+  /* Lighter than over a map: what is behind is mostly sea and sky. */
+  --behind: var(--sheen), rgb(20 25 25 / 0.54);
+  --frost: blur(20px) brightness(0.7) saturate(1.45);
   position: absolute;
   inset: 0;
   z-index: 5;
@@ -646,6 +648,7 @@ const things = (count: number) => (count === 1 ? '1 object' : count ? `${count.t
   grid-area: able;
   align-self: start;
   max-height: 100%;
+  backdrop-filter: var(--frost);
 }
 
 .page:active {
@@ -740,6 +743,7 @@ header .problem {
 .card {
   border: 1px solid rgb(255 255 255 / 0.08);
   background: var(--behind);
+  backdrop-filter: var(--frost);
   box-shadow: 0 10px 34px rgb(0 0 0 / 0.28);
 }
 
@@ -859,7 +863,7 @@ h2 {
 }
 
 .start .button.primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--ember-deep) 82%, #fff);
+  background-color: color-mix(in srgb, var(--ember-deep) 82%, #fff);
 }
 
 .rules {
@@ -1225,6 +1229,7 @@ header,
   padding: 13px 16px 15px;
   border: 1px solid rgb(255 255 255 / 0.08);
   background: var(--behind);
+  backdrop-filter: var(--frost);
   transform: translateX(-50%);
   transition: opacity 0.3s;
 }
@@ -1305,6 +1310,13 @@ header,
   color: #fff;
   font-size: 24px;
   font-weight: 640;
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .start {
+    --behind: rgb(26 28 24 / 0.97);
+    --frost: none;
+  }
 }
 
 @media (min-width: 2200px) {

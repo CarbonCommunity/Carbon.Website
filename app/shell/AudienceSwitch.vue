@@ -41,7 +41,7 @@ function pick(audience: Audience) {
   position: absolute;
   inset: 3px 50% 3px 3px;
   border-radius: var(--radius);
-  background: var(--ember-deep);
+  background: var(--ember-deep) var(--gloss);
   content: '';
   transition: transform 0.28s var(--ease);
 }

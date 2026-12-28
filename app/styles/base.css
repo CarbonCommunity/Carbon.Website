@@ -117,7 +117,7 @@ video {
   padding: 0 16px;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
-  background: var(--raised);
+  background: var(--raised) var(--gloss);
   font-size: 15px;
   font-weight: 560;
   line-height: 1;
@@ -133,12 +133,13 @@ video {
 
 .button.primary {
   border-color: transparent;
-  background: var(--ember-deep);
+  background: var(--ember-deep) var(--gloss);
+  background-origin: border-box;
   color: #fff;
 }
 
 .button.primary:hover:not(:disabled) {
-  background: #dc4029;
+  background-color: #dc4029;
 }
 
 .button.quiet {
@@ -169,6 +170,7 @@ video {
   border: 1px solid var(--line-strong);
   border-radius: var(--radius);
   background: var(--bg-sunken);
+  box-shadow: inset 0 2px 5px rgb(0 0 0 / 0.35);
   font-size: 15px;
 }
 
@@ -212,7 +214,7 @@ video {
 .segments > [aria-selected='true'],
 .segments > [aria-checked='true'],
 .segments > [aria-current] {
-  background: var(--raised);
+  background: var(--raised) var(--gloss);
   color: var(--text);
   box-shadow: inset 0 0 0 1px var(--line-strong);
 }

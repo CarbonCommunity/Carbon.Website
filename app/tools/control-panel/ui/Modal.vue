@@ -30,7 +30,7 @@ dialog {
   overflow-y: auto;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-large);
-  background: var(--surface);
+  background: var(--sheen), var(--surface);
   color: var(--text);
   box-shadow: 0 32px 90px rgb(0 0 0 / 0.6);
 }

@@ -35,6 +35,9 @@
   --listed: #bcd38d;
   --folder: #b49c62;
   --radius: 0px;
+  /* Menus and windows over the map. Denser than the panels, as there is more to read in them. */
+  --menu: var(--sheen), rgb(29 31 26 / 0.8);
+  --frost: blur(18px) brightness(0.5) saturate(1.6);
 }
 
 /* The bar of the site goes together with the start screen, and the map comes up below both. */
@@ -77,8 +80,7 @@
 
 /* The panels are frosted glass over the map. What is below them gets darker too, so they can be read over snow. */
 .map-editor .workspace {
-  --glass: rgb(35 36 31 / 0.76);
-  --frost: blur(14px) brightness(0.6) saturate(1.2);
+  --glass: var(--sheen), rgb(33 35 29 / 0.66);
   --shade: rgb(20 21 17 / 0.5);
   --well: rgb(14 15 12 / 0.55);
   --well-hover: rgb(24 25 20 / 0.7);
@@ -107,6 +109,11 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
+  .map-editor {
+    --menu: var(--panel);
+    --frost: none;
+  }
+
   .map-editor .workspace {
     --glass: var(--panel);
     --frost: none;
@@ -297,7 +304,7 @@
   min-height: 23px;
   padding: 0 9px;
   border: 0;
-  background: var(--raised);
+  background: var(--raised) var(--gloss);
   color: var(--text);
   font-size: 12.5px;
   font-weight: 560;
@@ -305,16 +312,16 @@
 }
 
 .map-editor .panel-body .button:not(:disabled):hover {
-  background: var(--line-strong);
+  background-color: var(--line-strong);
 }
 
 .map-editor .panel-body .button.primary {
-  background: var(--ember-deep);
+  background: var(--ember-deep) var(--gloss);
   color: #fff;
 }
 
 .map-editor .panel-body .button.primary:not(:disabled):hover {
-  background: color-mix(in srgb, var(--ember-deep) 78%, #fff);
+  background-color: color-mix(in srgb, var(--ember-deep) 78%, #fff);
 }
 
 .map-editor .panel-body .button.danger {
@@ -322,7 +329,7 @@
 }
 
 .map-editor .panel-body .button.danger:hover {
-  background: #7c3029;
+  background-color: #7c3029;
   color: #fff;
 }
 
@@ -477,7 +484,7 @@
 }
 
 .map-editor .segments > button[aria-pressed='true'] {
-  background: var(--ember-deep);
+  background: var(--ember-deep) var(--gloss);
   box-shadow: none;
   color: #fff;
 }
@@ -594,7 +601,8 @@
   position: absolute;
   z-index: 60;
   border: 1px solid var(--line-strong);
-  background: var(--surface);
+  background: var(--menu);
+  backdrop-filter: var(--frost);
 }
 
 .map-editor .toast {

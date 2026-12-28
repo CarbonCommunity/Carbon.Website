@@ -1,13 +1,13 @@
-/* Panels lie on top of the page: a light upper edge, a shadow, and the page's picture faintly inside.
+/* Panels are panes of glass on top of the page: a light upper edge, a shine, a shadow, and the page's picture inside.
    --scene comes from Layout. A panel with the class "scenic" can set its own, see lib/scenes.ts. */
 .scenes,
 .scenic {
-  --panel: linear-gradient(100deg, rgb(27 26 24 / 0.95) 25%, rgb(27 26 24 / 0.79)), var(--scene, none) center / cover var(--surface);
+  --panel: var(--sheen), linear-gradient(100deg, rgb(27 26 24 / 0.92) 20%, rgb(27 26 24 / 0.66)), var(--scene, none) center / cover var(--surface);
 }
 
 :root {
-  --panel: var(--surface);
-  --lift: inset 0 1px rgb(255 255 255 / 0.045), 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 34px -14px rgb(0 0 0 / 0.65);
+  --panel: var(--sheen), var(--surface);
+  --lift: 0 1px 2px rgb(0 0 0 / 0.3), 0 14px 34px -14px rgb(0 0 0 / 0.65);
 }
 
 /* A link with a picture of what it leads to. The picture is on the right and fades out towards the text. */
@@ -17,7 +17,7 @@
   overflow: hidden;
   border: 1px solid var(--line);
   border-radius: var(--radius-large);
-  background: var(--surface);
+  background: var(--sheen), var(--surface);
   box-shadow: var(--lift);
   transition: border-color 0.2s;
 }
@@ -28,7 +28,7 @@
   inset: 0;
   z-index: -1;
   background: var(--scene) center / cover;
-  opacity: 0.34;
+  opacity: 0.4;
   mask-image: linear-gradient(90deg, rgb(0 0 0 / 0.16) 20%, #000);
   transition:
     opacity 0.3s,
@@ -40,7 +40,7 @@
 }
 
 .scene-link:hover::before {
-  opacity: 0.52;
+  opacity: 0.6;
   transform: scale(1.03);
 }
 
@@ -64,6 +64,14 @@
   mask-image: linear-gradient(transparent, #000 30%, #000 70%, transparent), linear-gradient(90deg, rgb(0 0 0 / 0.45), #000);
   mask-composite: intersect;
   pointer-events: none;
+}
+
+/* Glass that nothing shows through. */
+@media (prefers-reduced-transparency: reduce), (prefers-contrast: more) {
+  :root {
+    --glass: var(--surface);
+    --frost: none;
+  }
 }
 
 @media print, (prefers-contrast: more), (forced-colors: active) {

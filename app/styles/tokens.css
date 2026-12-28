@@ -31,6 +31,14 @@
   --font: 'Archivo Variable', system-ui, sans-serif;
   --mono: 'JetBrains Mono Variable', ui-monospace, Consolas, monospace;
 
+  /* Polished glass. The light is in the background, not in a shadow: a bright upper edge and a slanted shine on panes,
+     and a shine from above on buttons. Whatever sets another background takes it off again. */
+  --sheen: linear-gradient(rgb(255 255 255 / 0.17) 1px, transparent 1px), linear-gradient(112deg, rgb(255 255 255 / 0.09), rgb(255 255 255 / 0.025) 26%, transparent 44%, transparent 72%, rgb(255 255 255 / 0.03));
+  --gloss: linear-gradient(rgb(255 255 255 / 0.24) 1px, rgb(255 255 255 / 0.13) 1px, rgb(255 255 255 / 0.04) 50%, transparent 50%, rgb(0 0 0 / 0.1));
+  /* For what lies on top of something. --glass is the pane, --frost what it does to what is behind it. */
+  --glass: var(--sheen), rgb(24 22 21 / 0.7);
+  --frost: blur(18px) brightness(0.8) saturate(1.5);
+
   /* Everything on the site has square corners. Dots, dials and the like are round on their own. */
   --radius: 0px;
   --radius-large: 0px;

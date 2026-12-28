@@ -84,7 +84,8 @@ onBeforeUnmount(() => removeEventListener('pointerdown', away, true))
   border: solid var(--line-strong);
   border-width: 0 1px 1px 0;
   outline: none;
-  background: #1d1e19;
+  background: var(--menu);
+  backdrop-filter: var(--frost);
   scrollbar-width: thin;
 }
 

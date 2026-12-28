@@ -119,7 +119,8 @@ const leave = (event: FocusEvent) => !root.value?.contains(event.relatedTarget a
   overflow: hidden;
   border: 1px solid var(--line-strong);
   outline: none;
-  background: var(--panel);
+  background: var(--menu);
+  backdrop-filter: var(--frost);
   box-shadow: 0 14px 40px rgb(0 0 0 / 0.55);
   transform: translateX(-50%);
 }

@@ -87,7 +87,7 @@ dialog {
   padding: 0;
   border: 1px solid var(--line-strong);
   border-radius: var(--radius-large);
-  background: var(--surface);
+  background: var(--sheen), var(--surface);
   color: var(--text);
 }
 

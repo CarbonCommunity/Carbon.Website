@@ -140,7 +140,8 @@ function press(event: KeyboardEvent) {
   margin: 40px auto 0;
   overflow: hidden;
   border: 1px solid var(--line-strong);
-  background: var(--panel);
+  background: var(--menu);
+  backdrop-filter: var(--frost);
   box-shadow: 0 22px 70px rgb(0 0 0 / 0.6);
   animation: drop 0.1s ease-out;
 }
