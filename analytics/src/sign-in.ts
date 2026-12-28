@@ -12,6 +12,8 @@ const PENDING_LASTS = 10 * 60
 const STEAM = 'https://steamcommunity.com/openid/login'
 const OPENID = 'http://specs.openid.net/auth/2.0'
 const STEAM_SIGNED = ['op_endpoint', 'claimed_id', 'identity', 'return_to', 'response_nonce', 'assoc_handle']
+/** All that Steam answers with. With a name that is almost one of these, Steam could check another value than this reads. */
+const STEAM_NAMES = ['ns', 'mode', ...STEAM_SIGNED, 'signed', 'sig'].map((x) => `openid.${x}`)
 
 export interface Person {
   /** `steam:<Steam ID>`, `google:<email address>` or `github:<number of the account>`, as in DEVELOPERS. */
@@ -111,7 +113,7 @@ async function start(provider: string, url: URL, env: Env) {
 async function finishSteam(url: URL, state: string): Promise<Person | null> {
   const answer = url.searchParams
   const names = [...answer.keys()]
-  if (new Set(names).size !== names.length) return null
+  if (new Set(names).size !== names.length || names.some((x) => x !== 'state' && !STEAM_NAMES.includes(x))) return null
   const get = (name: string) => answer.get(`openid.${name}`) ?? ''
   const id = /^https:\/\/steamcommunity\.com\/openid\/id\/(7656119\d{10})$/.exec(get('claimed_id'))?.[1]
   const signed = get('signed').split(',')

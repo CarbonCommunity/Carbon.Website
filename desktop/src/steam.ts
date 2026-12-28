@@ -13,6 +13,8 @@ const LOGIN = 'https://steamcommunity.com/openid/login'
 const NAMESPACE = 'http://specs.openid.net/auth/2.0'
 const ANYONE = `${NAMESPACE}/identifier_select`
 const MUST_BE_SIGNED = ['op_endpoint', 'claimed_id', 'identity', 'return_to', 'response_nonce', 'assoc_handle']
+/** All that Steam answers with, besides the state from the address. */
+const NAMES = ['state', ...['ns', 'mode', ...MUST_BE_SIGNED, 'signed', 'sig'].map((x) => `openid.${x}`)]
 /** How long someone may take at Steam (ms). */
 const PATIENCE = 15 * 60_000
 
@@ -117,8 +119,9 @@ async function check({ searchParams }: URL, returnTo: string): Promise<Outcome> 
 
   const signed = get('signed').split(',')
   const id = /^https?:\/\/steamcommunity\.com\/openid\/id\/(7656119\d{10})$/.exec(get('claimed_id'))?.[1]
-  // With two values for one name, Steam could look at the other one.
-  const isPlain = new Set(searchParams.keys()).size === [...searchParams.keys()].length
+  // With two values for one name, or a name that is almost one of these, Steam could look at the other one.
+  const names = [...searchParams.keys()]
+  const isPlain = new Set(names).size === names.length && names.every((x) => NAMES.includes(x))
   if (!id || !isPlain || get('op_endpoint') !== LOGIN || get('return_to') !== returnTo || MUST_BE_SIGNED.some((x) => !signed.includes(x))) return { value: null, problem: 'That wasn’t an answer from Steam.' }
 
   const fields = new URLSearchParams([...searchParams].filter(([name]) => name.startsWith('openid.')))

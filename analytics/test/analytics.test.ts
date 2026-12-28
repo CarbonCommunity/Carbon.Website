@@ -205,6 +205,9 @@ test('answers Steam did not give this site are refused', async () => {
     [(x: URLSearchParams) => x.delete('openid.ns'), CONFIRMED],
     [(x: URLSearchParams) => (x.append('openid.claimed_id', other), x.append('openid.identity', other)), CONFIRMED],
     [(x: URLSearchParams) => x.append('openid.return_to', 'https://evil.example/auth/steam/return'), CONFIRMED],
+    // Whatever Steam makes of these names, it must not be asked about them.
+    [(x: URLSearchParams) => x.append('openid.claimed.id', other), CONFIRMED],
+    [(x: URLSearchParams) => x.append('openid.identity\0x', other), CONFIRMED],
     [(x: URLSearchParams) => x.append('state', 'other'), CONFIRMED],
     [(x: URLSearchParams) => x.set('openid.claimed_id', `https://evil.example/openid/id/${STEAM_ID}`), CONFIRMED],
     [(x: URLSearchParams) => x.set('openid.return_to', 'https://evil.example/auth/steam/return'), CONFIRMED],
