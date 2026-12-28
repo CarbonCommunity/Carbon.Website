@@ -125,12 +125,19 @@ export interface FilmView {
 
 /** For loading in a frame that nobody waits for (ms). */
 const WORK_FILMING = 120
-/** The same while people wait for all of the map. Not longer, or the page around it hangs. */
-const WORK_WAITING = 40
+/** The same while people wait for all of the map. The page may hang a little, as long as its button still works. */
+const WORK_WAITING = 200
 /** Then the map is only drawn this often (ms)... */
 const LOOK_WAITING = 1000
 /** ...until nothing was on its way for this many frames. The last ones are drawn, so what drawing takes the first time is over. */
 const WAIT_CALM = 24
+/** On a live map there is always something on its way. So it also goes on once no more than this many were left for so long altogether (ms). */
+const WAIT_FEW = 24
+const WAIT_LONG = 1500
+/** Without getting much further for this long (ms), it goes on as well. */
+const WAIT_STUCK = 8000
+/** The bar is this far when only the looking around is left. */
+const WAIT_LOADED = 0.95
 /** Then this many places along each side of the map are looked at, from this high up (m), without anyone seeing it: a stutter comes with whatever is drawn for the first time. */
 const GLANCES = 4
 const GLANCE_HEIGHT = 25
@@ -1256,7 +1263,7 @@ export class MapScene {
   isMoreComing = () => false
   /** What is open is so small that nobody has to wait for it. */
   isSmall = false
-  private waiting: { calm: number; drawn: number; /** Null until all is loaded. */ glances: THREE.Vector3[] | null; frames: number } | null = null
+  private waiting: { calm: number; /** How long only a few were left (ms). */ few: number; stepped: number; /** What was loaded when it last got further, and when that was. */ gained: number; gainedAt: number; drawn: number; /** Null until all is loaded. */ glances: THREE.Vector3[] | null; frames: number; places: number } | null = null
   private isGlancing = false
   private isPlacing = false
 
@@ -1266,7 +1273,7 @@ export class MapScene {
 
   private beginWaiting() {
     if (!this.loader || this.isSmall || this.isFilming) return
-    this.waiting = { calm: 0, drawn: -Infinity, glances: null, frames: 0 }
+    this.waiting = { calm: 0, few: 0, stepped: performance.now(), gained: -Infinity, gainedAt: performance.now(), drawn: -Infinity, glances: null, frames: 0, places: 0 }
     this.loader.takeAll()
     this.loader.isPatient = true
     this.onWait?.(0)
@@ -1287,15 +1294,28 @@ export class MapScene {
   private stepWaiting(waiting: NonNullable<typeof this.waiting>) {
     const { loader, paths, grass } = this
     if (!loader) return this.stopWaiting()
-    this.onWait?.(loader.partOfAll)
-    const isCalm = !waiting.glances?.length && !this.isPlacing && !this.isMoreComing() && !loader.isBusy && this.budget.queued === 0 && this.props.isSettled && (paths?.isSettled ?? true) && (!this.settings.grass || (grass?.isSettled ?? true))
+    const { glances } = waiting
+    this.onWait?.(WAIT_LOADED * loader.partOfAll + (glances ? (1 - WAIT_LOADED) * (1 - glances.length / Math.max(1, waiting.places)) : 0))
+    const now = performance.now()
+    const passed = now - waiting.stepped
+    waiting.stepped = now
+    if (glances?.length) return
+    if (this.isPlacing || !loader.isListed || loader.gained >= waiting.gained + WAIT_FEW) {
+      waiting.gained = loader.gained
+      waiting.gainedAt = now
+    }
+    const isListed = !this.isPlacing && !this.isMoreComing()
+    const isCalm = isListed && !loader.isBusy && this.budget.queued === 0 && this.props.isSettled && (paths?.isSettled ?? true) && (!this.settings.grass || (grass?.isSettled ?? true))
     waiting.calm = isCalm ? waiting.calm + 1 : 0
-    if (waiting.calm < WAIT_CALM) return
-    waiting.calm = 0
+    waiting.few += isListed && !loader.isUnplanned && !loader.isReading && loader.left <= WAIT_FEW ? passed : 0
+    if (waiting.calm < WAIT_CALM && waiting.few < WAIT_LONG && now - waiting.gainedAt < WAIT_STUCK) return
+    Object.assign(waiting, { calm: 0, few: 0, gainedAt: now })
     // Then the detail around the camera, and sharper textures where there is room for them.
     if (loader.isTakingAll) loader.finishAll()
-    else if (!waiting.glances) waiting.glances = this.placesToGlance()
-    else this.stopWaiting()
+    else if (!glances) {
+      waiting.glances = this.placesToGlance()
+      waiting.places = waiting.glances.length
+    } else this.stopWaiting()
   }
 
   private placesToGlance() {
@@ -2024,7 +2044,8 @@ export class MapScene {
     this.others.update(dt, this.camera, this.player.groundAt)
     if (move) this.moveHead(dt, move)
     this.ambience?.update(dt)
-    this.onFrame?.(dt)
+    // What follows the camera has nothing to do at a place nobody goes to.
+    if (!this.isGlancing) this.onFrame?.(dt)
     profiler.lap('camera')
 
     if (!this.lastView.equals(this.camera.matrixWorld)) {
