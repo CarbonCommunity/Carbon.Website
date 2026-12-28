@@ -18,7 +18,7 @@ export function useWorld(connection: () => ServerConnection, permissions: () => 
   const client = shallowRef<MapDataClient | null>(null)
   const step = ref<WorldStep>('world')
   const error = ref('')
-  /** The server has all map calls. Older Carbon versions without the WebPanelMap plugin only have two. */
+  /** The server has all map calls. Older Carbon versions only have two. */
   const hasWholeMap = ref(true)
   const isOutdated = ref(false)
   const serverHour = ref<number | null>(null)
