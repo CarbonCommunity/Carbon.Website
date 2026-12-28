@@ -1,5 +1,7 @@
 import { resolve } from 'node:path'
 import { runnerImport, type Plugin } from 'vite'
+import { language } from './i18n/current'
+import { dataTranslations } from './i18n/plugin'
 
 interface Loaded {
   code: string
@@ -8,7 +10,7 @@ interface Loaded {
 
 /** Runs the file and keeps the list of files it was made from. */
 export async function runFile<T>(file: string) {
-  const { module, dependencies } = await runnerImport<T>(file, { configFile: false, root: resolve(file, '..'), logLevel: 'error' })
+  const { module, dependencies } = await runnerImport<T>(file, { configFile: false, root: resolve(file, '..'), logLevel: 'error', plugins: [dataTranslations(language)], define: { __LANGUAGE__: JSON.stringify(language) } })
   return { module, files: dependencies.map((x) => resolve(file, '..', x)) }
 }
 

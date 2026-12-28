@@ -1,5 +1,6 @@
 import { defineNuxtPlugin, preloadRouteComponents } from '#app'
 import type { useRouter } from 'vue-router'
+import { pickedHref, prefix } from '../lib/languages'
 import { scrolling } from '../lib/scroll'
 
 /** Whether a link leads to a page of this site, and not to a file or away from it. */
@@ -12,7 +13,12 @@ function targetOf(link: HTMLAnchorElement) {
 /** Links in Markdown and in components are plain <a> tags. This opens them without loading the site again. */
 export default defineNuxtPlugin((nuxtApp) => {
   const router = nuxtApp.$router as ReturnType<typeof useRouter>
-  const isPage = (url: URL) => router.resolve(url.pathname).name !== 'missing'
+  /** The address as the router knows it, without the language. Nothing when it is in another one. */
+  const pathOf = ({ pathname }: URL) => (!prefix ? pathname : pathname.startsWith(`${prefix}/`) ? pathname.slice(prefix.length) : undefined)
+  const isPage = (url: URL) => {
+    const path = pathOf(url)
+    return path !== undefined && router.resolve(path).name !== 'missing'
+  }
 
   addEventListener(
     'click',
@@ -23,11 +29,13 @@ export default defineNuxtPlugin((nuxtApp) => {
       const url = link && targetOf(link)
       if (!url || !isPage(url)) return
       event.preventDefault()
+      const other = pickedHref(url.pathname + url.search + url.hash)
+      if (other) return location.assign(other)
 
       const isSamePage = url.pathname === location.pathname && url.search === location.search
       const oldURL = location.href
       scrolling.isSmooth = isSamePage && link.classList.contains('header-anchor')
-      const place = { ...router.resolve(url.pathname + url.search + url.hash), force: true }
+      const place = { ...router.resolve(pathOf(url) + url.search + url.hash), force: true }
       if (isSamePage && url.hash === location.hash) await router.replace(place)
       else await router.push(place)
       // The router changes the address quietly, but some components listen for this.
@@ -52,7 +60,7 @@ export default defineNuxtPlugin((nuxtApp) => {
     if (path === undefined) return
     if (router.resolve(path).params.slug) {
       const link = document.createElement('link')
-      Object.assign(link, { rel: 'prefetch', as: 'fetch', crossOrigin: 'anonymous', href: `/_data${path}.json` })
+      Object.assign(link, { rel: 'prefetch', as: 'fetch', crossOrigin: 'anonymous', href: `${prefix}/_data${path}.json` })
       document.head.append(link)
     }
     await preloadRouteComponents(path, router).catch(() => {})
@@ -66,7 +74,7 @@ export default defineNuxtPlugin((nuxtApp) => {
       const url = targetOf(target as HTMLAnchorElement)
       if (!url || known.has(url.pathname) || !isPage(url)) continue
       known.add(url.pathname)
-      waiting.push(url.pathname)
+      waiting.push(pathOf(url)!)
       if (!isBusy) {
         isBusy = true
         whenIdle(next)

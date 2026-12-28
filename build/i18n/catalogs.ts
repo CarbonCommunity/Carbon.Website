@@ -47,6 +47,12 @@ export function readNotText(): (file: string) => (key: string) => boolean {
   }
 }
 
+/** Strings that are text although they don't look like it, by file: single words in small letters. */
+export function readAlsoText() {
+  const files = readJson<Record<string, string[]>>(`${catalogDir}/also-text.json`, {})
+  return (file: string): ReadonlySet<string> => new Set(files[file])
+}
+
 export function entryFor(entry: Entry | undefined, file: string) {
   if (typeof entry !== 'object') return entry
   const own = Object.keys(entry).find((end) => end !== '*' && file.endsWith(end))

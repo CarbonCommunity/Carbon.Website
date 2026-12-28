@@ -1,0 +1,229 @@
+{
+  "app/tools/asset-explorer/ModelStage.vue": [
+    "(prefers-reduced-motion: reduce)"
+  ],
+  "app/tools/asset-explorer/PictureStage.vue": [
+    "{order} fill"
+  ],
+  "app/tools/asset-explorer/font-painter.ts": [
+    "مرحبا بالعالم",
+    "שלום עולם",
+    "The quick brown fox jumps over the lazy dog\n0123456789",
+    "Aa",
+    "THE QUICK BROWN FOX JUMPS OVER THE LAZY DOG",
+    "{pixels}px \"{family}\"",
+    "Hg"
+  ],
+  "app/tools/asset-explorer/kinds.ts": [
+    "arrow, lock, background",
+    "chair, w_ak47u",
+    "wood, rust_metal",
+    "icon, map",
+    "glass, concrete",
+    "door, footstep metal",
+    "reload, wave, run",
+    "roboto, icons",
+    "lootspawn, .shader"
+  ],
+  "app/tools/asset-explorer/snippets.ts": [
+    "Poxel",
+    "Dripping",
+    "Unifont",
+    "Hello"
+  ],
+  "app/tools/changelog/ChangelogGenerator.vue": [
+    "{replace} UTC+0"
+  ],
+  "app/tools/changelog/ReleasePreview.vue": [
+    "[{name} module](/modules/{slug}): ",
+    "{name} module: "
+  ],
+  "app/tools/changelog/draft.ts": [
+    "Unknown",
+    "Unknown shape"
+  ],
+  "app/tools/layout-designer/model/codegen.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/model/elements/button.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/model/elements/container.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/model/elements/countdown.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/model/elements/emit.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/model/elements/input.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/model/elements/modifiers.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/model/elements/panel.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/model/elements/registry.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/model/elements/tabs.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/model/elements/text.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/model/layout.ts": [
+    "Overlay"
+  ],
+  "app/tools/layout-designer/model/paint.ts": [
+    "Middle",
+    "Center"
+  ],
+  "app/tools/layout-designer/model/starters.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/model/types.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/state/edit.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/state/files.ts": [
+    "Examples",
+    "Imported UI",
+    "Imported layout"
+  ],
+  "app/tools/layout-designer/state/keybinds.ts": [
+    "Ctrl",
+    "Shift",
+    "Alt",
+    "Delete",
+    "Esc"
+  ],
+  "app/tools/layout-designer/state/layouts.ts": [
+    "Layout",
+    "{name} copy"
+  ],
+  "app/tools/layout-designer/state/log.ts": [
+    "{bytes} KB"
+  ],
+  "app/tools/layout-designer/state/measure.ts": [
+    "{weight} {fontSize}px {css}"
+  ],
+  "app/tools/layout-designer/state/sources.ts": [
+    "*"
+  ],
+  "app/tools/layout-designer/ui/DesignerCanvas.vue": [
+    "{size}px {size}px"
+  ],
+  "app/tools/layout-designer/ui/LayoutList.vue": [
+    "folder {folder}"
+  ],
+  "app/tools/layout-designer/ui/SettingsDialog.vue": [
+    "{bytes} KB"
+  ],
+  "app/tools/layout-designer/ui/inspector/BehaviorGroup.vue": [
+    "Auto",
+    "Short",
+    "Long",
+    "Default"
+  ],
+  "app/tools/layout-designer/ui/inspector/CountdownGroup.vue": [
+    "None"
+  ],
+  "app/tools/layout-designer/ui/inspector/FillGroup.vue": [
+    "Sliced",
+    "Tiled"
+  ],
+  "app/tools/layout-designer/ui/inspector/InputGroup.vue": [
+    "Inventory",
+    "Crafting",
+    "Contacts",
+    "Clans",
+    "Map"
+  ],
+  "app/tools/profiler/format.ts": [
+    "{microseconds} µs",
+    "{microseconds} ms"
+  ],
+  "app/tools/profiler/sample.ts": [
+    "*"
+  ],
+  "app/tools/rust-files/FolderManager.vue": [
+    "{totalBytes} GB"
+  ],
+  "app/tools/rust-files/building/blocks.ts": [
+    "[entityMode:only|except]"
+  ],
+  "app/tools/rust-files/ferrite/ferrite-library.ts": [
+    "{LEVEL_FOLDER}procedural map.unity"
+  ],
+  "app/tools/rust-files/ferrite/shader-names.ts": [
+    "*"
+  ],
+  "app/tools/rust-files/figure.ts": [
+    "Head",
+    "Hands",
+    "Feet",
+    "Eyebrow",
+    "Facial",
+    "Armpit"
+  ],
+  "app/tools/rust-files/folder.ts": [
+    "Bundles"
+  ],
+  "app/tools/rust-files/library.ts": [
+    "Main Camera",
+    "Sky Dome",
+    "Ocean",
+    "Water System",
+    "Terrain",
+    "Spawn Points",
+    "Game Setup",
+    "World Setup",
+    "Water Bodies",
+    "Arid",
+    "Temperate",
+    "Tundra",
+    "Arctic",
+    "Jungle"
+  ],
+  "app/tools/rust-files/parts.ts": [
+    "{VOLUMES}prevent_building_[isBall?sphere|cube].prefab",
+    "{VOLUMES}[isBall?safezonesphere|safezoneoverridebox].prefab"
+  ],
+  "app/tools/rust-files/render/material-factory.ts": [
+    "*"
+  ],
+  "app/tools/rust-files/unity/builtin-meshes.ts": [
+    "*"
+  ],
+  "app/tools/rust-files/unity/common-strings.ts": [
+    "*"
+  ],
+  "app/tools/rust-files/unity/motion.ts": [
+    "Play"
+  ],
+  "app/tools/rust-files/unity/scene-extract.ts": [
+    "Arid",
+    "Temperate",
+    "Tundra",
+    "Arctic"
+  ],
+  "app/tools/rust-files/unity/unity-library.ts": [
+    "BuildPlayer-Procedural Map"
+  ],
+  "app/tools/rust-files/world-rules.ts": [
+    "Folder",
+    "Delta"
+  ],
+  "app/tools/server-browser/ServerBrowser.vue": [
+    "client.connect {address}"
+  ],
+  "app/tools/server-browser/ServerDetails.vue": [
+    "client.connect {address}"
+  ]
+}

@@ -1,3 +1,4 @@
+import { plainPath } from '../../../lib/languages'
 import { idOf } from '../../server/keys'
 
 const PAGE = 'https://carbonmod.gg/tools/map-editor/'
@@ -7,7 +8,7 @@ const encode = (text: string) => new TextEncoder().encode(text)
 /** What an invite link has after its #. The browser never sends that part to the site. */
 export const createToken = () => Array.from(crypto.getRandomValues(new Uint8Array(32)), (x) => ALPHABET[x & 31]).join('')
 
-export const linkOf = (token: string) => `${location.protocol.startsWith('http') ? location.origin + location.pathname : PAGE}#join=${token}`
+export const linkOf = (token: string) => `${location.protocol.startsWith('http') ? location.origin + plainPath(location.pathname) : PAGE}#join=${token}`
 
 /** The token in a link, in the part after the #, or by itself. */
 export const tokenIn = (text: string) => /(?:#join=|^)([a-z2-7]{32})$/.exec(text.trim())?.[1] ?? null

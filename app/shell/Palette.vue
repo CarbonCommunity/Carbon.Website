@@ -6,6 +6,7 @@ import type { Entry } from '../lib/lookup.data'
 import { useGo } from '../lib/page'
 import { palette } from '../lib/palette'
 import { audienceOf, prefs } from '../lib/prefs'
+import { wordsOf } from '../lib/words'
 
 interface Result {
   title: string
@@ -54,7 +55,7 @@ const hasFailed = ref(false)
 async function load() {
   try {
     const [index, lookup] = await Promise.all([import('#search-index'), import('../lib/lookup.data')])
-    pages.value = MiniSearch.loadJSON(index.default, { fields: ['title', 'titles', 'text'], storeFields: ['title', 'titles'] })
+    pages.value = MiniSearch.loadJSON(index.default, { fields: ['title', 'titles', 'text'], storeFields: ['title', 'titles'], tokenize: wordsOf })
     entries.value = (lookup as unknown as { data: Entry[] }).data
   } catch {
     hasFailed.value = true

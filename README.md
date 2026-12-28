@@ -6,7 +6,7 @@ The website and documentation of [Carbon](https://github.com/CarbonCommunity/Car
 npm install
 npm run dev      # http://localhost:5173
 npm run check    # types
-npm run build    # .output
+npm run build    # .output, in all languages. `npm run build -- en de` for some.
 npm run preview  # the build in a local Cloudflare Worker, http://localhost:4173
 ```
 
@@ -25,6 +25,8 @@ It runs on [Nuxt](https://nuxt.com). `npm run host` is `dev` for other devices i
 | `app/nav.ts` | Sidebars, menus and which pages belong together |
 | `app/styles` | Colors, sizes and what all pages share |
 | `build/` | Turns the Markdown into pages, and makes the search, redirects, feed and sitemap |
+| `build/i18n` | Finds the texts in pages and code, and puts translations in their place |
+| `i18n/` | The translations |
 | `build/redirects.ts` | Old addresses and where they lead |
 | `server/` | Code that runs on the server. So far only the data of API and module pages while you develop. |
 | `data/` | What the pages are made from. Written by the scripts below, never by hand. |
@@ -43,6 +45,37 @@ node scripts/sync-live.mjs         # hooks, releases and release notes from api.
 node scripts/sync-plugins.mjs      # plugins from Codefling, for the carousel
 npm run commits                    # history of Carbon's repositories, for the commits page
 ```
+
+## Translations
+
+The site and Carbon Suite are in English, German, French, Spanish, Russian and Simplified Chinese. Write pages and code in English only, with the text right in them. There is no function to call: the build finds every text by itself and puts the translation in its place. Each language is a build of its own, so `/de/` is the whole site in German.
+
+A text without a translation stays English on the page. After you add or change texts, this brings the translations up to date:
+
+```bash
+npm run i18n                          # what is missing or broken in each language
+npm run i18n -- list de lists/de      # writes what is missing into lists, in an empty folder
+npm run i18n -- take de lists/de lists/de/*.out.txt
+npm run i18n -- clean                 # removes translations that nothing uses anymore
+```
+
+A list has a number and an English text in each line. `take` reads files with the same numbers and the translation behind them. It checks that code, links and values are all still there, and says what it can't use. To correct a single text, change it in `i18n/<language>/` directly. The key is the English text.
+
+| In a text | Meaning |
+| --- | --- |
+| `{name}` | A value. It can move to another place in the sentence. |
+| `[n:file\|files]` | Words that depend on the number `n`. German, French and Spanish have two forms, Russian three (1, 2, 5), Chinese one. |
+| `[isOpen?Close\|Open]` | One text or the other |
+| `<a>…</a>`, `<Icon/>` | Something inside of the sentence, like a link or a picture |
+
+- One English word can need two translations. Then the entry has one for each file: `{ "MainMenu.vue": "…", "*": "…" }`. In a list that is a line like `12@MainMenu.vue`.
+- Write a sentence as one text with values in it. Don't put it together from pieces, and don't compare texts to find something. Give it an id.
+- A word that depends on a number is `n === 1 ? 'file' : 'files'` or `count(n, 'file', 'files')`. Both forms get translated together.
+- The build takes strings with a space or a capital for text. `i18n/not-text/` lists those that aren't, and `i18n/also-text.json` single words in small letters that are.
+- The API reference, descriptions of hooks and commands, release notes and commits come from Carbon's source and stay English.
+- To add a language, add it to `app/lib/languages.ts`, and its forms and words to `build/i18n/tasks.ts` and `words.ts`.
+
+The translations were made with AI. "Report a translation" in the language menu opens an issue with the text, the English one and a suggestion filled in. `.github/ISSUE_TEMPLATE/translation.yml` has its fields.
 
 ## Clips of the Map Editor
 

@@ -41,7 +41,7 @@ const COUNTERS = new Set(['count', 'plural', 'counted'])
 /** What these are given is a name for the program. */
 const NAMED = new Set(['querySelector', 'querySelectorAll', 'closest', 'matches', 'getItem', 'setItem', 'removeItem', 'addEventListener', 'removeEventListener', 'dispatchEvent', 'getContext', 'createElement', 'startsWith', 'endsWith', 'includes', 'indexOf', 'split', 'has', 'get', 'set', 'delete', 'getElementById', 'getAttribute', 'setAttribute', 'removeAttribute', 'toggleAttribute', 'localeCompare', 'replaceAll', 'getExtension', 'hasOwn', 'require', 'defineEmits', 'send', 'invoke'])
 const ATTRIBUTES = new Set(['title', 'label', 'placeholder', 'aria-label', 'alt', 'aria-description', 'aria-valuetext', 'aria-roledescription'])
-const NOT_TEXT = new Set(['class', 'style', 'key', 'is', 'type', 'id', 'name', 'for', 'src', 'href', 'to', 'rel', 'target', 'role', 'd', 'viewBox', 'width', 'height', 'method', 'autocomplete', 'mode', 'kind', 'as'])
+const NOT_TEXT = new Set(['class', 'style', 'key', 'is', 'type', 'id', 'name', 'for', 'src', 'href', 'to', 'rel', 'target', 'role', 'd', 'viewBox', 'width', 'height', 'method', 'autocomplete', 'mode', 'kind', 'as', 'edition'])
 const INLINE = new Set(['a', 'b', 'strong', 'em', 'i', 'span', 'code', 'kbd', 'small', 'sup', 'sub', 'br', 'abbr', 'mark', 'u', 's', 'q', 'time', 'var', 'samp', 'wbr'])
 /** What is in these is shown as it is. */
 const RAW = new Set(['pre', 'script', 'style', 'svg', 'textarea'])
@@ -52,6 +52,8 @@ function isText(text: string) {
   if (!HAS_WORD.test(trimmed) || CODE.test(trimmed)) return false
   return /\s/.test(trimmed) || /^\p{Lu}[\p{Ll}’'-]+[.…!?:,]?$/u.test(trimmed)
 }
+
+const NONE: ReadonlySet<string> = new Set()
 
 const lettersOf = (key: string) => key.replace(/<[^>]*>|\{[^}]*\}|\[[\w]+[?:]|[\]|]/g, ' ')
 
@@ -123,7 +125,8 @@ const quoted = (text: string, isInMarkup: boolean) => {
 }
 
 /** Splits a translation at its parts. Throws when it has one that isn't in the English text. */
-export type Piece = { text: string } | { name: string; forms?: string[]; tag?: 'open' | 'close' | 'single' }
+type NamedPiece = { name: string; forms?: string[]; tag?: 'open' | 'close' | 'single' }
+export type Piece = { text: string } | NamedPiece
 
 export function piecesOf(translation: string, parts: Map<string, Part>): Piece[] {
   const pieces: Piece[] = []
@@ -152,7 +155,8 @@ export function piecesOf(translation: string, parts: Map<string, Part>): Piece[]
   return pieces
 }
 
-export function collectScript(code: string, offset = 0, isInMarkup = false, isWhole = true): Message[] {
+/** `also` has strings that are text although they don't look like it, such as a word in small letters. */
+export function collectScript(code: string, also: ReadonlySet<string> = NONE, offset = 0, isInMarkup = false, isWhole = true): Message[] {
   const messages: Message[] = []
   const source = ts.createSourceFile('x.ts', code, ts.ScriptTarget.Latest, true, ts.ScriptKind.TS)
   const rangeOf = (node: ts.Node): Range => ({ start: node.getStart(source) + offset, end: node.end + offset })
@@ -163,6 +167,7 @@ export function collectScript(code: string, offset = 0, isInMarkup = false, isWh
     const { parent } = node
     if (!parent) return false
     if (ts.isParenthesizedExpression(parent) || ts.isAsExpression(parent)) return isForProgram(parent)
+    if (ts.isPropertyAssignment(parent) && parent.initializer === node && parent.name.getText(source) === 'id') return true
     if (ts.isPropertyAssignment(parent) || ts.isPropertyDeclaration(parent) || ts.isEnumMember(parent)) return parent.name === node
     if (ts.isElementAccessExpression(parent)) return parent.argumentExpression === node
     if (ts.isCaseClause(parent) || ts.isLiteralTypeNode(parent) || ts.isImportDeclaration(parent) || ts.isExportDeclaration(parent) || ts.isExternalModuleReference(parent) || ts.isTaggedTemplateExpression(parent)) return true
@@ -183,7 +188,7 @@ export function collectScript(code: string, offset = 0, isInMarkup = false, isWh
     return counted ? { part: { type: 'plural' as const, ...rangeOf(counted.count) }, label: labelOf(counted.count), isOneFirst: counted.isOneFirst, node: counted.count } : { part: { type: 'choice' as const, ...rangeOf(test) }, label: labelOf(test), isOneFirst: true, node: test }
   }
 
-  const writePiece = (piece: Piece & { name: string }, parts: Map<string, Part>, partOf: (part: Range) => string) => {
+  const writePiece = (piece: NamedPiece, parts: Map<string, Part>, partOf: (part: Range) => string) => {
     const part = parts.get(piece.name)!
     if (part.type === 'plural') return `${PLURAL}(${partOf(part)}, [${piece.forms!.map((x) => quoted(x, isInMarkup)).join(', ')}])`
     if (part.type === 'choice') return `(${partOf(part)}) ? ${quoted(piece.forms![0]!, isInMarkup)} : ${quoted(piece.forms![1] ?? '', isInMarkup)}`
@@ -266,7 +271,7 @@ export function collectScript(code: string, offset = 0, isInMarkup = false, isWh
       })
       return visit(count)
     } else if (isPlain(node)) {
-      if (isText(node.text) && !isForProgram(node)) add({ ...rangeOf(node), key: node.text, parts: new Map(), write: (translation) => quoted(translation, isInMarkup) })
+      if ((also.has(node.text) || isText(node.text)) && !isForProgram(node)) add({ ...rangeOf(node), key: node.text, parts: new Map(), write: (translation) => quoted(translation, isInMarkup) })
       return
     }
     ts.forEachChild(node, visit)
@@ -299,7 +304,7 @@ const directive = (node: Node, ...names: string[]) => node.props?.some((x) => x.
 const collapse = (text: string) => text.replace(/[ \t\r\n\f]+/g, ' ')
 const escaped = (text: string) => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('{{', '{&#123;')
 
-export function collectTemplate(root: Node, code: string, offset = 0, isMarkdown = false): Message[] {
+export function collectTemplate(root: Node, code: string, also: ReadonlySet<string> = NONE, offset = 0, isMarkdown = false): Message[] {
   const messages: Message[] = []
   const rangeOf = (node: Node): Range => ({ start: node.loc.start.offset + offset, end: node.loc.end.offset + offset })
   const own = ({ start, end }: Range) => code.slice(start, end)
@@ -308,7 +313,7 @@ export function collectTemplate(root: Node, code: string, offset = 0, isMarkdown
     const text = own(range)
     // Something like "(a) => b" or "x in list" is no expression by itself. Brackets keep an object from being read as a block.
     if (!/['"`]/.test(text)) return
-    messages.push(...(isStatement ? collectScript(text, range.start, true, false) : collectScript(`(${text})`, range.start - 1, true, false)))
+    messages.push(...(isStatement ? collectScript(text, also, range.start, true, false) : collectScript(`(${text})`, also, range.start - 1, true, false)))
   }
 
   function attributes(node: Node) {
@@ -493,15 +498,18 @@ export function readVue(code: string) {
   return { root, scripts, hasSetup: !!descriptor.scriptSetup, setupStart: descriptor.scriptSetup?.loc.start.offset }
 }
 
-export function collectVue(code: string): Message[] {
+export function collectVue(code: string, also?: ReadonlySet<string>): Message[] {
   const { root, scripts } = readVue(code)
-  return [...scripts.flatMap((x) => collectScript(x.content, x.loc.start.offset)), ...(root ? collectTemplate(root, code) : [])]
+  return [...scripts.flatMap((x) => collectScript(x.content, also, x.loc.start.offset)), ...(root ? collectTemplate(root, code, also) : [])]
 }
 
 // ---------- Putting it together ----------
 
-/** Writes the code again with every message that has a translation. The others stay, but what is in them may have one. */
-export function rewrite(code: string, messages: Message[], translationOf: (message: Message) => string | undefined) {
+/**
+ * Writes the code again with every message that has a translation. The others stay, but what is in them may have one.
+ * `keepsCapitals` is for German: a name in the middle of a sentence keeps its capital, as nouns have one there.
+ */
+export function rewrite(code: string, messages: Message[], translationOf: (message: Message) => string | undefined, keepsCapitals = false) {
   const sorted = [...messages].sort((a, b) => a.start - b.start || b.end - a.end)
   let isChanged = false
 
@@ -512,7 +520,11 @@ export function rewrite(code: string, messages: Message[], translationOf: (messa
       if (message.start < at || message.end > end || !isInside(message)) continue
       const translation = translationOf(message)
       if (translation === undefined) continue
-      out += code.slice(at, message.start) + message.write(translation, (part) => render(part, (x) => x !== message))
+      const partOf = (part: Range) => {
+        const text = render(part, (x) => x !== message)
+        return keepsCapitals ? text.replace(/\.toLowerCase\(\)(?=\s*$)/, '') : text
+      }
+      out += code.slice(at, message.start) + message.write(translation, partOf)
       at = message.end
       isChanged = true
     }

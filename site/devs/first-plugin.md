@@ -51,7 +51,7 @@ That is a working plugin. It has the four things Carbon looks for:
 - the namespace `Carbon.Plugins`
 - `[Info]` with a title, an author and a version
 - a class with **the same name as the file**
-- <For edition="carbon minimal" style="display: inline">the base class <code>CarbonPlugin</code></For><For edition="vanilla" style="display: inline">the base class <code>VanillaPlugin</code></For>, which gives you everything you use below
+- a base class, which gives you everything you use below: <For edition="carbon minimal" style="display: inline"><code>CarbonPlugin</code></For><For edition="vanilla" style="display: inline"><code>VanillaPlugin</code></For>
 
 ### Say something when it starts
 

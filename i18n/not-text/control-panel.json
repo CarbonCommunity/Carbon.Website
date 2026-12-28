@@ -1,0 +1,352 @@
+{
+  "app/tools/control-panel/ServerSettings.vue": [
+    "Address",
+    "Password",
+    "Secure",
+    "Bridge",
+    "Relay"
+  ],
+  "app/tools/control-panel/ServerView.vue": [
+    "Alt + {i}"
+  ],
+  "app/tools/control-panel/files/FileTree.vue": [
+    "(pointer: coarse)",
+    "Enter",
+    "Del"
+  ],
+  "app/tools/control-panel/files/TextEditor.vue": [
+    "(pointer: fine)"
+  ],
+  "app/tools/control-panel/files/code/help.ts": [
+    "cm-code-hover cm-signature",
+    "Escape"
+  ],
+  "app/tools/control-panel/files/code/menu.ts": [
+    "Ctrl+M, {key}"
+  ],
+  "app/tools/control-panel/files/csharp.ts": [
+    "if else switch case default for foreach while do break continue return goto yield try catch finally throw await when",
+    "bool byte sbyte char decimal double float int uint long ulong short ushort nint nuint object string void dynamic var",
+    "true false null",
+    "class struct interface enum record new as is typeof",
+    "from select orderby ascending descending group by into join on equals let",
+    "Unload"
+  ],
+  "app/tools/control-panel/files/editor.ts": [
+    "opacity 0.15s",
+    "0 !important",
+    "Ctrl-m",
+    "Mod-k",
+    "Mod-s"
+  ],
+  "app/tools/control-panel/files/languages.ts": [
+    "Markdown",
+    "Shell",
+    "Lua"
+  ],
+  "app/tools/control-panel/files/scroll-marks.ts": [
+    "cm-scroll-mark is-error"
+  ],
+  "app/tools/control-panel/map-labels.ts": [
+    "{FONT_SIZE}px {fontFamily}"
+  ],
+  "app/tools/control-panel/map3d/Map3D.vue": [
+    "(pointer: coarse)",
+    "Key",
+    "Shift L",
+    "Shift H",
+    "Shift N",
+    "Shift V"
+  ],
+  "app/tools/control-panel/map3d/demos/DemosPanel.vue": [
+    "(pointer: coarse)"
+  ],
+  "app/tools/control-panel/map3d/demos/clean-head.ts": [
+    "Demo"
+  ],
+  "app/tools/control-panel/map3d/demos/packer.ts": [
+    "Stopped"
+  ],
+  "app/tools/control-panel/map3d/demos/use-demo-list.ts": [
+    "Cancelled"
+  ],
+  "app/tools/control-panel/map3d/demos/use-recording.ts": [
+    "Demo {max}"
+  ],
+  "app/tools/control-panel/map3d/keys.ts": [
+    "Home",
+    "Shift L",
+    "Shift H",
+    "Shift N",
+    "Shift V",
+    "Shift R",
+    "Tab",
+    "Esc",
+    "Shift"
+  ],
+  "app/tools/control-panel/map3d/live/bullets.ts": [
+    "Bullets"
+  ],
+  "app/tools/control-panel/map3d/live/live-layer.ts": [
+    "Live boxes",
+    "Live boxes that move"
+  ],
+  "app/tools/control-panel/map3d/live/marks.ts": [
+    "Flashes",
+    "Dust",
+    "Marks"
+  ],
+  "app/tools/control-panel/map3d/render/clouds.ts": [
+    "Cloud shadows"
+  ],
+  "app/tools/control-panel/map3d/render/deep-sea-layer.ts": [
+    "Deep sea floor"
+  ],
+  "app/tools/control-panel/map3d/render/depth-first.ts": [
+    "Depth first"
+  ],
+  "app/tools/control-panel/map3d/render/environment-volumes.ts": [
+    "Environment volumes"
+  ],
+  "app/tools/control-panel/map3d/render/fly-motion.ts": [
+    "(prefers-reduced-motion: reduce)"
+  ],
+  "app/tools/control-panel/map3d/render/frame-budget.ts": [
+    "Frame budget disposed"
+  ],
+  "app/tools/control-panel/map3d/render/grass-renderer.ts": [
+    "Grass"
+  ],
+  "app/tools/control-panel/map3d/render/held-items.ts": [
+    "Held item"
+  ],
+  "app/tools/control-panel/map3d/render/impostors.ts": [
+    "Tree cards"
+  ],
+  "app/tools/control-panel/map3d/render/lightning.ts": [
+    "Lightning"
+  ],
+  "app/tools/control-panel/map3d/render/map-scene.ts": [
+    "Space",
+    "Unity world",
+    "(prefers-reduced-motion: reduce)",
+    "Loading terrain textures"
+  ],
+  "app/tools/control-panel/map3d/render/marker-sprites.ts": [
+    "560 {FONT_SIZE}px {fontFamily}"
+  ],
+  "app/tools/control-panel/map3d/render/memory-budget.ts": [
+    "(pointer: coarse)"
+  ],
+  "app/tools/control-panel/map3d/render/motion-layer.ts": [
+    "Moving parts"
+  ],
+  "app/tools/control-panel/map3d/render/other-players.ts": [
+    "Other player"
+  ],
+  "app/tools/control-panel/map3d/render/path-renderer.ts": [
+    "Paths"
+  ],
+  "app/tools/control-panel/map3d/render/player-motion.ts": [
+    "These files don’t have what a player needs to move."
+  ],
+  "app/tools/control-panel/map3d/render/player.ts": [
+    "Player"
+  ],
+  "app/tools/control-panel/map3d/render/precipitation.ts": [
+    "Weather"
+  ],
+  "app/tools/control-panel/map3d/render/prop-loader.ts": [
+    "Loading nearby objects",
+    "Reading level scene \"{name}\""
+  ],
+  "app/tools/control-panel/map3d/render/prop-renderer.ts": [
+    "Depth of props",
+    "Instanced props",
+    "Merged props",
+    "Shadow casters",
+    "Props"
+  ],
+  "app/tools/control-panel/map3d/render/rain-cover.ts": [
+    "Rain"
+  ],
+  "app/tools/control-panel/map3d/render/sea-mask.ts": [
+    "Damp ground",
+    "Sea"
+  ],
+  "app/tools/control-panel/map3d/render/shadow-tiles.ts": [
+    "three.js reads shadows in another way now"
+  ],
+  "app/tools/control-panel/map3d/render/sky-environment.ts": [
+    "Sky"
+  ],
+  "app/tools/control-panel/map3d/render/terrain-renderer.ts": [
+    "Ground shadow",
+    "Terrain",
+    "terrain:{defines}[overlay?:overlay|]"
+  ],
+  "app/tools/control-panel/map3d/render/water-renderer.ts": [
+    "Water"
+  ],
+  "app/tools/control-panel/map3d/render/zone-layer.ts": [
+    "Zones",
+    "zone {lines}"
+  ],
+  "app/tools/control-panel/map3d/settings.ts": [
+    "(prefers-reduced-motion: reduce)",
+    "(pointer: coarse)"
+  ],
+  "app/tools/control-panel/map3d/world/deep-sea-shapes.ts": [
+    "*"
+  ],
+  "app/tools/control-panel/sections/EntityPanel.vue": [
+    "teleportpos ({place})"
+  ],
+  "app/tools/control-panel/sections/Overview.vue": [
+    "No server description has been provided."
+  ],
+  "app/tools/control-panel/sections/PlayerWindow.vue": [
+    "kick {steamId} {reason}",
+    "banid {steamId} {target} {reason}",
+    "No reason given"
+  ],
+  "app/tools/control-panel/sections/overview/RestartWindow.vue": [
+    "restart {minutes}{reason}"
+  ],
+  "app/tools/control-panel/sections/overview/attention.ts": [
+    "failed {file}",
+    "cost {file}",
+    "violations {steamId}",
+    "error {text}"
+  ],
+  "app/tools/control-panel/session.ts": [
+    "Plugins",
+    "Log",
+    "restart -1"
+  ],
+  "app/tools/control-panel/ui/CommandInput.vue": [
+    "(pointer: coarse)",
+    "(hover: hover)"
+  ],
+  "app/tools/server/bridge.ts": [
+    "[secure?wss|ws]://{address}/",
+    "Login",
+    "carbon-panel-1 hello {mine} {theirs}",
+    "carbon-panel-1 login {serverId} {mine} {theirs} {id}"
+  ],
+  "app/tools/server/calls.ts": [
+    "Accounts",
+    "Players",
+    "Teams",
+    "Clans",
+    "Plugins"
+  ],
+  "app/tools/server/code.ts": [
+    "enum member",
+    "type parameter"
+  ],
+  "app/tools/server/demo.ts": [
+    "Mia",
+    "Firefox on Linux",
+    "Safari on iOS",
+    "Jonas",
+    "Moderators",
+    "Content team",
+    "disconnecting: disconnect",
+    "Log",
+    "{address}/{steamId}/{name} joined [windows/{steamId}]",
+    "Carbon v3.0.0 on Rust 2618 (demo server)",
+    "Loaded plugins:",
+    "  {name} v{version} by {author}",
+    "{framerate} FPS",
+    "hostname: Carbon demo server",
+    "players : {online} (100 max) (0 queued) (0 joining)",
+    "id                name             ping",
+    "no reason given",
+    "Player not found",
+    "kicked: {reason}",
+    "Kicked: {name}",
+    "no reason",
+    "banned: {reason}",
+    "Banned User: {who} - {name} for \"{reason}\"",
+    "Restarting in {left} seconds",
+    "Saving complete",
+    "Couldn't find plugin or plugin with name '{name}'",
+    "Group '{name}' already exists.",
+    "Added group '{name}'",
+    "Group '{name}' could not be found.",
+    "Removed group '{name}'",
+    "Couldn't find player!",
+    "Invalid Item!",
+    "Couldn't give item (inventory full?)",
+    "Command '{name}' not found",
+    "Unloaded plugin {name} v{version} by {author}",
+    "Error",
+    "Failed compiling '{file}':\n{errors}",
+    "Loaded plugin {name} v{version} by {author} [{between}ms]",
+    "Plugins",
+    "There is a group with this name already.",
+    "That's the owner, who can do everything already.",
+    "Carbon demo server",
+    "Procedural Map",
+    "Carbon 3.0.0/linux/2026.12.18.0 [main] [v3.0.0] on Rust 128733/2618.281.1 (12/18/2026)",
+    "Monument",
+    "Old Faithful",
+    "Meet at the dome, bring the diesel"
+  ],
+  "app/tools/server/demo/clans.ts": [
+    "*"
+  ],
+  "app/tools/server/demo/content.ts": [
+    "*"
+  ],
+  "app/tools/server/demo/creations.ts": [
+    "*"
+  ],
+  "app/tools/server/demo/entities.ts": [
+    "*"
+  ],
+  "app/tools/server/demo/files.ts": [
+    "*"
+  ],
+  "app/tools/server/demo/world.ts": [
+    "*"
+  ],
+  "app/tools/server/encrypted.ts": [
+    "Closed with {code}",
+    "Bridge only sends binary messages",
+    "carbon-relay-1 session ",
+    "carbon-relay-1 keys"
+  ],
+  "app/tools/server/keys.ts": [
+    "Edge",
+    "Opera",
+    "Firefox",
+    "Chrome",
+    "Safari",
+    "Browser",
+    "Android",
+    "Windows",
+    "Linux",
+    "{browser} on {system}"
+  ],
+  "app/tools/server/link.ts": [
+    "[secure?wss|ws]://{address}/{path}"
+  ],
+  "app/tools/server/rcon.ts": [
+    "Players",
+    "Queued",
+    "Joining",
+    "Memory",
+    "Collections",
+    "Log",
+    "say {string}"
+  ],
+  "app/tools/server/servers.ts": [
+    "This isn’t a list of servers.",
+    "Carbon demo server"
+  ],
+  "app/tools/server/steam.ts": [
+    "carbon-panel-1 steam {serverId} {deviceId}"
+  ]
+}

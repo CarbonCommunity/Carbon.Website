@@ -1,0 +1,327 @@
+{
+  "app/tools/map-editor/MapEditor.vue": [
+    "(prefers-reduced-motion: reduce)",
+    "Escape",
+    "Shift D",
+    "Shift M"
+  ],
+  "app/tools/map-editor/editor.ts": [
+    "Decor",
+    "Yellow"
+  ],
+  "app/tools/map-editor/format/files.ts": [
+    "Stopped"
+  ],
+  "app/tools/map-editor/format/kept-maps.ts": [
+    "Stopped"
+  ],
+  "app/tools/map-editor/format/old-names.ts": [
+    "Ivan Medvedev"
+  ],
+  "app/tools/map-editor/generate/world.ts": [
+    "Decor",
+    "Monument",
+    "River {count}",
+    "Rail 0",
+    "Rail {x}",
+    "Road {x}",
+    "Powerline {x}"
+  ],
+  "app/tools/map-editor/guide/lessons.ts": [
+    "Shift",
+    "Ctrl",
+    "Alt",
+    "Enter"
+  ],
+  "app/tools/map-editor/guide/tips.ts": [
+    "Ctrl K",
+    "Ctrl S"
+  ],
+  "app/tools/map-editor/model/brand.ts": [
+    "{weight} {size}px {fontFamily}"
+  ],
+  "app/tools/map-editor/model/build.ts": [
+    "Twigs",
+    "Wood",
+    "Stone",
+    "Metal",
+    "Armored",
+    "Decor"
+  ],
+  "app/tools/map-editor/model/carried-logic.ts": [
+    "Gray"
+  ],
+  "app/tools/map-editor/model/copypaste/read.ts": [
+    "Decor",
+    "Gray"
+  ],
+  "app/tools/map-editor/model/copypaste/write.ts": [
+    "Open",
+    "On"
+  ],
+  "app/tools/map-editor/model/custom-prefabs.ts": [
+    "Decor"
+  ],
+  "app/tools/map-editor/model/document.ts": [
+    "Cells can only change inside a step."
+  ],
+  "app/tools/map-editor/model/kinds.ts": [
+    "Decor",
+    "Monument",
+    "New place"
+  ],
+  "app/tools/map-editor/model/layers.ts": [
+    "Alt"
+  ],
+  "app/tools/map-editor/model/logic.ts": [
+    "Gray",
+    "Red",
+    "Green",
+    "Blue",
+    "Yellow",
+    "Pink",
+    "Purple",
+    "Orange",
+    "White",
+    "Invisible"
+  ],
+  "app/tools/map-editor/model/rust-maker.ts": [
+    "Arid",
+    "Temperate",
+    "Tundra",
+    "Arctic"
+  ],
+  "app/tools/map-editor/model/rustedit-convert.ts": [
+    "Telephone",
+    "Elevator",
+    "Signage",
+    "Decor",
+    "Gray"
+  ],
+  "app/tools/map-editor/model/rustedit-prefab.ts": [
+    "Prefab",
+    "Splat",
+    "Biome",
+    "Topology",
+    "Height",
+    "Alpha",
+    "Decor"
+  ],
+  "app/tools/map-editor/model/showcase.ts": [
+    "top left",
+    "top right",
+    "bottom left",
+    "bottom right"
+  ],
+  "app/tools/map-editor/model/zones.ts": [
+    "The air here is radioactive."
+  ],
+  "app/tools/map-editor/render/effect-layer.ts": [
+    "Effects"
+  ],
+  "app/tools/map-editor/render/land-model.ts": [
+    "patrol helicopter/patrolhelicopter"
+  ],
+  "app/tools/map-editor/render/note-pins.ts": [
+    "note-pin[isPicked? picked|]{isOpen}[isOpen? below|]"
+  ],
+  "app/tools/map-editor/render/object-layer.ts": [
+    "Markers"
+  ],
+  "app/tools/map-editor/render/spawn-layer.ts": [
+    "blueprint fragment/blueprintbook",
+    "blueprint book/blueprintbook"
+  ],
+  "app/tools/map-editor/render/tape.ts": [
+    "map-editor-readout tape"
+  ],
+  "app/tools/map-editor/render/view.ts": [
+    "Road",
+    "Rail",
+    "River"
+  ],
+  "app/tools/map-editor/share/invite.ts": [
+    "carbon-map room {token}",
+    "carbon-map key {token}"
+  ],
+  "app/tools/map-editor/share/messages.ts": [
+    "A message is too short.",
+    "A message is about a place that doesn’t exist.",
+    "A message is about a grid that doesn’t exist.",
+    "A message is about something that doesn’t exist."
+  ],
+  "app/tools/map-editor/share/shared-map.ts": [
+    "Host",
+    "Guest {id}",
+    "options {object}",
+    "from {from} {output}",
+    "to {to} {input}",
+    "Stopped"
+  ],
+  "app/tools/map-editor/ui/BuildUpkeep.vue": [
+    "Wood",
+    "Stones",
+    "Metal Fragments",
+    "High Quality Metal"
+  ],
+  "app/tools/map-editor/ui/CommandPalette.vue": [
+    "menu View Walk around",
+    "menu View Whole map from above",
+    "menu View Hide panels",
+    "menu Help Keys and shortcuts",
+    "<kbd>place</kbd> tower",
+    "<kbd>go to</kbd> launch site"
+  ],
+  "app/tools/map-editor/ui/ContextMenu.vue": [
+    "Ctrl V",
+    "Shift P",
+    "Alt Shift H",
+    "Alt Shift L",
+    "Ctrl C",
+    "Ctrl D",
+    "Del",
+    "End",
+    "Ctrl G",
+    "Ctrl Shift G",
+    "Ctrl B",
+    "Shift A",
+    "Alt H",
+    "Alt I",
+    "Alt L"
+  ],
+  "app/tools/map-editor/ui/FeatureClip.vue": [
+    "(prefers-reduced-motion: reduce)"
+  ],
+  "app/tools/map-editor/ui/HeightFiles.vue": [
+    "{replace}-heights.[isRaw?raw|png]"
+  ],
+  "app/tools/map-editor/ui/ObjectsPanel.vue": [
+    "[isAdded?added|rest] {name}"
+  ],
+  "app/tools/map-editor/ui/PrefabCard.vue": [
+    "{name} deployed prefab"
+  ],
+  "app/tools/map-editor/ui/PropertiesPanel.vue": [
+    "Decor"
+  ],
+  "app/tools/map-editor/ui/ShowcaseStrip.vue": [
+    "{id} [isVideo?scenes|shots] {id2}",
+    "Del"
+  ],
+  "app/tools/map-editor/ui/StartScreen.vue": [
+    "(prefers-reduced-motion: reduce)"
+  ],
+  "app/tools/map-editor/ui/TestPanel.vue": [
+    "connect {address}"
+  ],
+  "app/tools/map-editor/ui/WorldMap.vue": [
+    "600 {min}px {font}"
+  ],
+  "app/tools/map-editor/ui/ZoneFields.vue": [
+    "Ctrl D",
+    "Del"
+  ],
+  "app/tools/map-editor/ui/findable.ts": [
+    "prefab {path}",
+    "at {key}",
+    "all {prefab}",
+    "spot {name}",
+    "set {what}"
+  ],
+  "app/tools/map-editor/ui/hints.ts": [
+    "Shift",
+    "Esc",
+    "Tab",
+    "Backspace",
+    "Enter",
+    "Shift P",
+    "Del",
+    "Ctrl",
+    "Ctrl D",
+    "Ctrl Shift"
+  ],
+  "app/tools/map-editor/ui/keys.ts": [
+    "Home",
+    "Ctrl C, X, V, D",
+    "Ctrl A",
+    "Shift A",
+    "Ctrl I",
+    "Shift P",
+    "Alt H, Alt I, Alt L",
+    "Ctrl G, Ctrl Shift G",
+    "Ctrl B",
+    "Del",
+    "End",
+    "Esc",
+    "Ctrl",
+    "Shift",
+    "Backspace",
+    "Ctrl Z, Ctrl Y",
+    "Ctrl S",
+    "Ctrl Shift S",
+    "Ctrl O",
+    "Tab",
+    "Ctrl K, F1",
+    "Shift S",
+    "Shift H",
+    "Shift N",
+    "Shift Q",
+    "Shift W",
+    "Shift V",
+    "Shift D",
+    "Shift M"
+  ],
+  "app/tools/map-editor/ui/menus.ts": [
+    "menu {kind} {name}",
+    "menu Edit Undo",
+    "menu Edit Redo",
+    "menu Help Keys and shortcuts",
+    "Ctrl S",
+    "Ctrl Shift S",
+    "Shift M",
+    "Ctrl O",
+    "Ctrl Z",
+    "Ctrl Y",
+    "Ctrl X",
+    "Ctrl C",
+    "Ctrl V",
+    "Ctrl A",
+    "Ctrl I",
+    "Alt Shift H",
+    "Alt Shift L",
+    "Shift P",
+    "Ctrl D",
+    "End",
+    "Ctrl B",
+    "Del",
+    "Shift A",
+    "Ctrl G",
+    "Ctrl Shift G",
+    "Alt H",
+    "Alt I",
+    "Alt L",
+    "Tab",
+    "Home",
+    "Ctrl K",
+    "Shift D",
+    "Ctrl Shift {free}",
+    "Shift {x}"
+  ],
+  "app/tools/map-editor/ui/tools.ts": [
+    "Shift M"
+  ],
+  "app/tools/map-editor/ui/views.ts": [
+    "Shift S",
+    "Shift H",
+    "Shift N",
+    "Shift Q",
+    "Shift W",
+    "Shift F",
+    "Shift T",
+    "Shift E",
+    "Shift V"
+  ],
+  "app/tools/map-editor/ui/wheel-motion.ts": [
+    "(prefers-reduced-motion: reduce)"
+  ]
+}

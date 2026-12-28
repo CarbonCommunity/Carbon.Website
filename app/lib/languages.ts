@@ -56,6 +56,15 @@ export function pickLanguage(id: Language) {
 }
 
 /**
+ * Where a link of an English page leads for somebody who picked another language, or nothing. They only read English pages where
+ * there is nothing else, as in the API reference.
+ */
+export function pickedHref(url: string) {
+  const picked = language === 'en' ? pickedLanguage() : null
+  if (picked && picked !== 'en' && href(url, picked) !== url) return href(url, picked)
+}
+
+/**
  * Runs in <head> of English pages: links from elsewhere, invitations and Steam all lead to those, and whoever picked
  * a language goes on to the page in it. Never for somebody who didn't pick one.
  */

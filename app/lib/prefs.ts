@@ -1,4 +1,5 @@
 import { reactive, watch } from 'vue'
+import { LANGUAGES } from './languages'
 
 export type Audience = 'owner' | 'developer'
 export type Os = 'windows' | 'linux'
@@ -27,7 +28,7 @@ export const prefs = reactive<Prefs>({ audience: 'owner', os: 'windows', edition
  */
 export const headScript = `(function(){var d=document.documentElement.dataset,p={};try{p=JSON.parse(localStorage.getItem('${KEY}'))||{}}catch(e){}
 var v=${JSON.stringify(VALUES)};var u=/Linux|X11/.test(navigator.userAgent)&&!/Android/.test(navigator.userAgent)?'linux':'windows';
-var l=location.pathname;var a=/^\\/(devs|api)(\\/|$)/.test(l)?'developer':/^\\/owners(\\/|$)/.test(l)?'owner':p.audience;
+var l=location.pathname.replace(/^\\/(${LANGUAGES.map((x) => x.id).join('|')})(?=\\/)/,'');var a=/^\\/(devs|api)(\\/|$)/.test(l)?'developer':/^\\/owners(\\/|$)/.test(l)?'owner':p.audience;
 d.audience=v.audience.indexOf(a)<0?'owner':a;d.os=v.os.indexOf(p.os)<0?u:p.os;d.edition=v.edition.indexOf(p.edition)<0?'carbon':p.edition})()`
 
 export function audienceOf(path: string): Audience | null {

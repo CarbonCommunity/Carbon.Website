@@ -1,0 +1,34 @@
+name: Translation
+description: A text on carbonmod.gg or in Carbon Suite that is translated wrong, or could be better.
+title: "Translation: "
+labels: [translation]
+body:
+  - type: input
+    id: language
+    attributes:
+      label: Language
+    validations:
+      required: true
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: Its address, or the tool it is in.
+  - type: textarea
+    id: text
+    attributes:
+      label: What it says now
+    validations:
+      required: true
+  - type: textarea
+    id: english
+    attributes:
+      label: What it says in English
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: What it should say
+  - type: textarea
+    id: note
+    attributes:
+      label: What is wrong with it

@@ -1,8 +1,8 @@
 import { execFileSync } from 'node:child_process'
-import { mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { LANGUAGES, type Language } from '../../app/lib/languages'
 import { pageTokens } from '../markdown'
-import { AREA_NAMES, areaOf, type Catalog, catalogDir, entryFor, readCatalog, readNotText, root } from './catalogs'
+import { AREA_NAMES, areaOf, type Catalog, catalogDir, entryFor, readAlsoText, readCatalog, readNotText, root } from './catalogs'
 import { collectMarkdown, lineFault } from './markdown'
 import { collectScript, collectVue, faultOf, type Message } from './messages'
 
@@ -19,6 +19,7 @@ export const formsOf = (language: Language) => (language === 'zh' ? 1 : language
 export function collectAll(only = ''): Found[] {
   const files = execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'app', 'site', 'desktop/page', 'desktop/src'], { cwd: root, encoding: 'utf8' }).split('\n')
   const all: Found[] = []
+  const alsoText = readAlsoText()
   for (const file of files) {
     if (!/\.(vue|ts|md)$/.test(file) || /\.d\.ts$|^app\/lib\/(plural|languages)\.ts$|^site\/public\//.test(file) || !file.startsWith(only)) continue
     let code: string
@@ -27,7 +28,7 @@ export function collectAll(only = ''): Found[] {
     } catch {
       continue // Deleted, but git still has it.
     }
-    const messages = file.endsWith('.vue') ? collectVue(code) : file.endsWith('.ts') ? collectScript(code) : collectMarkdown(code, pageTokens(code, file.slice('site/'.length)), (text) => console.warn(`${file}: can't find "${text}"`))
+    const messages = file.endsWith('.vue') ? collectVue(code, alsoText(file)) : file.endsWith('.ts') ? collectScript(code, alsoText(file)) : collectMarkdown(code, pageTokens(code, file.slice('site/'.length)), (text) => console.warn(`${file}: can't find "${text}"`))
     const starts = [0, ...[...code.matchAll(/\n/g)].map((x) => x.index + 1)]
     let line = 0
     for (const message of messages.sort((a, b) => a.start - b.start || b.end - a.end)) {
@@ -87,12 +88,23 @@ function readCached(language: Language, area: string) {
 
 const check = (message: Message, translation: string, language: Language) => (message.kind === 'line' ? lineFault(message.key, translation) : faultOf(message, translation, formsOf(language)))
 
+/** Behind a text in a list: other files with the same one. */
+const ALSO = '\t<- also in '
+
 /** Writes what is missing into lists of a handy size: a number and the text in each line, below the file it is from. */
 export function list(folder: string, language: Language, size = 700, only = '') {
-  rmSync(folder, { recursive: true, force: true })
+  if (!languages.includes(language)) throw new Error(`There is no language "${language}".`)
+  // Never empties a folder itself: whatever is in there may be somebody's work.
+  if (existsSync(folder) && readdirSync(folder).length) throw new Error(`${folder} isn't empty.`)
   mkdirSync(folder, { recursive: true })
   const written: string[] = []
-  for (const [area, texts] of missing(language, collectAll())) {
+  const all = collectAll()
+  const files = new Map<string, Set<string>>()
+  for (const { file, message } of all) {
+    const key = `${areaOf(file)}\0${message.key}`
+    files.set(key, (files.get(key) ?? new Set()).add(file.split('/').at(-1)!))
+  }
+  for (const [area, texts] of missing(language, all)) {
     if (only && area !== only) continue
     let part = 0
     let lines: string[] = []
@@ -115,7 +127,8 @@ export function list(folder: string, language: Language, size = 700, only = '') 
         lines.push(`## ${file}`)
       } else if (!lines.length) lines.push(`## ${file}`)
       keys[++id] = key
-      lines.push(`${id}\t${oneLine(key)}`)
+      const others = key.length < 25 ? [...files.get(`${area}\0${key}`)!].slice(1, 6) : []
+      lines.push(`${id}\t${oneLine(key)}${others.length ? ALSO + others.join(', ') : ''}`)
       if (++count >= size * 1.3) flush()
     }
     flush()
@@ -124,7 +137,10 @@ export function list(folder: string, language: Language, size = 700, only = '') 
   return written
 }
 
-/** Takes a list back in, with the translation behind each number. Says what can't be used, and keeps the rest. */
+/**
+ * Takes a list back in, with the translation behind each number. Says what can't be used, and keeps the rest.
+ * A line like "12@TopBar.vue" is only for files whose path ends like that, next to the "12" for the others.
+ */
 export function take(folder: string, language: Language, paths: string[]) {
   const all = new Map<string, Message>()
   for (const { file, message } of collectAll()) all.set(`${areaOf(file)}\0${message.key}`, message)
@@ -136,7 +152,7 @@ export function take(folder: string, language: Language, paths: string[]) {
     const catalog = readCatalog(language, area)
     for (const line of readFileSync(path, 'utf8').split(/\r?\n/)) {
       if (!line.trim() || line.startsWith('##')) continue
-      const [, id, text] = /^(\d+)\t(.*)$/.exec(line) ?? []
+      const [, id, place, text] = /^(\d+)(@\S+)?\t(.*)$/.exec(line.split(ALSO)[0]!) ?? []
       const key = id && keys[id]
       if (!key) {
         problems.push(`${path}: no such number: ${line.slice(0, 80)}`)
@@ -148,7 +164,10 @@ export function take(folder: string, language: Language, paths: string[]) {
       const fault = check(message, translation, language)
       if (fault) problems.push(`${id}\t${fault}\n\t${oneLine(key)}\n\t${text}`)
       else {
-        catalog[key] = translation
+        const known = Object.hasOwn(catalog, key) ? catalog[key] : undefined
+        const own = typeof known === 'object' ? known : known === undefined ? {} : { '*': known }
+        if (place) catalog[key] = { ...own, [place.slice(1)]: translation }
+        else catalog[key] = typeof known === 'object' ? { ...known, '*': translation } : translation
         count++
       }
     }

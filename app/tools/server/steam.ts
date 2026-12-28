@@ -1,4 +1,5 @@
 import { ref, watch } from 'vue'
+import { plainPath } from '../../lib/languages'
 import { desktopApp } from '../map-editor/model/desktop'
 import { createNonce, forgetKeys, hashText } from './keys'
 import { RELAY } from './relay-address'
@@ -167,7 +168,7 @@ export const requestFor = (purpose: Exclude<Purpose, 'control-panel'>): SteamReq
 export const requestIn = (hash: string) => askedFor(new URLSearchParams(hash.slice(1)).get('state'))
 
 /** Only answers for a game server come back here. */
-export const isPanelReturn = (path: string) => path.startsWith(RETURNS['control-panel'])
+export const isPanelReturn = (path: string) => plainPath(path).startsWith(RETURNS['control-panel'])
 
 /** Where Steam asks who someone is. */
 export const steamAddress = ({ purpose, state }: SteamRequest) =>

@@ -13,13 +13,14 @@ import { askedFor, deliverAnswer, forgetAsked, isPanelReturn, noteAsked, type Pu
  * is for before Steam asks, and Steam sends the window back here. The app has it as a page of its own, where Steam opens in the
  * user's browser and the answer comes from the app.
  */
-const USES: Record<Exclude<Purpose, 'account'>, { name: string; link: string; what: string; where: string; end: string }> = {
+const USES: Record<Exclude<Purpose, 'account'>, { name: string; link: string; what: string; where: string; end: string; endInApp?: string }> = {
   'control-panel': {
     name: 'Control Panel',
     link: '/tools/control-panel/',
     what: 'To check that you have an account on a Rust server, and what you may do there.',
     where: 'To the servers you sign in to, together with the names of your browser and system. Their owners see them. Each server asks Steam whether it’s really you.',
     end: 'A server remembers this browser until you haven’t used it for 30 days, or until you sign out there or here.',
+    endInApp: 'A server remembers this app until you haven’t used it for 30 days, or until you sign out there or here.',
   },
   'map-editor': {
     name: 'Map Editor',
@@ -32,7 +33,6 @@ const USES: Record<Exclude<Purpose, 'account'>, { name: string; link: string; wh
 
 const app = desktopApp()
 const { isWaiting, problem: appProblem, signIn, cancel } = useAppSignIn()
-const place = app ? 'app' : 'browser'
 
 const state = ref<'account' | 'asked' | 'working' | 'done' | 'lost'>('account')
 const problem = ref('')
@@ -129,7 +129,7 @@ onBeforeUnmount(() => clearTimeout(timer))
         </template>
         <template v-else>
           <p>You’re not signed in {{ app ? 'to Carbon Suite' : 'on this site' }}.</p>
-          <p v-if="isKnownToServers && state !== 'asked'">Servers in the Control Panel may still know this {{ place }}.</p>
+          <p v-if="isKnownToServers && state !== 'asked'">Servers in the Control Panel may still know this {{ app ? 'app' : 'browser' }}.</p>
         </template>
         <p v-if="isWaiting" role="status">Sign in with Steam in your browser. This goes on by itself then.</p>
         <div class="actions">
@@ -139,7 +139,7 @@ onBeforeUnmount(() => clearTimeout(timer))
           <a v-if="steamId" class="button" :href="`https://steamcommunity.com/profiles/${steamId}`" target="_blank" rel="noopener">Steam profile</a>
           <button v-if="steamId || (isKnownToServers && state !== 'asked')" type="button" class="button" @click="signOut">{{ steamId ? 'Sign out' : 'Sign out of the servers' }}</button>
         </div>
-        <p v-if="steamId && state !== 'asked'" class="note">Signing out also signs this {{ place }} out of all servers in the Control Panel.</p>
+        <p v-if="steamId && state !== 'asked'" class="note">Signing out also signs this {{ app ? 'app' : 'browser' }} out of all servers in the Control Panel.</p>
       </section>
 
       <h2 class="uses">{{ tool ? 'What happens with your Steam ID' : 'Where your Steam ID is used' }}</h2>
@@ -155,10 +155,10 @@ onBeforeUnmount(() => clearTimeout(timer))
           <dt>Where it goes</dt>
           <dd>{{ use.where }}</dd>
           <dt>How to end it</dt>
-          <dd>{{ app ? use.end.replace('this browser', 'this app') : use.end }}</dd>
+          <dd>{{ (app && use.endInApp) || use.end }}</dd>
         </dl>
       </section>
-      <p class="note">Your Steam ID is the public number of your profile. You sign in on steamcommunity.com, so this {{ app ? 'app' : 'site' }} never sees your password, and Steam gives out nothing but the ID. It’s kept in this {{ place }}. carbonmod.gg has no accounts and doesn’t save it. <template v-if="app">The app gets the name to show here from your public profile.</template><template v-else>Carbon’s relay looks up the name on your public profile, to show it here, and doesn’t save it either.</template></p>
+      <p class="note">Your Steam ID is the public number of your profile. You sign in on steamcommunity.com, so this {{ app ? 'app' : 'site' }} never sees your password, and Steam gives out nothing but the ID. It’s kept in this {{ app ? 'app' : 'browser' }}. carbonmod.gg has no accounts and doesn’t save it. <template v-if="app">The app gets the name to show here from your public profile.</template><template v-else>Carbon’s relay looks up the name on your public profile, to show it here, and doesn’t save it either.</template></p>
     </template>
   </div>
 </template>

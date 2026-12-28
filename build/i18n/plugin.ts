@@ -1,7 +1,7 @@
 import type { Plugin } from 'vite'
 import { href, LANGUAGES, type Language } from '../../app/lib/languages'
-import { createTranslator, root } from './catalogs'
-import { collectLinks, collectScript, collectTemplate, HREF, type Message, PLURAL, type Range, readVue, rewrite, withLocale } from './messages'
+import { createTranslator, readAlsoText, root } from './catalogs'
+import { collectLinks, collectScript, collectVue, HREF, type Message, PLURAL, type Range, readVue, rewrite, withLocale } from './messages'
 
 const RUNTIME: [name: string, code: string][] = [
   [PLURAL, `import { plural as ${PLURAL} } from '${root}/app/lib/plural.ts'`],
@@ -23,6 +23,7 @@ interface Options {
 export function translations({ language, hasLinks = true }: Options): Plugin {
   const { locale } = LANGUAGES.find((x) => x.id === language)!
   const translator = createTranslator(language)
+  const alsoText = readAlsoText()
 
   return {
     name: 'carbon:translations',
@@ -31,9 +32,9 @@ export function translations({ language, hasLinks = true }: Options): Plugin {
       if (language === 'en' || id.startsWith('\0') || id.includes('?')) return
       const file = id.replaceAll('\\', '/').replace(`${root}/`, '')
       if (!OURS.test(file) || OTHERS.test(file) || file.includes('node_modules/')) return
-      if (file.endsWith('.vue')) return { code: translateVue(withLocale(code, locale), translator(file), language, hasLinks), map: null }
+      if (file.endsWith('.vue')) return { code: translateVue(withLocale(code, locale), translator(file), language, hasLinks, alsoText(file)), map: null }
       if (!/\.ts$/.test(file) || /\.(data|d)\.ts$/.test(file)) return
-      return { code: translateScript(withLocale(code, locale), translator(file)), map: null }
+      return { code: translateScript(withLocale(code, locale), translator(file), language, alsoText(file)), map: null }
     },
   }
 }
@@ -41,6 +42,7 @@ export function translations({ language, hasLinks = true }: Options): Plugin {
 /** The same for the files that make data for pages, which the build runs. */
 export function dataTranslations(language: Language): Plugin {
   const translator = createTranslator(language)
+  const alsoText = readAlsoText()
   const { locale } = LANGUAGES.find((x) => x.id === language)!
   return {
     name: 'carbon:data-translations',
@@ -48,7 +50,7 @@ export function dataTranslations(language: Language): Plugin {
     transform(code, id) {
       const file = id.split('?')[0]!.replaceAll('\\', '/').replace(`${root}/`, '')
       if (language === 'en' || !OURS.test(file) || OTHERS.test(file) || !file.endsWith('.ts')) return
-      return { code: translateScript(withLocale(code, locale), translator(file)), map: null }
+      return { code: translateScript(withLocale(code, locale), translator(file), language, alsoText(file)), map: null }
     },
   }
 }
@@ -60,19 +62,18 @@ const importsFor = (code: string) =>
     .map(([, line]) => line)
     .join('\n')
 
-export function translateScript(code: string, translate: Translate) {
-  const { code: out, isChanged } = rewrite(code, collectScript(code), translate)
+export function translateScript(code: string, translate: Translate, language: Language, also?: ReadonlySet<string>) {
+  const { code: out, isChanged } = rewrite(code, collectScript(code, also), translate, language === 'de')
   if (!isChanged) return code
   const imports = importsFor(out)
   return imports ? `${imports}\n${out}` : out
 }
 
-export function translateVue(code: string, translate: Translate, language: Language, hasLinks: boolean) {
-  const { root: template, scripts } = readVue(code)
-  const messages = [...scripts.flatMap((x) => collectScript(x.content, x.loc.start.offset)), ...(template ? collectTemplate(template, code) : [])]
+export function translateVue(code: string, translate: Translate, language: Language, hasLinks: boolean, also?: ReadonlySet<string>) {
+  const { root: template } = readVue(code)
   const links = template && hasLinks ? collectLinks(template, code).map(linkMessage(code, language)) : []
   // Links are always written again. The marker can't be a text, as those have letters.
-  const { code: out, isChanged } = rewrite(code, [...messages, ...links], (message) => (message.key === LINK ? LINK : translate(message)))
+  const { code: out, isChanged } = rewrite(code, [...collectVue(code, also), ...links], (message) => (message.key === LINK ? LINK : translate(message)), language === 'de')
   return isChanged ? withImports(out) : code
 }
 
