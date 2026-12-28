@@ -16,7 +16,7 @@ const CELL = 16
 /** How much of their width things keep free. The crowns of trees grow into each other, as in the game's own forests. */
 const SNUG = 0.8
 const SNUG_TREES = 0.35
-const snugOf = (path: string) => (kindOf(path).name === 'Trees and plants' ? SNUG_TREES : SNUG)
+const snugOf = (path: string) => (kindOf(path).id === 'trees' ? SNUG_TREES : SNUG)
 
 /** Puts prefabs down under the brush, each with room around it, and takes them away again. */
 export class Scatter {

@@ -5,7 +5,7 @@ import { type PastedEntity, parsePaste } from './copypaste/file'
 import { type Known, readBase } from './copypaste/read'
 import { addCustomPrefabs, type CustomPrefab, importCustomPrefab } from './custom-prefabs'
 import type { MapDocument } from './document'
-import type { MoveReport } from './rustedit-convert'
+import type { MovedId, MoveReport } from './rustedit-convert'
 import { type GivenFile, isListFile, isRustEditFile, listsAsLogic, readLists, readPrefabs } from './rustedit-prefab'
 
 /** What RustEdit's files name items with has to be known first. */
@@ -47,13 +47,24 @@ export interface AddedPrefab extends MoveReport {
   isBase?: boolean
 }
 
-function wordFor(name: string, count: number) {
-  const word = name === 'Routes of NPCs' ? 'NPC routes' : name.startsWith('NPC') ? name : name.toLowerCase()
-  return count === 1 ? word.replace(/s$/, '').replace('pictures on', 'picture on a') : word
+const many = (count: number) => count.toLocaleString('en-US')
+const CAME: Partial<Record<MovedId, (n: number) => string>> = {
+  objects: (n) => `${many(n)} ${n === 1 ? 'object' : 'objects'}`,
+  wires: (n) => `${many(n)} ${n === 1 ? 'wire' : 'wires'}`,
+  blocks: (n) => `${many(n)} ${n === 1 ? 'building block' : 'building blocks'}`,
+  npcs: (n) => `${many(n)} ${n === 1 ? 'NPC' : 'NPCs'}`,
+  'npc-routes': (n) => `${many(n)} ${n === 1 ? 'NPC route' : 'NPC routes'}`,
+  vehicles: (n) => `${many(n)} ${n === 1 ? 'vehicle' : 'vehicles'}`,
+  loot: (n) => `${many(n)} ${n === 1 ? 'loot list' : 'loot lists'}`,
+  shops: (n) => `${many(n)} ${n === 1 ? 'shop' : 'shops'}`,
+  pictures: (n) => `${many(n)} ${n === 1 ? 'picture on a sign' : 'pictures on signs'}`,
+  bradley: (n) => `${many(n)} ${n === 1 ? 'bradley route' : 'bradley routes'}`,
+  cargo: (n) => `${many(n)} cargo ship route`,
+  things: (n) => `${many(n)} ${n === 1 ? 'thing' : 'things'}`,
 }
 
 /** What came along, in words. */
-export const cameWith = ({ prefab, moved }: AddedPrefab) => [...moved.filter((x) => x.count && x.name !== 'Settings of NPCs').map(({ name, count }) => `${count.toLocaleString('en-US')} ${wordFor(name, count)}`), ...(prefab.land ? ['its land'] : [])].join(', ')
+export const cameWith = ({ prefab, moved }: AddedPrefab) => [...moved.flatMap(({ id, count }) => (count ? (CAME[id]?.(count) ?? []) : [])), ...(prefab.land ? ['its land'] : [])].join(', ')
 
 /** Prefabs from files: those saved here, bases of CopyPaste, and those of both kinds of RustEdit. The answer is what there is to say about the latter two. */
 export async function addPrefabFiles(files: File[], known: Known): Promise<AddedPrefab[]> {
@@ -76,7 +87,6 @@ export async function addPrefabFiles(files: File[], known: Known): Promise<Added
 }
 
 const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(OWN, '').slice(0, 60) || 'Base'
-const many = (count: number) => count.toLocaleString('en-US')
 
 async function addBase(name: string, entities: PastedEntity[], known: Known): Promise<AddedPrefab> {
   if (!known.isKnown()) throw new Error('Open Rust’s folder first. Its files say what is in a base.')
@@ -86,7 +96,7 @@ async function addBase(name: string, entities: PastedEntity[], known: Known): Pr
     ...(filled ? [`What is in ${filled === 1 ? 'one of its containers' : `${many(filled)} of its containers`} is only kept for saving it for CopyPaste again. On a map they start out empty.`] : []),
     ...(gone.length ? [`Not in the game any more: ${gone.join(', ')}.`] : []),
   ]
-  return { prefab: added, isBase: true, moved: [{ name: 'Building blocks', count: blocks, keys: [] }, { name: 'Things', count: others, keys: [] }, { name: 'Wires', count: wires, keys: [] }], left: left.map((text) => ({ text, keys: [] })) }
+  return { prefab: added, isBase: true, moved: [{ id: 'blocks', name: 'Building blocks', count: blocks, keys: [] }, { id: 'things', name: 'Things', count: others, keys: [] }, { id: 'wires', name: 'Wires', count: wires, keys: [] }], left: left.map((text) => ({ text, keys: [] })) }
 }
 
 /** Loot or shops from files, put into the map. */

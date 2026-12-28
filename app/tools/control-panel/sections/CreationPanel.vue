@@ -3,7 +3,7 @@ import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import CopyButton from '../../../content/CopyButton.vue'
 import { clearContent, clearPlayerContent, type Content } from '../../server/calls'
 import { ask } from '../ask'
-import { plural } from '../format'
+import { inSentence, plural } from '../format'
 import { usePanel } from '../panel'
 import { messageOf, toast } from '../toasts'
 import ContentPicture from '../ui/ContentPicture.vue'
@@ -49,7 +49,7 @@ watch(
 )
 
 async function remove() {
-  const name = KIND_NAMES[props.content.kind][0].toLowerCase()
+  const name = inSentence(KIND_NAMES[props.content.kind][0])
   const text = props.content.kind === 'shop' ? 'The machine is called “A Shop” again.' : `It’s wiped for good${pictures.value.length > 1 ? `, with all ${pictures.value.length} pictures` : ''}. What it was on stays where it is, empty.`
   if ((await ask({ title: `Remove this ${name}?`, text, confirm: 'Remove', isDangerous: true })) === null) return
   isBusy.value = true

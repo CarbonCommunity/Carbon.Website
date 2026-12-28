@@ -1,3 +1,5 @@
+import { language } from '../../lib/languages'
+
 const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 })
 const short = new Intl.DateTimeFormat(undefined, { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false })
 const onlyDay = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium' })
@@ -39,6 +41,9 @@ export function bytes(value: number) {
 export const hour = (value: number) => `${String(Math.floor(value)).padStart(2, '0')}:${String(Math.floor((value % 1) * 60)).padStart(2, '0')}`
 
 export const plural = (count: number, one: string, many = `${one}s`) => `${number(count)} ${count === 1 ? one : many}`
+
+/** A label as a word in a sentence. German writes its nouns with a capital there too. */
+export const inSentence = (label: string) => (language === 'de' ? label : label.toLowerCase())
 
 /** A value for a console command. Quotes and backslashes would end it early. */
 export const quote = (text: string) => `"${text.replace(/["\\\p{Cc}]/gu, ' ').trim()}"`

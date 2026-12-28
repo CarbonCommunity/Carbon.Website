@@ -66,7 +66,7 @@ function runRules() {
 
 <template>
   <div class="panel-body">
-    <div class="segments layers" role="group" aria-label="What to paint">
+    <div class="segments layers" role="group" aria-label="What to paint" data-guide="paint-layers">
       <button v-for="x in LAYERS" :key="x.id" type="button" :aria-pressed="paint.layer === x.id" @click="paint.layer = x.id">{{ x.name }}</button>
     </div>
     <template v-if="paint.layer === 'look'">
@@ -80,11 +80,11 @@ function runRules() {
         <button type="button" :aria-pressed="paint.looksTopology" title="What the game takes it for" @click="paint.looksTopology = !paint.looksTopology">Topology</button>
       </div></div>
     </template>
-    <div v-else-if="choices.length" class="swatches" role="group" :aria-label="layer.name">
+    <div v-else-if="choices.length" class="swatches" role="group" :aria-label="layer.name" data-guide="paint-ground">
       <button v-for="x in choices" :key="x.index" type="button" :aria-pressed="paint[paint.layer as 'splat' | 'biome'] === x.index" @click="paint[paint.layer as 'splat' | 'biome'] = x.index"><i :style="{ background: x.color }" />{{ x.name }}</button>
     </div>
     <template v-else-if="paint.layer === 'topology'">
-      <div class="swatches list" role="group" aria-label="Topology">
+      <div class="swatches list" role="group" aria-label="Topology" data-guide="paint-topology">
         <button v-for="x in TOPOLOGIES" :key="x.index" type="button" :aria-pressed="(paint.topology & (1 << x.index)) !== 0" :title="x.about" @click="pickTopology(x.index, $event)"><i :style="{ background: x.color }" />{{ x.name }}</button>
       </div>
       <p class="note">{{ topology?.about ?? 'Several at once. Ctrl and click adds or takes one away.' }}</p>

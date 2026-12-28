@@ -20,7 +20,7 @@ const colors = computed(() => blocks.paintOf(look.value?.path))
     <p v-if="!client" class="note">Building needs the game’s own files. Open Rust’s folder with the button on the map first.</p>
     <p v-else-if="!menu.length" class="note">Reading the building blocks…</p>
     <template v-else-if="block && look">
-      <div class="segments wide" role="group" aria-label="What to hold">
+      <div class="segments wide" role="group" aria-label="What to hold" data-guide="build-hold">
         <button type="button" :aria-pressed="state.mode === 'plan'" title="Puts blocks down. The right button opens its menu" @click="state.mode = 'plan'">Building plan</button>
         <button type="button" :aria-pressed="state.mode === 'hammer'" title="Changes blocks that are there. The right button opens its menu on one of them" @click="state.mode = 'hammer'">Hammer</button>
       </div>

@@ -10,6 +10,9 @@ export const MARKER_ID = prefabId(MARKER)
 /** Whether an object can have its name on the map: monuments and the markers map makers place. */
 export const isLabelled = (object: MapObject | null) => !!object && !/^(Decor|River \d+|Road \d+|Powerline \d+|Rail \d+|Dungeon|DungeonBase)$/.test(object.category)
 
+/** What it is called without the game's files, as nobody knows which monument it is then. */
+export const UNNAMED = 'Monument'
+
 /** What has a name on the map, and where it is. */
 export function namedOn(document: MapDocument, prefabs: Prefabs) {
   const named: { label: string; position: MapObject['position'] }[] = []
@@ -19,7 +22,7 @@ export function namedOn(document: MapDocument, prefabs: Prefabs) {
     const isMarker = !!path?.includes('monument_marker')
     if (!path && object.category !== 'Monument') continue
     if (path && !isMarker && object.category !== 'Monument') continue
-    named.push({ label: isMarker ? object.category : path ? readableName(path) : 'Monument', position: object.position })
+    named.push({ label: isMarker ? object.category : path ? readableName(path) : UNNAMED, position: object.position })
   }
   return named
 }

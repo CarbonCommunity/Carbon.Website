@@ -15,7 +15,7 @@ import { usePanel, usePoll } from '../panel'
 import { change, messageOf } from '../toasts'
 import ItemPicture from '../ui/ItemPicture.vue'
 import { describeItem } from '../use-inventory'
-import { number } from '../format'
+import { inSentence, number } from '../format'
 import { loadItems } from '../items'
 
 /** Three.js and all that comes with it only load when something is opened. */
@@ -144,7 +144,7 @@ const edits = computed(() => {
   compare('Most health', now.combat, next.combat, 'maxHealth')
   for (const { label, value, max } of VITALS) {
     compare(label, now.player, next.player, value)
-    compare(`Most ${label.toLowerCase()}`, now.player, next.player, max)
+    compare(`Most ${inSentence(label)}`, now.player, next.player, max)
   }
   if (now.position.some((x, i) => x !== next.position[i])) {
     const metres = Math.hypot(...now.position.map((x, i) => x - Number(next.position[i])))
@@ -413,7 +413,7 @@ async function kill() {
       <div v-if="edits.length" class="save" role="group" aria-label="Changes that aren’t saved">
         <ul>
           <li v-for="edit in edits" :key="edit.label" class="numbers">
-            <span><b>{{ edit.label }}</b> {{ edit.text }}</span><button type="button" :aria-label="`Undo ${edit.label.toLowerCase()}`" title="Undo" :disabled="isBusy" @click="edit.undo"><X :size="13" /></button>
+            <span><b>{{ edit.label }}</b> {{ edit.text }}</span><button type="button" :aria-label="`Undo ${inSentence(edit.label)}`" title="Undo" :disabled="isBusy" @click="edit.undo"><X :size="13" /></button>
           </li>
         </ul>
         <button type="submit" class="button small primary" :disabled="isBusy">{{ isBusy ? 'Saving' : 'Save' }}</button>

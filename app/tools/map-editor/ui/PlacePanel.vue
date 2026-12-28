@@ -39,7 +39,7 @@ const flip = (key: 'grounds' | 'biomes', index: number) => (place[key] ^= 1 << i
       <div><h2>{{ name }}</h2><p>Click on the map to place it</p></div>
     </div>
     <p v-else-if="!place.isScatter" class="note">Drag something from Prefabs onto the map. Or click it there first, and then on the map as often as you like.</p>
-    <div class="segments wide" role="group" aria-label="How to place it">
+    <div class="segments wide" role="group" aria-label="How to place it" data-guide="place-way">
       <button type="button" :aria-pressed="!place.isScatter" @click="place.isScatter = false">One per click</button>
       <button type="button" :aria-pressed="place.isScatter" @click="scatter">Scatter</button>
     </div>

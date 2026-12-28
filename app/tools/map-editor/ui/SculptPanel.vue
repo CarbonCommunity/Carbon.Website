@@ -39,7 +39,7 @@ const levels = computed(() => sculpt.mode === 'flatten' || sculpt.mode === 'heig
     </div>
     <StampFields v-if="sculpt.mode === 'stamp'"><label class="check" title="Objects on it go up and down with the ground"><input v-model="sculpt.movesObjects" type="checkbox" /> Move objects too</label><label class="check" :title="COAST"><input v-model="sculpt.movesCoast" type="checkbox" /> Move the coast too</label></StampFields>
     <template v-else>
-      <div class="choices" role="group" aria-label="Brush">
+      <div class="choices" role="group" aria-label="Brush" data-guide="sculpt-brush">
         <button v-for="x in MODES" :key="x.id" type="button" :aria-pressed="sculpt.mode === x.id" :title="x.about" @click="sculpt.mode = x.id"><component :is="x.icon" /> {{ x.name }}</button>
       </div>
       <p class="note">{{ MODES.find((x) => x.id === sculpt.mode)?.about }}</p>

@@ -19,12 +19,12 @@ import TextGroup from './TextGroup.vue'
 import TextInput from './TextInput.vue'
 
 const ALIGN = [
-  ['left', 'Left'],
-  ['centerH', 'Middle'],
-  ['right', 'Right'],
-  ['top', 'Top'],
-  ['centerV', 'Middle'],
-  ['bottom', 'Bottom'],
+  ['left', 'Left', 'Align left, sideways'],
+  ['centerH', 'Middle', 'Align middle, sideways'],
+  ['right', 'Right', 'Align right, sideways'],
+  ['top', 'Top', 'Align top, up and down'],
+  ['centerV', 'Middle', 'Align middle, up and down'],
+  ['bottom', 'Bottom', 'Align bottom, up and down'],
 ] as const
 
 /** Everything it can be put into, which isn't itself or something inside it. */
@@ -40,8 +40,8 @@ const parents = computed(() => {
 
   <div v-else-if="!selected" class="many">
     <p>{{ selectedIds.length }} elements selected. Drag them together, or move them with the arrow keys.</p>
-    <div class="segments"><button v-for="[mode, label] in ALIGN.slice(0, 3)" :key="mode" type="button" :aria-label="`Align ${label.toLowerCase()}, sideways`" @click="alignSelection(mode)">{{ label }}</button></div>
-    <div class="segments"><button v-for="[mode, label] in ALIGN.slice(3)" :key="mode" type="button" :aria-label="`Align ${label.toLowerCase()}, up and down`" @click="alignSelection(mode)">{{ label }}</button></div>
+    <div class="segments"><button v-for="[mode, label, what] in ALIGN.slice(0, 3)" :key="mode" type="button" :aria-label="what" @click="alignSelection(mode)">{{ label }}</button></div>
+    <div class="segments"><button v-for="[mode, label, what] in ALIGN.slice(3)" :key="mode" type="button" :aria-label="what" @click="alignSelection(mode)">{{ label }}</button></div>
     <div class="actions">
       <button v-if="canGroup" type="button" class="button small" @click="groupSelection">Group</button>
       <button v-if="selectionHasGroup" type="button" class="button small" @click="ungroupSelection">Ungroup</button>

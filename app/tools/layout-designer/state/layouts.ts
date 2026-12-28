@@ -1,6 +1,6 @@
 import { computed, effectScope, ref, watch } from 'vue'
 import { copy, defaultCanvas, migrateLayoutData, type Layout, type LayoutData } from '../model/layout'
-import { buildStarter, STARTERS } from '../model/starters'
+import { buildStarter, LAYOUT_NAMES } from '../model/starters'
 import type { LayoutPreset } from '../model/types'
 import { watchQuiet } from './browser'
 import { applyData, canvas, currentLayoutId, dataSources, elements, selectedIds } from './document'
@@ -352,7 +352,7 @@ export function addLayout(name: string, data: LayoutData, folder?: string): Layo
 }
 
 export function newLayout(preset: LayoutPreset = 'empty', folder?: string) {
-  const { id } = addLayout(uniqueLayoutName(preset === 'empty' ? 'Layout' : STARTERS.find((x) => x.id === preset)!.name), buildStarter(preset), folder)
+  const { id } = addLayout(LAYOUT_NAMES[preset], buildStarter(preset), folder)
   switchLayout(id)
   const root = elements.value[0]
   if (root) selectedIds.value = [root.id]

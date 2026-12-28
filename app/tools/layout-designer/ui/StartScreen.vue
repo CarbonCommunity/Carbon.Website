@@ -2,12 +2,13 @@
 import { Ellipsis, FileUp } from '@lucide/vue'
 import { computed, onMounted, ref, shallowRef } from 'vue'
 import type { Example, Layout } from '../model/layout'
-import { buildStarter, STARTERS } from '../model/starters'
+import { buildStarter } from '../model/starters'
 import { notify } from '../state/dialogs'
-import { loadExamples, openAllExamples, openExample } from '../state/files'
+import { EXAMPLES_FOLDER, loadExamples, openAllExamples, openExample } from '../state/files'
 import { layouts, newLayout, switchLayout } from '../state/layouts'
 import { layoutItems } from './layoutActions'
 import MenuButton from './MenuButton.vue'
+import { STARTERS } from './starterList'
 import StaticPreview from './StaticPreview.vue'
 
 defineEmits<{ import: [] }>()
@@ -16,7 +17,7 @@ const starters = STARTERS.map((x) => ({ ...x, data: buildStarter(x.id) }))
 
 const SHOWN = 8
 const isAll = ref(false)
-const mine = computed(() => layouts.value.filter((x) => x.folder !== 'Examples').sort((a, b) => b.updatedAt - a.updatedAt))
+const mine = computed(() => layouts.value.filter((x) => x.folder !== EXAMPLES_FOLDER).sort((a, b) => b.updatedAt - a.updatedAt))
 const shown = computed(() => (isAll.value ? mine.value : mine.value.slice(0, SHOWN)))
 const examples = shallowRef<Example[]>([])
 const examplesFailed = ref(false)
@@ -42,7 +43,7 @@ async function readExamples() {
 onMounted(readExamples)
 
 async function openAll() {
-  notify(`${await openAllExamples()} examples are in the folder “Examples” now.`)
+  notify(`${await openAllExamples()} examples are in the folder “${EXAMPLES_FOLDER}” now.`)
 }
 </script>
 

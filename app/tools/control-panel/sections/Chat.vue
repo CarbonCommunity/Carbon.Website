@@ -19,7 +19,8 @@ const { text, isSending, send } = useChatSender(() => list.value?.toEnd())
 const OTHER = -1
 const channelOf = (message: ChatEntry) => (CHAT_CHANNELS[message.channel] ? message.channel : OTHER)
 const channelName = (channel: number) => CHAT_CHANNELS[channel] ?? 'Other'
-const CHANNEL_COLORS: Record<string, string> = { Team: 'good', Server: 'ember', Clan: 'warn' }
+/** Of the team, the server and the clan. */
+const CHANNEL_COLORS: Record<number, string> = { 1: 'good', 2: 'ember', 5: 'warn' }
 
 const hidden = computed(() => new Set(entry.saved.ChatHiddenChannels))
 /** The channels with messages. Hidden ones stay, so they can always be switched back on. */
@@ -58,7 +59,7 @@ const isPerson = (message: ChatEntry) => message.userId.length === 17
         <template #default="{ item }">
           <p class="message">
             <time class="numbers">{{ clock(item.time) }}</time>
-            <span><span class="tag" :class="CHANNEL_COLORS[channelName(item.channel)]">{{ channelName(item.channel) }}</span></span>
+            <span><span class="tag" :class="CHANNEL_COLORS[item.channel]">{{ channelName(item.channel) }}</span></span>
             <span>
               <button v-if="isPerson(item) && can('players_view')" type="button" class="name" :style="{ color: item.color }" @click="open('players', item.userId)">{{ item.username }}</button>
               <b v-else class="name" :style="{ color: item.color }">{{ item.username }}</b>

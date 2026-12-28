@@ -28,7 +28,10 @@ const hasGaps = computed(() => !module.value.inMinimal || module.value.permissio
 
 const AUTH = ['anyone', 'moderators and owners', 'owners', 'developers']
 type Command = ModuleDetails['commands'][number]
-const whereOf = ({ kind, name }: Command) => (kind === 'chat' ? `/${name}` : kind === 'both' ? `/${name} or ${name}` : name)
+const whereOf = ({ kind, name }: Command) => {
+  const chat = `/${name}`
+  return kind === 'chat' ? chat : kind === 'both' ? `${chat} or ${name}` : name
+}
 const whoOf = ({ kind, auth, permission }: Command) => (auth !== undefined ? AUTH[auth] : permission ? permission : kind === 'console' ? undefined : 'whoever has the permission')
 </script>
 

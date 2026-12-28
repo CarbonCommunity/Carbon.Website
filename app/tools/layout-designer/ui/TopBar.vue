@@ -1,7 +1,6 @@
 <script setup lang="ts">
 import { CircleHelp, Download, FilePlus2, FileUp, House, Settings, X } from '@lucide/vue'
 import { computed, ref } from 'vue'
-import { STARTERS } from '../model/starters'
 import { currentLayoutId } from '../state/document'
 import { HIDEABLE, isShown, resetWorkspace, titleOf, togglePane } from '../state/dock'
 import { downloadLayouts } from '../state/files'
@@ -12,6 +11,7 @@ import { copyLayouts, layoutItems } from './layoutActions'
 import type { MenuItem } from './menu'
 import MenuButton from './MenuButton.vue'
 import PreviewMenu from './PreviewMenu.vue'
+import { STARTERS } from './starterList'
 
 const emit = defineEmits<{ import: []; settings: []; help: [] }>()
 

@@ -38,10 +38,11 @@ export function dayIn(text: string, other: string, now: number) {
   return possible.length === 1 ? possible[0] : null
 }
 
+const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
+
 /** "today", "yesterday", "6 days ago". */
 export function daysAgo(day: number, now: number) {
-  const days = Math.max(0, Math.floor((now - day) / DAY))
-  return days === 0 ? 'today' : days === 1 ? 'yesterday' : `${days} days ago`
+  return relative.format(Math.min(0, Math.ceil((day - now) / DAY)), 'day')
 }
 
 const londonHour = new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/London', hour: '2-digit', hourCycle: 'h23' })

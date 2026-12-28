@@ -23,7 +23,7 @@ function add(kind: LogEntry['kind'], summary: string, detail?: string) {
 const size = (bytes: number) => (bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`)
 
 export function logAddUi(elements: unknown[]) {
-  add('AddUi', `${elements.length} element${elements.length === 1 ? '' : 's'}, ${size(JSON.stringify(elements).length)}`, JSON.stringify(elements, null, 2))
+  add('AddUi', `${elements.length} ${elements.length === 1 ? 'element' : 'elements'}, ${size(JSON.stringify(elements).length)}`, JSON.stringify(elements, null, 2))
 }
 
 export const logDestroyUi = (name: string) => add('DestroyUi', name)

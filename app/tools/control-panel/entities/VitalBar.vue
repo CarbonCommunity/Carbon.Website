@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, type Component } from 'vue'
-import { number } from '../format'
+import { inSentence, number } from '../format'
 
 /** One thing that goes up and down, like health. Drag the bar or type a number; it only counts once it's saved. */
 const props = defineProps<{
@@ -37,10 +37,10 @@ function lower() {
     <p>
       <component :is="icon" :size="15" /><span class="label">{{ label }}</span>
       <template v-if="canEdit">
-        <button v-if="value !== goal" type="button" class="quick" :aria-label="`${best === 'full' ? 'Fill' : 'Clear'} ${label.toLowerCase()}`" @click="value = goal">{{ best === 'full' ? 'Fill' : 'Clear' }}</button>
+        <button v-if="value !== goal" type="button" class="quick" :aria-label="`${best === 'full' ? 'Fill' : 'Clear'} ${inSentence(label)}`" @click="value = goal">{{ best === 'full' ? 'Fill' : 'Clear' }}</button>
         <input v-model.number="value" class="numbers" type="number" step="any" min="0" :max="max" required :aria-label="label" />
         <span class="of">/</span>
-        <input v-model.number="max" class="numbers most" type="number" step="any" min="0" required :aria-label="`Most ${label.toLowerCase()} there can be`" title="The most there can be" @change="lower" />
+        <input v-model.number="max" class="numbers most" type="number" step="any" min="0" required :aria-label="`Most ${inSentence(label)} there can be`" title="The most there can be" @change="lower" />
       </template>
       <span v-else class="numbers">{{ number(value) }} / {{ number(max) }}</span>
     </p>
@@ -48,7 +48,7 @@ function lower() {
       <i class="fill" :style="{ transform: `scaleX(${partOf(value)})` }" />
       <i v-if="value !== now" class="was" :style="{ left: `${partOf(now) * 100}%` }" />
       <i v-if="canEdit" class="grip" :style="{ left: `${partOf(value) * 100}%` }" />
-      <input v-if="canEdit" type="range" min="0" :max="top" step="any" :value="value" :aria-label="`Drag ${label.toLowerCase()}`" :aria-valuetext="`${value} of ${max}`" @input="slide" />
+      <input v-if="canEdit" type="range" min="0" :max="top" step="any" :value="value" :aria-label="`Drag ${inSentence(label)}`" :aria-valuetext="`${value} of ${max}`" @input="slide" />
     </div>
   </div>
 </template>

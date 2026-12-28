@@ -55,7 +55,7 @@ const danceSource = ref('/cats/dance.gif')
 
 const rank = computed(() => RANKS.findLast((x) => pets.value >= x.pets)!)
 const nextRank = computed(() => RANKS.find((x) => pets.value < x.pets))
-const petsText = computed(() => (pets.value === 1 ? '1 pet' : `${pets.value.toLocaleString('en-US')} pets`))
+const petsText = computed(() => `${pets.value.toLocaleString('en-US')} ${pets.value === 1 ? 'pet' : 'pets'}`)
 
 let nextId = 0
 let frame = 0

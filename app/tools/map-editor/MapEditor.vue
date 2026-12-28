@@ -305,7 +305,7 @@ watch(library, async (value) => {
 
 // The first picture of a prefab takes a moment. That one is made while the map loads, and not when the drawer opens.
 watch([thumbnails, document], ([pictures, map]) => {
-  const path = map && editor.placeable.value.find(KINDS.find((x) => x.name === 'Deployables')!.has)
+  const path = map && editor.placeable.value.find(KINDS.find((x) => x.id === 'deployables')!.has)
   if (pictures && path) pictures.ask('prefab', path)
 })
 

@@ -16,7 +16,7 @@ const groups = computed(() =>
 const isPreset = (names: Permission[]) => available.every((x) => rights.value[x] === names.includes(x))
 const usePreset = (names: Permission[]) => available.forEach((x) => (rights.value[x] = names.includes(x)))
 const hasFullControl = computed(() => FULL_CONTROL.some((x) => rights.value[x] || from[x]))
-const hint = (right: Permission) => (from[right] ? `${WHAT[right]}, from ${from[right].join(' and ')}` : WHAT[right])
+const hint = (right: Permission) => (from[right] ? `${WHAT[right]}, from ${from[right].reduce((all, x) => `${all} and ${x}`)}` : WHAT[right])
 </script>
 
 <template>

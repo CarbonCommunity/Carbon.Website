@@ -65,7 +65,7 @@ export function usePlayer(client: ShallowRef<AssetClient | null>) {
     audio.currentTime = from
     await audio.play().catch((ex) => {
       // Stopped again before it began.
-      if (!(ex instanceof DOMException && ex.name === 'AbortError')) state.problem = `${path}|The browser couldn’t play it.`
+      if (!(ex instanceof DOMException && ex.name === 'AbortError')) state.problem = [path, 'The browser couldn’t play it.'].join('|')
     })
   }
 

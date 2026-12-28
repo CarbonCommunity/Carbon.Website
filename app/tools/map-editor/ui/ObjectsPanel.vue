@@ -209,7 +209,7 @@ const folders = computed<Folder[]>(() => {
     if (!lines.has(line) || !all.length) return []
     return [objectRow(line, { name, note: all.length > 1 ? '' : gridSquare(all[0].place.position, document.size), title: `One of your own prefabs\nClick to go ${all.length > 1 ? 'to the next one' : 'there'}`, count: all.length, flies: true, pick: () => goTo(all.map((x) => x.objects[0])) })]
   }).sort((a, b) => a.name.localeCompare(b.name)), true)
-  for (const { kind, isAdded, rows } of kinds) add(kind.name, kind.icon, isAdded, rows.map((x) => objectRow(x.line, { name: x.name, note: x.path.split('/').at(-2)?.replaceAll('_', ' ') ?? '', title: `${x.path}\n${x.count > 1 ? 'Click to select the next one. ' : ''}${GO}`, count: x.count, pick: () => next(x.line) })), kind.name === 'Monuments')
+  for (const { kind, isAdded, rows } of kinds) add(kind.name, kind.icon, isAdded, rows.map((x) => objectRow(x.line, { name: x.name, note: x.path.split('/').at(-2)?.replaceAll('_', ' ') ?? '', title: `${x.path}\n${x.count > 1 ? 'Click to select the next one. ' : ''}${GO}`, count: x.count, pick: () => next(x.line) })), kind.id === 'monuments')
   if (passed.value) return [...out.filter((x) => x.isAdded), ...out.filter((x) => !x.isAdded)]
   for (const isAdded of [true, false]) {
     add('Roads, rivers and tracks', Route, isAdded, [...document.paths.values()].filter((x) => !!x.isAdded === isAdded).map((x) => ({

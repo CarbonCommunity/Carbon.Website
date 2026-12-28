@@ -129,7 +129,7 @@ function readPasted() {
 
       <div class="result">
         <div class="bar">
-          <strong aria-live="polite">{{ changes === 0 ? 'All defaults' : changes === 1 ? '1 change' : `${changes} changes` }}</strong>
+          <strong aria-live="polite">{{ changes === 0 ? 'All defaults' : `${changes} ${changes === 1 ? 'change' : 'changes'}` }}</strong>
           <button type="button" class="button small quiet" :disabled="changes === 0" @click="values = file.default"><RotateCcw :size="14" /> Reset</button>
           <button type="button" class="button small primary" @click="copy"><Check v-if="isCopied" :size="15" /><Copy v-else :size="15" /> {{ isCopied ? 'Copied' : 'Copy file' }}</button>
         </div>

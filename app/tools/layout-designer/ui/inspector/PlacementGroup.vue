@@ -12,7 +12,17 @@ import NumberInput from './NumberInput.vue'
 
 const props = defineProps<{ element: DesignerElement }>()
 
-const SPOTS = (['top', 'middle', 'bottom'] as const).flatMap((v) => (['left', 'center', 'right'] as const).map((h) => ({ h, v })))
+const SPOTS = [
+  { v: 'top', h: 'left', label: 'Move to the top left' },
+  { v: 'top', h: 'center', label: 'Move to the top center' },
+  { v: 'top', h: 'right', label: 'Move to the top right' },
+  { v: 'middle', h: 'left', label: 'Move to the middle left' },
+  { v: 'middle', h: 'center', label: 'Move to the middle center' },
+  { v: 'middle', h: 'right', label: 'Move to the middle right' },
+  { v: 'bottom', h: 'left', label: 'Move to the bottom left' },
+  { v: 'bottom', h: 'center', label: 'Move to the bottom center' },
+  { v: 'bottom', h: 'right', label: 'Move to the bottom right' },
+] as const
 
 type Axis = 'x' | 'y'
 const HOLDS: Record<Axis, { label: string; min: number; max: number }[]> = {
@@ -99,7 +109,7 @@ const set = (corner: Corner, axis: Axis, value: number) => update(props.element.
     <template v-else>
       <div class="place">
         <div class="spots" role="group" aria-label="Move to">
-          <button v-for="{ h, v } in SPOTS" :key="`${v} ${h}`" type="button" :aria-label="`Move to the ${v} ${h}`" :title="`Move to the ${v} ${h}`" @click="snapSelection(h, v)" />
+          <button v-for="{ h, v, label } in SPOTS" :key="`${v} ${h}`" type="button" :aria-label="label" :title="label" @click="snapSelection(h, v)" />
         </div>
         <div class="fill">
           <span>Fill the parent</span>

@@ -10,12 +10,12 @@ const none: Settings = { spline: false, start: true, end: true, width: 0, innerP
 const road: Settings = { ...none, spline: true, start: false, end: true, width: 10, innerPadding: 1, outerPadding: 1, innerFade: 1, outerFade: 8, randomScale: 0.75, terrainOffset: -0.125, splat: 1 << S.Gravel, topology: T.Road, hierarchy: 1 }
 
 /** What the game's own generator gives each kind. */
-export const ROUTES: Record<Exclude<RouteKind, 'other' | 'powerline'>, { label: string; about: string; color: string; name: string; settings: Settings }> = {
-  ring: { label: 'Ring road', about: 'The wide road around the map. Close it into a loop. The travelling vendor drives on it.', color: '#e6e0d6', name: 'Road', settings: { ...road, width: 12, end: false, hierarchy: 0 } },
-  road: { label: 'Road', about: 'A paved road between places.', color: '#b8b1a6', name: 'Road', settings: road },
-  trail: { label: 'Trail', about: 'A narrow dirt track.', color: '#c39a66', name: 'Road', settings: { ...road, width: 4, innerPadding: 0.4, splat: 1 << S.Dirt, hierarchy: 2 } },
-  rail: { label: 'Rail', about: 'Train tracks. Trains spawn on tracks that form a loop or are long enough.', color: '#d08a5b', name: 'Rail', settings: { ...road, width: 4, end: false, randomScale: 1, outerFade: 32, topology: T.Rail, hierarchy: 0 } },
-  river: { label: 'River', about: 'Runs from the first point down to the last. Draw it towards the sea.', color: '#4aa3d8', name: 'River', settings: { ...road, start: true, end: true, width: 8, innerFade: 16, outerFade: 64, meshOffset: -0.5, terrainOffset: -1.5, topology: T.River, hierarchy: 0 } },
+export const ROUTES: Record<Exclude<RouteKind, 'other' | 'powerline'>, { label: string; about: string; color: string; settings: Settings }> = {
+  ring: { label: 'Ring road', about: 'The wide road around the map. Close it into a loop. The travelling vendor drives on it.', color: '#e6e0d6', settings: { ...road, width: 12, end: false, hierarchy: 0 } },
+  road: { label: 'Road', about: 'A paved road between places.', color: '#b8b1a6', settings: road },
+  trail: { label: 'Trail', about: 'A narrow dirt track.', color: '#c39a66', settings: { ...road, width: 4, innerPadding: 0.4, splat: 1 << S.Dirt, hierarchy: 2 } },
+  rail: { label: 'Rail', about: 'Train tracks. Trains spawn on tracks that form a loop or are long enough.', color: '#d08a5b', settings: { ...road, width: 4, end: false, randomScale: 1, outerFade: 32, topology: T.Rail, hierarchy: 0 } },
+  river: { label: 'River', about: 'Runs from the first point down to the last. Draw it towards the sea.', color: '#4aa3d8', settings: { ...road, start: true, end: true, width: 8, innerFade: 16, outerFade: 64, meshOffset: -0.5, terrainOffset: -1.5, topology: T.River, hierarchy: 0 } },
 }
 const OTHER = { powerline: '#d8c14a', other: '#d9d3ca' }
 

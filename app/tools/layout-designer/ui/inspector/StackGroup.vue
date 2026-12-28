@@ -37,9 +37,17 @@ const SIZES: { value: ItemSizing; label: string }[] = [
   { value: 'content', label: 'As large as the content' },
   { value: 'fill', label: 'Fill the room' },
 ]
-const ALIGN: { value: TextAlign; label: string }[] = (['Upper', 'Middle', 'Lower'] as const).flatMap((v) =>
-  (['Left', 'Center', 'Right'] as const).map((h) => ({ value: `${v}${h}` as TextAlign, label: `${{ Upper: 'Top', Middle: 'Middle', Lower: 'Bottom' }[v]}, ${{ Left: 'left', Center: 'center', Right: 'right' }[h]}` }))
-)
+const ALIGN: { value: TextAlign; label: string }[] = [
+  { value: 'UpperLeft', label: 'Top, left' },
+  { value: 'UpperCenter', label: 'Top, center' },
+  { value: 'UpperRight', label: 'Top, right' },
+  { value: 'MiddleLeft', label: 'Middle, left' },
+  { value: 'MiddleCenter', label: 'Middle, center' },
+  { value: 'MiddleRight', label: 'Middle, right' },
+  { value: 'LowerLeft', label: 'Bottom, left' },
+  { value: 'LowerCenter', label: 'Bottom, center' },
+  { value: 'LowerRight', label: 'Bottom, right' },
+]
 </script>
 
 <template>

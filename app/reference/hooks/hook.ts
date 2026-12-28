@@ -29,7 +29,8 @@ export interface HookCall {
 /** The generator couldn't read what these hooks pass, which is not the same as passing nothing. */
 export const isUnknown = (call: HookCall) => call.behavior === 'Unspecified' && !call.parameters.length
 
-export const articleFor = (type: string) => (/^[aeiou]/i.test(type) ? 'an' : 'a')
+export const takesAn = (type: string) => /^[aeiou]/i.test(type)
+const articleFor = (type: string) => (takesAn(type) ? 'an' : 'a')
 
 const COMMENTS: Partial<Record<Behavior, (type: string) => string>> = {
   Cancel: () => 'anything but null stops it',

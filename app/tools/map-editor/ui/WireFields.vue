@@ -3,7 +3,7 @@ import { Trash2 } from '@lucide/vue'
 import { computed, inject, ref, watch } from 'vue'
 import type { PrefabFacts } from '../../rust-files/catalog'
 import { editorKey } from '../editor'
-import { type Connection, WIRE_COLORS } from '../model/logic'
+import { type Connection, WIRE_COLORS, type WireColor } from '../model/logic'
 import { readableName } from '../model/prefabs'
 
 /** The sockets of something on the map and what they are connected to, to connect them to others. */
@@ -69,6 +69,7 @@ const sides = computed(() => [
   { side: 'to' as const, name: 'Inputs', one: 'Input', sockets: facts.value?.inputs ?? [] },
   { side: 'from' as const, name: 'Outputs', one: 'Output', sockets: facts.value?.outputs ?? [] },
 ].filter((x) => x.sockets.length))
+const COLOR_NAMES: Record<WireColor, string> = { Gray: 'Gray', Red: 'Red', Green: 'Green', Blue: 'Blue', Yellow: 'Yellow', Pink: 'Pink', Purple: 'Purple', Orange: 'Orange', White: 'White', LightBlue: 'Light blue', Invisible: 'Can’t be seen' }
 const isPicked = (index: number) => logic.from?.object === props.object && logic.from.output === index
 </script>
 
@@ -91,7 +92,7 @@ const isPicked = (index: number) => logic.from?.object === props.object && logic
         </div>
       </div>
       <label class="named" title="Of the wires you connect from now on">Color
-        <select v-model="logic.color" class="field"><option v-for="x in WIRE_COLORS" :key="x" :value="x">{{ x === 'LightBlue' ? 'Light blue' : x === 'Invisible' ? 'Can’t be seen' : x }}</option></select>
+        <select v-model="logic.color" class="field"><option v-for="x in WIRE_COLORS" :key="x" :value="x">{{ COLOR_NAMES[x] }}</option></select>
       </label>
     </template>
   </div>

@@ -86,7 +86,7 @@ function look(key: number) {
 
 <template>
   <div class="panel-body logic-panel">
-    <div class="choices parts" role="group" aria-label="What to set up">
+    <div class="choices parts" role="group" aria-label="What to set up" data-guide="logic-parts">
       <button v-for="x in tabs" :key="x.id" type="button" :aria-pressed="logic.tab === x.id" @click="(logic.tab = x.id), (logic.key = null), editor.cancelDrawing()">{{ x.name }}</button>
     </div>
     <p class="note">{{ tab.about }} Needs a server with Carbon. Others ignore it.</p>

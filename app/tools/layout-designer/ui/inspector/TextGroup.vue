@@ -58,7 +58,17 @@ watch(
   { flush: 'post' }
 )
 
-const alignName = (align: TextAlign) => align.replace(/(?!^)([A-Z])/, ' $1').toLowerCase()
+const ALIGN_NAMES: Record<TextAlign, string> = {
+  UpperLeft: 'upper left',
+  UpperCenter: 'upper center',
+  UpperRight: 'upper right',
+  MiddleLeft: 'middle left',
+  MiddleCenter: 'middle center',
+  MiddleRight: 'middle right',
+  LowerLeft: 'lower left',
+  LowerCenter: 'lower center',
+  LowerRight: 'lower right',
+}
 </script>
 
 <template>
@@ -77,7 +87,7 @@ const alignName = (align: TextAlign) => align.replace(/(?!^)([A-Z])/, ' $1').toL
     </FieldRow>
     <FieldRow label="Position" plain>
       <div class="align">
-        <button v-for="x in TEXT_ALIGNS" :key="x" type="button" :aria-label="`Text ${alignName(x)}`" :title="alignName(x)" :aria-pressed="element.props.align === x" @click="set({ align: x })" />
+        <button v-for="x in TEXT_ALIGNS" :key="x" type="button" :aria-label="`Text ${ALIGN_NAMES[x]}`" :title="ALIGN_NAMES[x]" :aria-pressed="element.props.align === x" @click="set({ align: x })" />
       </div>
     </FieldRow>
     <ColorField label="Color" :value="element.props.color" @change="set({ color: $event })" />

@@ -139,9 +139,8 @@ defineExpose({ exportCsv })
         <p v-else>That is {{ share(total) }} of the server’s time. It’s the only plugin in this recording.</p>
         <p v-if="hungriest?.values.memory || gc.count > 0">
           <template v-if="hungriest?.values.memory">{{ hungriest.title }} asks for the most memory, {{ formatBytes(hungriest.values.memory) }} every second. </template>
-          <template v-if="gc.count > 0"
-            >Cleaning up memory paused the server {{ gc.count === 1 ? 'once' : `${gc.count} times` }}, for {{ formatTime(gc.time / gc.count) }}{{ gc.count === 1 ? '' : ' on average' }}.</template
-          >
+          <template v-if="gc.count === 1">Cleaning up memory paused the server once, for {{ formatTime(gc.time) }}.</template>
+          <template v-else-if="gc.count > 0">Cleaning up memory paused the server {{ gc.count }} times, for {{ formatTime(gc.time / gc.count) }} on average.</template>
         </p>
       </template>
     </section>

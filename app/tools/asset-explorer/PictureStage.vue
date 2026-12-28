@@ -3,7 +3,7 @@ import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, 
 import type { Picture } from '../rust-files/catalog'
 import type { AssetClient } from '../rust-files/client'
 import { isNormalMap, PictureRenderer } from '../rust-files/render/picture-renderer'
-import { BACKS, look } from './look'
+import { type Back, BACKS, look } from './look'
 import type { Look } from './snippets'
 
 /** A picture as large as it fits, with what a sprite can do in an interface: a color, and stretching between its edges. */
@@ -11,6 +11,11 @@ const props = defineProps<{ path: string; client: AssetClient; isSprite: boolean
 const emit = defineEmits<{ facts: [facts: [string, string][]]; sliceable: [] }>()
 
 const MAX_SIZE = 2048
+const BACK_NAMES: Record<Back, [name: string, label: string]> = {
+  checks: ['Checks', 'Checks background'],
+  dark: ['Dark', 'Dark background'],
+  light: ['Light', 'Light background'],
+}
 
 const canvas = useTemplateRef('canvas')
 const picture = shallowRef<Picture | null>(null)
@@ -92,7 +97,7 @@ onBeforeUnmount(() => {
     </div>
     <div class="options">
       <div class="backs" role="group" aria-label="Background">
-        <button v-for="x in BACKS" :key="x" type="button" :class="x" :aria-pressed="x === back" :aria-label="`${x[0].toUpperCase()}${x.slice(1)} background`" :title="`${x[0].toUpperCase()}${x.slice(1)}`" @click="look.back = x" />
+        <button v-for="x in BACKS" :key="x" type="button" :class="x" :aria-pressed="x === back" :aria-label="BACK_NAMES[x][1]" :title="BACK_NAMES[x][0]" @click="look.back = x" />
       </div>
       <template v-if="isSprite">
         <label title="Color"><span class="sr-only">Color</span><input v-model="hex" type="color" /></label>

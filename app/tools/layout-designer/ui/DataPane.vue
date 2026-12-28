@@ -16,7 +16,7 @@ const uses = computed(() => {
 
 async function destroy({ id, name }: DataSource) {
   const used = uses.value.get(id)
-  if (used && !(await confirmDialog({ title: `Delete “${name}”?`, text: `${used === 1 ? 'One element gets' : `${used} elements get`} its content from here and will show its own again.`, confirm: 'Delete', danger: true }))) return
+  if (used && !(await confirmDialog({ title: `Delete “${name}”?`, text: used === 1 ? 'One element gets its content from here and will show its own again.' : `${used} elements get its content from here and will show its own again.`, confirm: 'Delete', danger: true }))) return
   removeDataSource(id)
 }
 </script>
