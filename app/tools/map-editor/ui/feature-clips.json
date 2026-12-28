@@ -1,6 +1,6 @@
 {
   "world": {
-    "version": "4103b1f6",
+    "version": "e533220f",
     "steps": [
       {
         "at": 0,
@@ -17,7 +17,7 @@
     ]
   },
   "shape": {
-    "version": "371dc2de",
+    "version": "743c3f76",
     "steps": [
       {
         "at": 0,
@@ -25,21 +25,21 @@
         "key": "T"
       },
       {
-        "at": 2.5,
+        "at": 2.7,
         "text": "Drag to raise the land"
       },
       {
-        "at": 5.5,
+        "at": 6.4,
         "text": "Or pick a stamp"
       },
       {
-        "at": 8.5,
+        "at": 8.6,
         "text": "Click to put it down"
       }
     ]
   },
   "paint": {
-    "version": "6601cde6",
+    "version": "94cd15bb",
     "steps": [
       {
         "at": 0,
@@ -47,21 +47,21 @@
         "key": "B"
       },
       {
-        "at": 2.7,
+        "at": 2.6,
         "text": "Choose the ground"
       },
       {
-        "at": 4.8,
+        "at": 4.3,
         "text": "Drag to paint it"
       },
       {
-        "at": 8.4,
+        "at": 8,
         "text": "Biomes and topology work the same"
       }
     ]
   },
   "place": {
-    "version": "bac685ed",
+    "version": "d96b5bc4",
     "steps": [
       {
         "at": 0,
@@ -73,17 +73,17 @@
         "text": "Search for anything in the game"
       },
       {
-        "at": 4.2,
+        "at": 4.3,
         "text": "Pick it"
       },
       {
-        "at": 5.2,
+        "at": 5.3,
         "text": "Click the map to place it"
       }
     ]
   },
   "roads": {
-    "version": "77483835",
+    "version": "0bea031a",
     "steps": [
       {
         "at": 0,
@@ -91,22 +91,22 @@
         "key": "L"
       },
       {
-        "at": 3.8,
+        "at": 2.5,
         "text": "Press Draw a road"
       },
       {
-        "at": 7,
+        "at": 3.9,
         "text": "Click along the way"
       },
       {
-        "at": 11.5,
+        "at": 8.3,
         "text": "Finish, and the land is made to fit",
         "key": "Enter"
       }
     ]
   },
   "logic": {
-    "version": "634d93c5",
+    "version": "82c9e9ec",
     "steps": [
       {
         "at": 0,
@@ -118,22 +118,22 @@
         "text": "Press Draw the route"
       },
       {
-        "at": 3.5,
+        "at": 3.4,
         "text": "Click where the ship should go"
       },
       {
-        "at": 8,
+        "at": 7.8,
         "text": "Finish it",
         "key": "Enter"
       },
       {
-        "at": 9.1,
+        "at": 8.8,
         "text": "Loot and shops are here too"
       }
     ]
   },
   "see": {
-    "version": "d3e493f2",
+    "version": "2de80823",
     "steps": [
       {
         "at": 0,
@@ -149,19 +149,19 @@
         "key": "G"
       },
       {
-        "at": 8.2,
+        "at": 8.3,
         "text": "Look around on foot",
         "key": "W"
       },
       {
-        "at": 10.3,
+        "at": 10.6,
         "text": "Step out of the body",
         "key": "G"
       }
     ]
   },
   "show": {
-    "version": "ccfbfa6b",
+    "version": "703a1860",
     "steps": [
       {
         "at": 0,
@@ -169,63 +169,63 @@
         "key": "Y"
       },
       {
-        "at": 3.1,
+        "at": 2.9,
         "text": "Keep a view you like"
       },
       {
-        "at": 8.5,
+        "at": 7.5,
         "text": "Make a folder"
       },
       {
-        "at": 10.6,
+        "at": 9.4,
         "text": "Drag shots into it"
       }
     ]
   },
   "together": {
-    "version": "a8b29151",
+    "version": "aaa66f15",
     "steps": [
       {
         "at": 0,
         "text": "Press Share"
       },
       {
-        "at": 2.2,
+        "at": 2.3,
         "text": "Make an invite link"
       },
       {
-        "at": 5.7,
+        "at": 5.4,
         "text": "Chat while you build"
       },
       {
-        "at": 9.2,
+        "at": 9,
         "text": "Click a name to go there"
       }
     ]
   },
   "safe": {
-    "version": "95120602",
+    "version": "e2b845c1",
     "steps": [
       {
         "at": 0,
         "text": "Open Check"
       },
       {
-        "at": 2.2,
+        "at": 1.8,
         "text": "See what is wrong, and go there"
       },
       {
-        "at": 4.6,
+        "at": 4.2,
         "text": "Open the Menu"
       },
       {
-        "at": 6.1,
+        "at": 5.6,
         "text": "Go back to an earlier version"
       }
     ]
   },
   "track": {
-    "version": "dbb678a6",
+    "version": "217d1440",
     "steps": [
       {
         "at": 0,
@@ -233,22 +233,22 @@
         "key": "Q"
       },
       {
-        "at": 2.9,
+        "at": 1.8,
         "text": "Click a place and write"
       },
       {
-        "at": 7.8,
+        "at": 6,
         "text": "Pick Measure",
         "key": "D"
       },
       {
-        "at": 9.3,
+        "at": 7.5,
         "text": "Click two places"
       }
     ]
   },
   "find": {
-    "version": "6e1b1aa8",
+    "version": "85d82960",
     "steps": [
       {
         "at": 0,

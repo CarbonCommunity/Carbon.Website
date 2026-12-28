@@ -5,13 +5,15 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs'
-import { join } from 'node:path'
+import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { SCENES } from './scenes.mjs'
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url))
 const UI = at('../../app/tools/map-editor/ui')
 export const OUT = at('../../site/public/map-editor')
+/** The look of everything, so all clips show it. */
+const LOOK = ['../../../styles/tokens.css', '../../../styles/base.css', '../../../styles/depth.css', '../map-editor.css', 'bars.css', 'panels.css']
 /** What each clip was made from, the last time. */
 export const MADE_FROM = at('made-from.json')
 
@@ -21,7 +23,7 @@ const filesIn = (path) => (statSync(path).isDirectory() ? readdirSync(path).sort
 export function sourcesOf(name) {
   const scene = SCENES[name]
   const short = (text) => createHash('sha256').update(text.replace(/\s+/g, ' ')).digest('hex').slice(0, 10)
-  const files = scene.shows.flatMap((x) => filesIn(join(UI, x)).map((path) => [path.slice(join(UI, '..').length + 1).replaceAll('\\', '/'), short(readFileSync(path, 'utf8'))]))
+  const files = [...scene.shows, ...LOOK].flatMap((x) => filesIn(join(UI, x)).map((path) => [relative(join(UI, '..'), path).replaceAll('\\', '/'), short(readFileSync(path, 'utf8'))]))
   return { ...Object.fromEntries(files), scene: short([scene.before, scene.run, scene.after].join()) }
 }
 

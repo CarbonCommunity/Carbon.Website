@@ -13,7 +13,7 @@ It needs Windows with a graphics card, Edge or Chrome, `ffmpeg`, and Rust instal
 | File | What |
 | --- | --- |
 | `scenes.mjs` | What happens in each clip, its steps, and which files of the editor it shows |
-| `check.mjs` | Compares those files with what they were when the clip was recorded |
+| `check.mjs` | Compares those files and the shared styles with what they were when the clip was recorded |
 | `record.mjs` | Opens the editor, makes the same map every time and plays the scenes |
 | `browser.mjs` | Real mouse and key events in a browser without a window |
 | `film.mjs` | Gets closer to where something happens, makes the rest dark, draws the pointer and writes the video |
