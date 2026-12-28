@@ -12,10 +12,11 @@ import { prefabId } from '../server/protocol'
 import type { Vec3 } from './format/world-file'
 import { align, type Axis, boundsIn, distribute, lineUp, mirror, type Repeat, shuffle, type Shuffle, stack, stepped, stepsOf } from './model/arrange'
 import { type CarriedLogic, giveLogic, namedIn, takeLogic } from './model/carried-logic'
-import { addCustomPrefab, type CustomPrefab } from './model/custom-prefabs'
+import { addCustomPrefab, type CustomPrefab, customPrefabs } from './model/custom-prefabs'
 import type { MapDocument } from './model/document'
 import type { LogicItem, ObjectOptions, WireColor } from './model/logic'
 import type { MapObject } from './model/objects'
+import { ownIn, type PlacedOwn } from './model/own-placed'
 import { categoryOf, isUseful } from './model/kinds'
 import { NOTE_COLORS, pickedNote } from './model/notes'
 import { Prefabs, readableName } from './model/prefabs'
@@ -35,6 +36,7 @@ import type { Studio } from './render/studio'
 import { Commands } from './ui/commands'
 import type { LandParts } from './terrain/monument-land'
 import { spawnedIn, type SpawnedPart } from './model/spawned'
+import { footingOf } from './check/footing'
 import { MONUMENT, type MonumentSeat } from './terrain/monument-seat'
 
 export type ToolId = 'select' | 'place' | 'sculpt' | 'paint' | 'paths' | 'logic' | 'measure' | 'notes' | 'showcase'
@@ -143,7 +145,7 @@ export class Editor {
   /** What comes up by itself on a server, and where. Empty without the game's files. */
   readonly spawnRules = shallowRef<SpawnRule[]>([])
   readonly place = reactive({ path: '', custom: null as CustomPrefab | null, category: 'Decor', isScatter: false, randomTurn: true, leans: false, minScale: 1, maxScale: 1, offset: 0, turn: 0, spacing: 8, density: 0.5, spacesBySize: true, grounds: 0, biomes: 0, erasesAll: false, mix: shallowReactive<MixItem[]>([]) })
-  /** Whether monuments bring their land along when they are placed and moved, and which parts of it. */
+  /** Whether monuments and own prefabs bring their land along when they are placed and moved, and which parts of it. */
   readonly land = reactive({ isOn: true, parts: { height: true, splat: true, biome: true, topology: true, alpha: true } as LandParts })
   /** How the monument that is about to be placed stands on the land. */
   readonly seat = shallowRef<MonumentSeat | null>(null)
@@ -207,6 +209,20 @@ export class Editor {
       if (object) out.push(object)
     }
     return out
+  })
+
+  /** Which of someone's own prefabs with land of their own are selected as a whole. */
+  readonly ownWithLand = computed<PlacedOwn[]>(() => {
+    const { value: document } = this.document
+    const { value: selected } = this.selected
+    const landed = customPrefabs.value.filter((x) => x.land)
+    if (!document || !landed.length || selected.length > MOST_MATCHED) return []
+    // The same objects were saved with different land: the most of what lies there now.
+    const better = (list: PlacedOwn[]) => {
+      const fits = list.filter(({ prefab, place }) => Math.abs(footingOf(prefab.land!, { ...place, prefab: 0, category: '' }, document)?.by ?? Infinity) < 1.5)
+      return (fits.length ? fits : list).reduce((a, b) => (b.prefab.land!.radius > a.prefab.land!.radius ? b : a))
+    }
+    return ownIn(selected, landed, (x) => this.prefabs.shown(x), better).filter((x) => this.withGroups([x.objects[0].key]).size === x.objects.length)
   })
 
   setDocument(document: MapDocument | null) {
@@ -661,7 +677,8 @@ export class Editor {
     if (!custom) return path ? [{ key: document.nextKey(), prefab: prefabId(path), category, ...base }] : []
     const matrix = matrixOf(base)
     const own = new Matrix4()
-    const group = custom.objects.length > 1 ? document.nextKey() : undefined
+    // One that has land is a group also when it's a single object, as only that tells it from any other of its kind.
+    const group = custom.objects.length > 1 || custom.land ? document.nextKey() : undefined
     return custom.objects.map((x) => ({ key: document.nextKey(), prefab: x.prefab, category: x.category, group, isScaled: x.isScaled || base.isScaled, ...placeOfMatrix(matrixOf(this.prefabs.shown(x), own).premultiply(matrix)) }))
   }
 
@@ -776,6 +793,8 @@ export interface BreakPlan {
   problem: string
 }
 
+/** With more objects selected, nobody looks for own prefabs among them. */
+const MOST_MATCHED = 4000
 /** Copies made at once. */
 const MOST_REPEATED = 5000
 /** Of the shapes of more objects than this only the known ones count. */

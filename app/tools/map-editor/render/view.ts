@@ -18,6 +18,7 @@ import { type Editor, middleOf } from '../editor'
 import { FAR_ZONES } from '../ui/views'
 import { prefabId } from '../../server/protocol'
 import type { Vec3 } from '../format/world-file'
+import { readCustomPrefabs } from '../model/custom-prefabs'
 import type { Change, MapDocument, MapPathItem } from '../model/document'
 import { T, TOPOLOGIES } from '../model/layers'
 import type { BradleyPath, CargoPath, LogicItem, NpcRoute } from '../model/logic'
@@ -161,7 +162,7 @@ export class EditorView {
   private bending: { nodes: Vec3[]; weights: number[]; start: THREE.Matrix4; now: Vec3[] } | null = null
   private bends = 0
   private land = new LandMemory()
-  private moving: { objects: MapObject[]; matrices: THREE.Matrix4[]; start: THREE.Matrix4; heights: number[]; crowd: Crowd | null; now: THREE.Matrix4[]; from: THREE.Vector2; sticksAt: THREE.Vector2 | null; wait: number; isEnding: boolean; isCopy: boolean; isStale: boolean; isRough: boolean; isFinal: boolean; isCancelled: boolean; room: Boxed | null; isFlush: boolean; isTilted: boolean; /** Of what it was put on, unless that is the land. */ surface: THREE.Vector3 | null; /** What each turns and grows around. Null when that is the handle, for all. */ around: Around[] | null; /** From where they stand to the handle. */ lift: THREE.Vector3; /** The monuments among them that bring their land along. */ lands?: { i: number; seat: MonumentSeat }[] } | null = null
+  private moving: { objects: MapObject[]; matrices: THREE.Matrix4[]; start: THREE.Matrix4; heights: number[]; crowd: Crowd | null; now: THREE.Matrix4[]; from: THREE.Vector2; sticksAt: THREE.Vector2 | null; wait: number; isEnding: boolean; isCopy: boolean; isStale: boolean; isRough: boolean; isFinal: boolean; isCancelled: boolean; room: Boxed | null; isFlush: boolean; isTilted: boolean; /** Of what it was put on, unless that is the land. */ surface: THREE.Vector3 | null; /** What each turns and grows around. Null when that is the handle, for all. */ around: Around[] | null; /** From where they stand to the handle. */ lift: THREE.Vector3; /** What of it brings its land along. */ lands?: LiftedLand[] } | null = null
   /** The land as it would be with what is held where it is now. */
   private trial: LandTrial | null = null
   private trialState = ''
@@ -1386,10 +1387,11 @@ export class EditorView {
       const own = onlyParts(stamp, editor.land.parts)
       const { offset } = editor.place
       const isCustom = !!editor.place.custom
+      const { group } = objects[0]
       this.lay(document!.editSlowly('Place', function* () {
         put()
         // Its land is around the middle of it, where none of its objects has to be.
-        if (isCustom) yield* layLand(document!, [{ object: { position: [at[0], at[1] + offset, at[2]], rotation: [0, turn, 0] }, stamp: own }], [], objects.map((x) => x.key))
+        if (isCustom) yield* layLand(document!, [{ object: { position: [at[0], at[1] + offset, at[2]], rotation: [0, turn, 0], key: group }, stamp: own }], [], objects.map((x) => x.key))
         else yield* shaping(document!, [{ object: objects[0], stamp: own }])
       }))
     } else document!.edit('Place', put)
@@ -1488,10 +1490,11 @@ export class EditorView {
     ghost.group.matrixWorldNeedsUpdate = true
   }
 
-  // ---------- The land of monuments ----------
+  // ---------- The land of monuments and own prefabs ----------
 
   /** What the game knows of the selected monuments, for when they are moved. */
   private readSeats(selected: MapObject[]) {
+    if (selected.some((x) => x.group !== undefined)) void readCustomPrefabs()
     const { client: { value: client }, prefabs } = this.editor
     if (!client || selected.length > MOST_HELD) return
     for (const { prefab } of selected) {
@@ -1506,15 +1509,27 @@ export class EditorView {
   private liftLand() {
     const { moving, document, editor } = this
     if (!moving || moving.lands) return
-    const lands = !editor.land.isOn || editor.gizmo.value === 'scale' || moving.isRough ? [] : moving.objects.flatMap((object, i) => {
-      const seat = this.seats.get(editor.prefabs.pathOf(object.prefab) ?? '')
-      return seat?.stamp && fitsLand(object) ? [{ i, seat }] : []
-    })
+    const lands: LiftedLand[] = []
+    if (editor.land.isOn && editor.gizmo.value !== 'scale' && !moving.isRough) {
+      const at = new Map(moving.objects.map((x, i) => [x.key, i]))
+      const known = new Set<number>()
+      for (const { prefab, objects, place, matrix } of editor.ownWithLand.value) {
+        const members = new Set(objects.flatMap((x) => at.get(x.key) ?? []))
+        if (members.size !== objects.length || !fitsLand(place)) continue
+        lands.push({ seat: { path: prefab.id, stamp: prefab.land!, prefab: null }, members, isOwn: true, was: place, from: matrix, now: matrix, rise: 0 })
+        for (const i of members) known.add(i)
+      }
+      moving.objects.forEach((object, i) => {
+        const seat = this.seats.get(editor.prefabs.pathOf(object.prefab) ?? '')
+        // One that is part of an own prefab has its land in the land of that.
+        if (seat?.stamp && fitsLand(object) && !known.has(i)) lands.push({ seat, members: new Set([i]), isOwn: false, was: object, from: moving.matrices[i], now: moving.matrices[i], rise: 0 })
+      })
+    }
     moving.lands = lands.length > MOST_LANDS ? [] : lands
     if (!moving.lands.length) return
     // Only then is it known what the last one did.
     if (this.laying) document!.commit()
-    this.trial = new LandTrial(document!, moving.isCopy ? [] : this.landUnder(moving.lands.map(({ i, seat }) => ({ object: moving.objects[i], stamp: seat.stamp! }))).filter((x) => x !== null))
+    this.trial = new LandTrial(document!, moving.isCopy ? [] : this.landUnder(moving.lands.map(({ was, seat }) => ({ object: was, stamp: seat.stamp! }))).filter((x) => x !== null))
     this.trialState = this.paintedState = ''
   }
 
@@ -1529,8 +1544,8 @@ export class EditorView {
     const { parts } = editor.land
     let list: Standing[] = []
     if (moving?.lands?.length) {
-      list = moving.lands.flatMap(({ i, seat }) => {
-        const object = placeOfMatrix(moving.now[i])
+      list = moving.lands.flatMap(({ now, seat }) => {
+        const object = placeOfMatrix(now)
         return fitsLand(object) ? [{ object, stamp: onlyParts(seat.stamp!, parts) }] : []
       })
     } else if (this.ghostStands) {
@@ -1961,31 +1976,43 @@ export class EditorView {
     const turned = new THREE.Quaternion().setFromRotationMatrix(step)
     // Along the object, each goes around its own sides by as much as the handle did around its.
     const facing = snap.space === 'local' ? new THREE.Quaternion().setFromRotationMatrix(mirrored(moving.start)) : null
+    const turnedAround = (matrix: THREE.Matrix4, rotation: Vec3, { at, isOwn }: Around) => {
+      const turn = turned.clone()
+      if (isOwn && facing) {
+        const own = quaternionOf(rotation).multiply(facing.clone().invert())
+        turn.premultiply(own).multiply(own.invert())
+      }
+      const middle = new THREE.Vector3(...at)
+      const place = new THREE.Vector3().setFromMatrixPosition(matrix).sub(middle).applyQuaternion(turn).add(middle)
+      return new THREE.Matrix4().makeRotationFromQuaternion(turn).multiply(matrix).setPosition(place)
+    }
+    for (const land of moving.lands ?? []) {
+      const [first] = land.members
+      if (mode === 'turn' && around) {
+        land.now = turnedAround(land.from, land.was.rotation, around[first])
+        continue
+      }
+      land.now = new THREE.Matrix4().multiplyMatrices(step, land.from)
+      const { elements } = land.now
+      // As high as the game would put it, by the land without it.
+      const height = isAlongGround || (mode === 'move' && moving.sticksAt) ? this.trial!.without(() => seatHeight(this.document!, land.seat, elements[12], elements[14], land.was.rotation[1])) : elements[13]
+      land.rise = height - elements[13]
+      elements[13] = height
+    }
     moving.now = moving.matrices.map((matrix, i) => {
       if (mode === 'scale') return matrixOf({ ...moving.objects[i], ...this.grown(i, moving) })
-      if (mode === 'turn' && around) {
-        const { at, isOwn } = around[i]
-        const turn = turned.clone()
-        if (isOwn && facing) {
-          const own = quaternionOf(moving.objects[i].rotation).multiply(facing.clone().invert())
-          turn.premultiply(own).multiply(own.invert())
-        }
-        const middle = new THREE.Vector3(...at)
-        const place = new THREE.Vector3().setFromMatrixPosition(matrix).sub(middle).applyQuaternion(turn).add(middle)
-        return new THREE.Matrix4().makeRotationFromQuaternion(turn).multiply(matrix).setPosition(place)
-      }
+      if (mode === 'turn' && around) return turnedAround(matrix, moving.objects[i].rotation, around[i])
       const next = new THREE.Matrix4().multiplyMatrices(step, matrix)
+      const land = moving.lands?.find((x) => x.members.has(i))
+      // All of a prefab goes up and down as one.
+      if (land) {
+        next.elements[13] += land.rise
+        return next
+      }
       // Dragged along the ground, things keep standing on it.
       if (isAlongGround && !moving.isFlush) {
         const { elements } = next
         elements[13] = this.document!.heightAt(elements[12], elements[14]) + moving.heights[i]
-      }
-      const land = moving.lands?.find((x) => x.i === i)
-      if (land) {
-        // As high as the game would put it, by the land without it.
-        const { elements } = next
-        if (isAlongGround || (mode === 'move' && moving.sticksAt)) elements[13] = this.trial!.without(() => seatHeight(this.document!, land.seat, elements[12], elements[14], moving.objects[i].rotation[1]))
-        return next
       }
       if (upright) return next.premultiply(upright)
       if (moving.isTilted || (snap.leans && !moving.isFlush && (isSideways || (mode === 'move' && moving.sticksAt)))) this.lean(next, moving.objects[i], !!moving.sticksAt)
@@ -2164,21 +2191,22 @@ export class EditorView {
       const { position, rotation } = placeOfMatrix(moving.now[i])
       // Only what was meant to change, so nothing drifts from being worked out again and again.
       if (mode === 'turn') return { ...object, position: moving.around?.[i].isOwn ? object.position : position, rotation }
-      return { ...object, position, rotation: (snap.leans || moving.isTilted) && !moving.lands?.some((x) => x.i === i) ? rotation : object.rotation }
+      return { ...object, position, rotation: (snap.leans || moving.isTilted) && !moving.lands?.some((x) => x.members.has(i)) ? rotation : object.rotation }
     })
     // Someone else who edits the map may have deleted some of them meanwhile.
     const changed = moving.isCopy ? moved : moved.filter((x) => document!.objects.has(x.key))
-    const lands = (moving.lands ?? []).flatMap(({ i, seat }) => {
-      const at = changed.indexOf(moved[i])
-      return at >= 0 && fitsLand(moved[i]) ? [{ at, was: moving.objects[i], stamp: onlyParts(seat.stamp!, this.editor.land.parts) }] : []
+    const lands = (moving.lands ?? []).flatMap(({ members: [first], seat: { stamp }, isOwn, was, now }) => {
+      const at = changed.indexOf(moved[first])
+      const place = isOwn ? placeOfMatrix(now) : moved[first]
+      return at >= 0 && fitsLand(place) ? [{ at, was, place, isOwn, whole: stamp!, stamp: onlyParts(stamp!, this.editor.land.parts) }] : []
     })
     if (lands.length) {
-      const old = moving.isCopy ? [] : this.landUnder(lands.map(({ was, at }) => ({ object: was, stamp: moving.lands!.find((x) => moved[x.i] === changed[at])!.seat.stamp! })))
+      const old = moving.isCopy ? [] : this.landUnder(lands.map(({ was, whole }) => ({ object: was, stamp: whole })))
       const { editor } = this
       this.lay(document!.editSlowly(moving.isCopy ? 'Duplicate' : names[mode], function* () {
         const put = moving.isCopy ? editor.addCopies(changed) : changed
         if (!moving.isCopy) document!.change('objects', changed)
-        yield* layLand(document!, lands.map(({ at, stamp }) => ({ object: put[at], stamp })), old, put.map((x) => x.key))
+        yield* layLand(document!, lands.map(({ at, place, isOwn, stamp }) => ({ object: isOwn ? { ...place, key: put[at].group } : put[at], stamp })), old, put.map((x) => x.key))
       }))
     } else if (changed.length && moving.isCopy) this.editor.addCopies(changed)
     else if (changed.length) document!.edit(names[mode], () => document!.change('objects', changed))
@@ -2676,6 +2704,20 @@ const SPAWN_COLORS = { trees: '#4fd06a', ore: '#ffb43c', animals: '#ff6d8a' }
 const NONE: ReadonlySet<number> = new Set()
 /** With more objects selected, their wires aren't shown. */
 const MOST_WIRED = 400
+/** A monument or one of somebody's own prefabs that is moved, with the land that comes with it. */
+interface LiftedLand {
+  seat: MonumentSeat
+  /** Its places in the list of what is moved. An own prefab has many. */
+  members: ReadonlySet<number>
+  isOwn: boolean
+  was: Standing['object']
+  /** Where its base was, and is now. */
+  from: THREE.Matrix4
+  now: THREE.Matrix4
+  /** How much higher it is than the handle has it, to stand on the ground. */
+  rise: number
+}
+
 /** What something turns and grows around, in the map's space: its own origin, or the middle of its group. */
 interface Around {
   at: Vec3

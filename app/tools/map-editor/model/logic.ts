@@ -339,8 +339,8 @@ export function logicFile(items: Iterable<LogicItem>, objects: Placed[]): LogicF
     if (group) group.push(i)
     else groups.set(x.group, [i])
   })
-  const together = [...groups.values()].filter((x) => x.length > 1)
-  if (together.length) file.groups = together
+  // Also those of one: that is somebody's own prefab with only one object and land of its own.
+  if (groups.size) file.groups = [...groups.values()]
   const scaled = objects.flatMap((x, i) => (x.isScaled && x.scale.some((v) => v !== 1) ? [i] : []))
   if (scaled.length) file.scaled = scaled
   return file

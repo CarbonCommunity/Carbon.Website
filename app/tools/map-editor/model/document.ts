@@ -166,12 +166,12 @@ export class MapDocument {
   readonly nextKey = () => ++this.lastKey
 
   /** Gives somebody's own monuments back what the generator doesn't know: that each is one thing, with its wires and settings. Only for a map that was just made. */
-  gather(placed: { at: number; prefab: Pick<CustomPrefab, 'objects' | 'logic'> }[]) {
+  gather(placed: { at: number; prefab: Pick<CustomPrefab, 'objects' | 'logic' | 'land'> }[]) {
     const all = [...this.objects.values()]
-    for (const { at, prefab: { objects, logic } } of placed) {
+    for (const { at, prefab: { objects, logic, land } } of placed) {
       const made = all.slice(at, at + objects.length)
       if (made.length !== objects.length || made.some((x, i) => x.prefab !== objects[i].prefab)) continue
-      const group = made.length > 1 ? this.nextKey() : undefined
+      const group = made.length > 1 || land ? this.nextKey() : undefined
       made.forEach((x, i) => {
         x.group = group
         x.isScaled = objects[i].isScaled

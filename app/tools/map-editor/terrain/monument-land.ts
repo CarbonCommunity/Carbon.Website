@@ -1,6 +1,7 @@
 import type { PrefabStamp } from '../../rust-files/world-rules'
 import { between, digsAsFarAs, Ground, HalfReader, VectorReader } from '../generate/ground'
 import { copyCells, putCells } from '../model/cells'
+import type { Vec3 } from '../format/world-file'
 import type { MapDocument } from '../model/document'
 import { type Grid, type GridName, heightOf, type Rect, shortOf } from '../model/grids'
 import { T } from '../model/layers'
@@ -26,7 +27,7 @@ export function onlyParts(stamp: PrefabStamp, parts?: LandParts): PrefabStamp {
   return { ...stamp, ...(!height && { height: undefined, blend: undefined }), ...(!splat && { splat0: undefined, splat1: undefined, cliffSplat: false }), ...(!biome && { biome: undefined }), ...(!topology && { topology: undefined }), ...(!alpha && { alpha: undefined }) }
 }
 
-/** The land that comes with a monument can only be turned. */
+/** The land that comes with a monument, or with somebody's own prefab, can only be turned. */
 export const fitsLand = ({ rotation, scale }: Pick<MapObject, 'rotation' | 'scale'>) => [rotation[0], rotation[2]].every((x) => Math.min(x, 360 - x) < 0.1 && x > -0.1) && scale.every((x) => Math.abs(x - 1) < 0.01)
 
 /** How far from where it stands its land goes. */
@@ -44,11 +45,15 @@ interface Cells {
 /** What a monument did to the land: how that was before, and how it came out. */
 interface Laid {
   key: number
-  pose: string
+  at: Vec3
+  turn: number
   cells: (Cells & { after: Grid['data'] })[]
 }
 
-const poseOf = ({ position, rotation }: Standing['object']) => [...position, rotation[1]].join()
+/** Metres and degrees that make no difference: where somebody's own prefab stands is worked out from its objects. */
+const SAME = 0.02
+const poseOf = ({ position, rotation }: Standing['object']) => ({ at: position, turn: rotation[1] })
+const isAt = ({ at, turn }: Laid, { position, rotation }: Standing['object']) => position.every((v, i) => Math.abs(v - at[i]) < SAME) && Math.abs((((rotation[1] - turn) % 360) + 540) % 360 - 180) < SAME
 
 function rectsOf(document: MapDocument, { object: { position: [x, , z] }, stamp }: Standing) {
   const reach = reachOfLand(stamp)
@@ -70,7 +75,7 @@ const memories = new WeakMap<MapDocument, Laid[]>()
 /** What is known of the land under a monument that was shaped here. After undoing it is an earlier one that counts. */
 export function laidUnder(document: MapDocument, object: Standing['object']): Laid | null {
   const own = memories.get(document)?.filter((x) => x.key === object.key) ?? []
-  return own.findLast((x) => x.pose === poseOf(object)) ?? own.at(-1) ?? null
+  return own.findLast((x) => isAt(x, object)) ?? own.at(-1) ?? null
 }
 
 /** Gives back the land from before, but for what was changed since. */
@@ -225,7 +230,7 @@ export function guessUnder(document: MapDocument, { object, stamp }: Standing): 
     })
     out.push(holes.cells)
   }
-  return { key: object.key ?? 0, pose: poseOf(object), cells: out }
+  return { key: object.key ?? 0, ...poseOf(object), cells: out }
 }
 
 // ---------- Seeing it before it is done ----------
@@ -368,7 +373,7 @@ export function* layLand(document: MapDocument, list: Standing[], old: (Laid | n
     const before = copy(document, rectsOf(document, x))
     yield* ground.stamping(stamp, px, py, pz, rotation[1])
     if (key === undefined) continue
-    const own = { key, pose: poseOf(x.object), cells: before.map((cells) => ({ ...cells, after: copyCells(document.grids[cells.grid], cells.rect) })) }
+    const own = { key, ...poseOf(x.object), cells: before.map((cells) => ({ ...cells, after: copyCells(document.grids[cells.grid], cells.rect) })) }
     laid.push(own)
     fresh.push(own)
     if (laid.length > MOST_LAID) laid.shift()

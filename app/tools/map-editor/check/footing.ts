@@ -51,9 +51,9 @@ export function footingOf(stamp: PrefabStamp, { position: [x, y, z], rotation, s
   return { by: middle(off), height: middle(own), isMarked: wanted > 4 ? marked > wanted * 0.25 : undefined }
 }
 
-/** Puts the land that comes with each monument under it. */
-export const shaping = (document: MapDocument, list: Standing[]) => layLand(document, list, list.map((x) => laidUnder(document, x.object)))
-export const shapeLand = (document: MapDocument, list: Standing[]) => document.editSlowly('Shape the land', () => shaping(document, list))
+/** Puts the land that comes with each monument under it. What is `without` stays where it is, and everything else that stands there goes up and down with the land. */
+export const shaping = (document: MapDocument, list: Standing[], without: Iterable<number> = []) => layLand(document, list, list.map((x) => laidUnder(document, x.object)), without)
+export const shapeLand = (document: MapDocument, list: Standing[], without: Iterable<number> = []) => document.editSlowly('Shape the land', () => shaping(document, list, without))
 
 /** Only tells the game that they are there. */
 export const layTopology = (document: MapDocument, list: Standing[]) =>

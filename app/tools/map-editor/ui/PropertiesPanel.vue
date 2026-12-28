@@ -53,7 +53,8 @@ const common = computed(() => {
   return selected.value.every((x) => x.prefab === id) ? prefabs.pathOf(id) : undefined
 })
 const short = computed(() => common.value?.replace(/^assets\/(bundled\/)?(prefabs\/)?/, '').replace(/\.prefab$/, ''))
-const isGroup = computed(() => selected.value.some((x) => x.group !== undefined))
+/** An own prefab of a single object is a group too, but there is nothing to take apart. */
+const isGroup = computed(() => selected.value.some((x) => x.group !== undefined) && !(one.value && editor.ownWithLand.value.length))
 const isOneGroup = computed(() => isGroup.value && selected.value.every((x) => x.group === selected.value[0].group))
 const category = computed(() => (selected.value.every((x) => x.category === selected.value[0].category) ? selected.value[0]?.category ?? '' : ''))
 const isMarker = computed(() => !!path.value?.includes('monument_marker'))
@@ -64,11 +65,18 @@ watch([path, editor.client], async ([value, client]) => {
   const found = value && client && MONUMENT.test(value) ? await seatOf(client, value) : null
   if (path.value === value) seat.value = found
 }, { immediate: true })
-const fits = computed(() => !!one.value && fitsLand(one.value))
+/** What has land of its own: a monument, or one of someone's own prefabs that was saved with it. */
+const landed = computed(() => {
+  const { value: own } = editor.ownWithLand
+  if (own.length === 1) return { object: own[0].place, stamp: own[0].prefab.land!, keys: own[0].objects.map((x) => x.key) }
+  return !own.length && one.value && seat.value?.stamp ? { object: one.value, stamp: seat.value.stamp, keys: [one.value.key] } : null
+})
+const fits = computed(() => !!landed.value && fitsLand(landed.value.object))
 const isShaping = ref(false)
 async function fitLand() {
+  const { object, stamp, keys } = landed.value!
   isShaping.value = true
-  await shapeLand(editor.document.value!, [{ object: one.value!, stamp: onlyParts(seat.value!.stamp!, editor.land.parts) }])
+  await shapeLand(editor.document.value!, [{ object, stamp: onlyParts(stamp, editor.land.parts) }], keys)
   isShaping.value = false
 }
 
@@ -230,8 +238,8 @@ function saveAs() {
           <button type="button" class="button small" title="Turn and size each of them a little differently" :aria-expanded="tab === 'vary'" @click="flip('vary')"><Shuffle :size="15" /> Vary <ChevronDown class="down" :size="13" /></button>
         </div>
         <ArrangeFields v-if="tab === 'repeat' || tab === 'vary'" :tab="tab" @done="tab = null" />
-        <LandFields v-if="seat?.stamp" is-moving :stamp="seat.stamp" />
-        <button v-if="seat?.stamp" type="button" class="button small" :title="fits ? 'Puts the land picked above under it, where it stands now' : 'Its land only fits upright and at its own size'" :disabled="!fits || isShaping" @click="fitLand"><Mountain :size="15" /> Fit the land</button>
+        <LandFields v-if="landed" is-moving :stamp="landed.stamp" />
+        <button v-if="landed" type="button" class="button small" :title="fits ? 'Puts the land picked above under it, where it stands now' : 'Its land only fits upright and at its own size'" :disabled="!fits || isShaping" @click="fitLand"><Mountain :size="15" /> Fit the land</button>
         <div class="two">
           <button type="button" class="button small" title="Into the prefabs it is made of (Ctrl B)" :disabled="!canBreak || breaking?.isReading" @click="editor.startBreak()"><Unlink :size="15" /> Break apart</button>
           <button type="button" class="button small" title="Another prefab in the same place, turned and sized the same" :disabled="!prefabs.isKnown.value" @click="editor.quick.value = { use: 'replace', at: null }"><Replace :size="15" /> Replace</button>
