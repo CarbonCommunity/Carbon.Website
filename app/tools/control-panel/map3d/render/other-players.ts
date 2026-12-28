@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import type { AssetClient } from '../../../rust-files/client'
+import { type HeldItem, HeldItems } from './held-items'
 import type { MovingShadows } from './moving-shadows'
 import { type Body, build, MIDDLE, NOBODY, pose, REACH } from './player'
 import { type Movement, PlayerMotion } from './player-motion'
@@ -13,6 +14,8 @@ export interface OtherPlayer {
   steamId?: string
   /** Short names of what they wear. */
   worn: string[]
+  /** Short name of what they have in their hands. */
+  held?: string
   /** What else there is to say about them, after the name. */
   state?: string
   /** The name only shows close by, and doesn't stand out. */
@@ -24,6 +27,8 @@ export interface PlayerPlace extends Movement {
   isFlying: boolean
   /** Asleep, hurt or dead: on the back, or face down. */
   lies?: 'back' | 'front'
+  /** They stand on something above the land, such as a floor. Without it the land right below counts as well. */
+  isAboveLand?: boolean
 }
 
 export interface CrowdSettings {
@@ -56,6 +61,12 @@ const SPARE_BODIES = 6
 const HIPS = 0.9
 const HALF_BODY = 0.13
 const UNEVEN = 0.7
+/** Everything of someone who holds something long is within this far (m). */
+const REACH_HOLDING = 3
+/** The highest thing a foot could stand on there, for someone standing at y. `isAboveLand`: other than the land itself. */
+export type FindGround = (x: number, y: number, z: number, isAboveLand?: boolean) => number | null
+const nowhere = () => null
+
 /** The name is this high above the feet (m). */
 const ABOVE = 2.15
 
@@ -69,6 +80,10 @@ interface Someone {
   now: PlayerPlace | null
   body: Body | null
   motion: PlayerMotion | null
+  item: HeldItem | null
+  /** Short name of what was last put into their hands, or is about to be. */
+  held: string
+  given: number
   worn: string
   asked: number
   away: number
@@ -122,6 +137,7 @@ export class OtherPlayers {
       known.tag.classList.toggle('quiet', !!player.isQuiet)
       // Else whoever is close enough gets one soon.
       if (!this.settings.mostBodies || known.worn) void this.load(known)
+      void this.give(known)
     }
   }
 
@@ -153,7 +169,7 @@ export class OtherPlayers {
     const far = document.createElement('small')
     tag.append(document.createElement('span'), far)
     this.container().append(tag)
-    const someone: Someone = { player, group, plain, tag, far, now: null, body: null, motion: null, worn: '', asked: 0, away: Infinity, lies: undefined }
+    const someone: Someone = { player, group, plain, tag, far, now: null, body: null, motion: null, item: null, held: '', given: 0, worn: '', asked: 0, away: Infinity, lies: undefined }
     this.all.set(player.id, someone)
     return someone
   }
@@ -173,10 +189,12 @@ export class OtherPlayers {
     this.clear()
     this.client = client
     this.loader = loader
+    this.items = new HeldItems(client, loader)
     this.chosen = 0
     if (!this.settings.mostBodies) for (const x of this.all.values()) void this.load(x)
   }
 
+  private items: HeldItems | null = null
   private chosen = 0
   private isDressing = false
   /** The same for everybody. */
@@ -202,13 +220,14 @@ export class OtherPlayers {
 
   /** Lets go of everything that came from the game's files. */
   clear() {
-    this.client = this.loader = this.moves = null
+    this.client = this.loader = this.moves = this.items = null
     for (const x of this.all.values()) this.letGo(x)
   }
 
   private letGo(x: Someone) {
     x.asked++
     x.worn = ''
+    this.takeAway(x)
     if (x.body) {
       this.shadows().remove(x.body.whole)
       x.body.release()
@@ -230,6 +249,7 @@ export class OtherPlayers {
       if (isStale()) return
       const body = await build(data, loader)
       if (isStale()) return body.release()
+      this.takeAway(x)
       if (x.body) {
         this.shadows().remove(x.body.whole)
         x.body.release()
@@ -241,15 +261,53 @@ export class OtherPlayers {
       x.group.add(body.whole)
       x.plain.visible = false
       this.movedAt = performance.now()
+      void this.give(x)
     } catch {
       // The plain one stays.
       if (!isStale()) this.moves = null
     }
   }
 
+  /** Puts what they hold into their hands, once they have a body. */
+  private async give(x: Someone) {
+    const { items } = this
+    const { body, motion } = x
+    const { held = '' } = x.player
+    if (!items || !body || !motion || x.held === held) return
+    this.takeAway(x)
+    x.held = held
+    const current = x.given
+    const isStale = () => current !== x.given
+    const data = held ? await items.read(held) : null
+    if (isStale()) return
+    const isFar = x.away > LIVELY
+    motion.take(data && { ...data, prop: body.bones.findIndex((bone) => bone.name === data.hand) }, isFar)
+    // Farther away they are posed only once.
+    if (isFar) body.isPosed = false
+    this.movedAt = performance.now()
+    if (!data) return
+    try {
+      const item = await items.make(data)
+      const hand = body.bones.find((bone) => bone.name === item.hand)
+      if (isStale() || !hand) return item.release()
+      x.item = item
+      hand.add(item.model)
+      this.movedAt = performance.now()
+    } catch {
+      // Then their hands stay empty.
+    }
+  }
+
+  private takeAway(x: Someone) {
+    x.item?.release()
+    x.item = null
+    x.held = ''
+    x.given++
+  }
+
   // ---------- Every frame ----------
 
-  update(dt: number, camera: THREE.PerspectiveCamera, groundAt: (x: number, y: number, z: number) => number | null) {
+  update(dt: number, camera: THREE.PerspectiveCamera, groundAt: FindGround) {
     if (!this.all.size) return
     if (this.settings.mostBodies) this.choose(this.settings.mostBodies)
     const { clientWidth: width, clientHeight: height } = this.container()
@@ -262,7 +320,7 @@ export class OtherPlayers {
       const away = (x.away = Math.hypot(camera.position.x - now.x, camera.position.y - now.y - now.eyes, -camera.position.z - now.z))
       const isDrawn = !this.isHidden && away > TOO_CLOSE && away < SEEN
       x.group.visible = isDrawn
-      if (isDrawn) this.pose(x, now, away, dt, groundAt)
+      if (isDrawn) this.pose(x, now, away, dt, now.isFlying ? nowhere : now.isAboveLand ? (x, y, z) => groundAt(x, y, z, true) : groundAt)
       else if (x.body) this.shadows().remove(x.body.whole)
       const { name, state, isQuiet } = x.player
       const hasName = !!name && (!isQuiet || away < QUIET)
@@ -307,7 +365,7 @@ export class OtherPlayers {
     }
   }
 
-  private pose(x: Someone, now: PlayerPlace, away: number, dt: number, groundAt: (x: number, y: number, z: number) => number | null) {
+  private pose(x: Someone, now: PlayerPlace, away: number, dt: number, groundAt: FindGround) {
     const { body, motion, group } = x
     if (now.lies) return this.lay(x, now, now.lies, groundAt)
     if (x.lies) {
@@ -321,7 +379,7 @@ export class OtherPlayers {
       return
     }
     if (away < LIVELY || !body.isPosed) {
-      motion.update(dt, now, now.isFlying ? null : groundAt)
+      motion.update(dt, now, groundAt)
       pose(body.bones, motion.rotations, motion.positions)
       body.isPosed = true
       group.position.set(motion.x, motion.y, motion.z)
@@ -331,11 +389,11 @@ export class OtherPlayers {
       group.rotation.y = now.yaw
     }
     const { x: atX, y, z } = group.position
-    this.shadows().move(body.whole, this.at.set(atX, y + MIDDLE, -z), REACH)
+    this.shadows().move(body.whole, this.at.set(atX, y + MIDDLE, -z), x.item ? REACH_HOLDING : REACH)
   }
 
   /** On the ground, along the way it goes there. Bodies have no clip for it here, so they lie as they would stand. */
-  private lay(x: Someone, now: PlayerPlace, lies: 'back' | 'front', groundAt: (x: number, y: number, z: number) => number | null) {
+  private lay(x: Someone, now: PlayerPlace, lies: 'back' | 'front', groundAt: FindGround) {
     const { body, motion, group } = x
     if (body && motion && (!body.isPosed || x.lies !== lies)) {
       motion.place(now.yaw)

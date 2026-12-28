@@ -20,6 +20,9 @@ const PACE_OVER = 100
 const FASTEST = 60
 /** With this much water above the feet, and nothing under them, someone swims (m). */
 const AFLOAT = 1.1
+/** Someone this far above the land stands on something else (m). On a slope the game has them a bit higher, as what they stand with is this wide. */
+const OFF_LAND = 0.06
+const WIDTH = 0.5
 const EYES = 1.5
 const EYES_DUCKED = 0.9
 /** What moves farther away than this isn't looked at closely (m). */
@@ -141,10 +144,23 @@ export class LivePeople {
       airTime: x.airTime,
       isOnLadder,
       isSwimming,
+      isAiming: is(POSE.aiming),
+      isRelaxed: is(POSE.relaxed),
+      isAboveLand: this.isAboveLand(now),
       // Their feet don't look for the ground then.
       isFlying: is(POSE.flying) || isHeld || !!parent,
       ...(isSleeping ? { lies: 'back' as const } : isDead || isWounded || is(POSE.crawling) ? { lies: 'front' as const } : {}),
     }
+  }
+
+  /** What they stand on is only known around someone who walks, but the server says how high they are. */
+  private isAboveLand({ x, y, z }: THREE.Vector3) {
+    const { field } = this.scene
+    if (!field) return false
+    const height = field.heightAt(x, z)
+    if (y - height < OFF_LAND) return false
+    const slope = Math.hypot(field.heightAt(x + 0.5, z) - field.heightAt(x - 0.5, z), field.heightAt(x, z + 0.5) - field.heightAt(x, z - 0.5))
+    return y - height > OFF_LAND + WIDTH * (Math.hypot(1, slope) - 1)
   }
 
   /** Where a place would be now that went along with something since then. */
@@ -170,9 +186,10 @@ function colorFor(id: string) {
 }
 
 function cardOf({ id, person, isDead, isWounded }: LiveEntity): OtherPlayer {
-  const { name, steamId, worn, pose } = person!
+  const { name, steamId, worn, held: inHands, pose } = person!
   const isAsleep = (pose.state & POSE.sleeping) !== 0
   const state = isDead ? 'dead' : isWounded ? 'wounded' : isAsleep ? 'asleep' : ''
-  if (!steamId) return { id, name, color: NPC_COLOR, worn, state: isDead ? state : '', isQuiet: true }
-  return { id, name, color: colorFor(steamId), steamId, worn, state, isQuiet: isDead || isAsleep }
+  const held = state ? '' : inHands
+  if (!steamId) return { id, name, color: NPC_COLOR, worn, held, state: isDead ? state : '', isQuiet: true }
+  return { id, name, color: colorFor(steamId), steamId, worn, held, state, isQuiet: isDead || isAsleep }
 }

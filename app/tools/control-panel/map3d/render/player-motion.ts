@@ -1,6 +1,7 @@
 import type { FigureBone } from '../../../rust-files/figure'
 import type { ClipData } from '../../../rust-files/unity/clip'
 import { HEAD_WAVES } from './head-motion'
+import { type Hold, Holding } from './holding'
 
 /** What someone on foot is doing, in Unity space: metres, seconds and radians. */
 export interface Movement {
@@ -23,6 +24,9 @@ export interface Movement {
   airTime: number
   isOnLadder: boolean
   isSwimming: boolean
+  /** With what they hold: aiming it, or letting it hang down. */
+  isAiming?: boolean
+  isRelaxed?: boolean
 }
 
 /** A clip somewhere in a plane of speeds. `slow` is how many times longer it takes there. */
@@ -76,6 +80,9 @@ const REACH = 0.35
 /** Looking down, these are this far behind the eyes (m). */
 const NECK_BEHIND = 0.46
 const HIPS_BEHIND = 0.2
+/** With something to aim the upper spine goes all the way to where they look, up to this far upwards. The spine below it comes along a part of the way. */
+const AIM_UP = 45 * DEGREES
+const AIM_BELOW = 0.1
 const FADES: Record<State, number> = { stand: 0.18, crouch: 0.2, swim: 0.25, climb: 0.3, jump: 0.05, fall: 0.248, turn: TURN_FADE }
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
@@ -141,6 +148,7 @@ export class PlayerMotion {
   private lowered = 0
   private waited = 0
   private isPlaced = false
+  private readonly holding: Holding
   /** When the left foot comes down in clips that take steps, from 0 to 1. */
   private readonly starts = new Map<ClipData, number>()
   /** How the head goes in them, from there on. */
@@ -153,6 +161,7 @@ export class PlayerMotion {
     this.parents = Int16Array.from(bones, (x) => x.parent)
     this.rotations = Float32Array.from(bones.flatMap((x) => x.rotation))
     this.positions = Float32Array.from(bones.flatMap((x) => x.position))
+    this.holding = new Holding(bones.length)
     const index = (name: string) => bones.findIndex((x) => x.name === name)
     this.bone = { pelvis: index('pelvis'), spine1: index('spine1'), spine2: index('spine2'), spine3: index('spine3'), spine4: index('spine4'), neck: index('neck'), head: index('head') }
     this.legs = ['l', 'r'].map((side) => ({ hip: index(`${side}_hip`), knee: index(`${side}_knee`), foot: index(`${side}_foot`), lift: 0 }))
@@ -205,6 +214,12 @@ export class PlayerMotion {
     this.isPlaced = false
     this.forward = this.right = this.pitch = this.lowered = this.waited = 0
     for (const leg of this.legs) leg.lift = 0
+    this.holding.startOver()
+  }
+
+  /** They have this in their hands from now on. `isAtOnce`: nobody sees them take it. */
+  take(hold: Hold | null, isAtOnce = false) {
+    this.holding.take(hold, isAtOnce)
   }
 
   /** It stands there, and nothing fades anymore. */
@@ -233,12 +248,13 @@ export class PlayerMotion {
     this.choose(dt, move, isStill)
     this.advance(dt, move)
     this.pose()
+    this.holding.apply(dt, move, Math.hypot(this.forward, this.right), 1 - this.share('swim', 'climb'), this.rotations, this.positions)
     this.swim(move)
     this.stand(dt, move, groundAt)
     this.look(move)
     const top = this.layers[this.layers.length - 1]
     const isResting = top.state === 'stand' || top.state === 'crouch' || (top.state === 'climb' && Math.abs(move.vy) < 0.05)
-    this.isMoving = !isStill || this.layers.length > 1 || !isResting || Math.abs(wrap(move.yaw - this.yaw)) > 0.5 * DEGREES || Math.abs(move.pitch - this.pitch) > 0.01
+    this.isMoving = !isStill || this.layers.length > 1 || this.holding.isFading || !isResting || Math.abs(wrap(move.yaw - this.yaw)) > 0.5 * DEGREES || Math.abs(move.pitch - this.pitch) > 0.01
   }
 
   /** Where it is in its two steps: 0 when the left foot comes down, a half when the right one does. Null when it takes none. */
@@ -554,11 +570,22 @@ export class PlayerMotion {
   private look({ yaw }: Movement) {
     const off = (this.twist = clamp(wrap(yaw - this.yaw), -TWIST_MOST, TWIST_MOST))
     const { spine1, spine2, spine3, spine4, neck, head } = this.bone
-    for (const [bone, part] of [[spine1, 0.08], [spine2, 0.12], [spine3, 0.15], [spine4, 0.15], [neck, 0.2], [head, 0.3]] as const) this.turnBone(bone, about(UP, off * part))
+    const { spine, spineShare: aimed } = this.holding
+    // Who looks along a barrel has the head turned that way by the clip.
+    const free = 1 - aimed
+    for (const [bone, part] of [[spine1, 0.08], [spine2, 0.12], [spine3, 0.15], [spine4, 0.15 * free], [neck, 0.2 * free], [head, 0.3 * free]] as const) this.turnBone(bone, about(UP, off * part))
     // Lying in the water the head is up already.
     const amount = this.pitch * (1 - this.share('swim'))
     const side = rotate(about(UP, off), RIGHT)
-    for (const [bone, part] of [[spine4, 0.15], [neck, 0.3], [head, 0.35]] as const) this.turnBone(bone, about(side, -amount * part))
+    if (spine && aimed > 0.001) {
+      const most = Math.min(amount, AIM_UP)
+      for (const bone of [spine1, spine2, spine3]) this.turnBone(bone, about(side, -most * AIM_BELOW * aimed))
+      const wanted = multiply(multiply(about(UP, off), about(RIGHT, -most)), spine)
+      const parent = this.find(this.parents[spine4]).turn
+      this.set(spine4, multiply(inverse(parent), closer(this.find(spine4).turn, wanted, aimed)))
+      for (const bone of [neck, head]) this.turnBone(bone, about(side, -(amount - most) * 0.4 * aimed))
+    }
+    if (free > 0.001) for (const [bone, part] of [[spine4, 0.15], [neck, 0.3], [head, 0.35]] as const) this.turnBone(bone, about(side, -amount * part * free))
   }
 
   /**
@@ -608,6 +635,14 @@ export class PlayerMotion {
 }
 
 const quatAt = (from: Float32Array, bone: number): Quat => [from[bone * 4], from[bone * 4 + 1], from[bone * 4 + 2], from[bone * 4 + 3]]
+
+/** A part of the way from one rotation to another. */
+function closer(from: Quat, to: Quat, part: number): Quat {
+  const side = from[0] * to[0] + from[1] * to[1] + from[2] * to[2] + from[3] * to[3] < 0 ? -1 : 1
+  const out = from.map((x, i) => x * (1 - part) + to[i] * part * side)
+  const l = Math.hypot(...out) || 1
+  return [out[0] / l, out[1] / l, out[2] / l, out[3] / l]
+}
 
 /** The shortest turn from one way to another. */
 function turnTo(from: Vec, to: Vec): Quat {

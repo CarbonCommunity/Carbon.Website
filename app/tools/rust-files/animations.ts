@@ -73,7 +73,25 @@ async function keysOf(db: AssetSource, file: AssetFile, pointers: (PPtr | null |
   return [...out]
 }
 
-async function clipsOfController(db: AssetSource, from: AssetFile, pointer: PPtr | null | undefined): Promise<AssetKey[]> {
+/** The clips an item has for a character that holds it, by the name of the one each takes the place of. */
+export async function swappedClips(db: AssetSource, file: AssetFile, controller: PPtr | null | undefined, nameOf: (key: AssetKey) => Promise<string>) {
+  const out = new Map<string, AssetKey>()
+  const found = await db.resolve(file, controller)
+  if (found?.info.classID !== CLASS_OVERRIDE) {
+    return out
+  }
+  for (const { m_OriginalClip, m_OverrideClip } of (await found.file.read(found.info)).m_Clips ?? []) {
+    const [original] = await keysOf(db, found.file, [m_OriginalClip])
+    const [own] = await keysOf(db, found.file, [m_OverrideClip])
+    if (original && own) {
+      out.set(await nameOf(original), own)
+    }
+  }
+  return out
+}
+
+/** Every clip that something plays, with those swapped in that it brings itself. */
+export async function clipsOfController(db: AssetSource, from: AssetFile, pointer: PPtr | null | undefined): Promise<AssetKey[]> {
   const found = await db.resolve(from, pointer)
   if (!found) {
     return []

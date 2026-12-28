@@ -179,7 +179,7 @@ export abstract class AssetLibrary {
   abstract clips(path: string, names: string[]): Promise<Map<string, ClipData>>
   /** The clips in a file, by their names. */
   protected abstract clipsIn(path: string): Promise<{ name: string; key: AssetKey }[]>
-  protected abstract clipName(key: AssetKey): Promise<string>
+  abstract clipName(key: AssetKey): Promise<string>
   abstract clip(key: AssetKey): Promise<ClipData | null>
   abstract soundOf(key: AssetKey): Promise<Sound | null>
   /** The path of everything there is, by what it is. */

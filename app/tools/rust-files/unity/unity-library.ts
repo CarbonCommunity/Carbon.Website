@@ -433,7 +433,7 @@ export class UnityLibrary extends AssetLibrary {
     return out
   }
 
-  protected async clipName(key: AssetKey): Promise<string> {
+  async clipName(key: AssetKey): Promise<string> {
     const found = await this.db.resolveKey(key)
     return found ? (await found.file.readUntil(found.info, 'm_Name')).m_Name : ''
   }
