@@ -129,7 +129,7 @@ export function readLogic(value: unknown, count: number): CarriedLogic {
         const items = list(x.items, (y) => (Number.isInteger(y.item) ? { item: y.item as number, min: number(y.min, 1), max: number(y.max, 1), weight: number(y.weight, 10), blueprint: y.blueprint === true } : null))
         logic.push({ kind: 'loot', name, min: number(x.min, 1), max: number(x.max, 1), refreshMinutes: number(x.refreshMinutes, 0), stays: x.stays === true, items })
       } else if (x.kind === 'shop') {
-        const orders = list(x.orders, (y) => (Number.isInteger(y.item) && Number.isInteger(y.currency) ? { item: y.item as number, amount: number(y.amount, 1, 1), blueprint: y.blueprint === true, currency: y.currency as number, price: number(y.price, 1, 1), stock: number(y.stock, 10), refillMinutes: number(y.refillMinutes, 10) } : null))
+        const orders = list(x.orders, (y) => (Number.isInteger(y.item) && Number.isInteger(y.currency) ? { item: y.item as number, amount: number(y.amount, 1, 1), blueprint: y.blueprint === true, skin: text(y.skin), currency: y.currency as number, currencySkin: text(y.currencySkin), price: number(y.price, 1, 1), stock: number(y.stock, 10), refillMinutes: number(y.refillMinutes, 10) } : null))
         logic.push({ kind: 'shop', name, fixedPrices: x.fixedPrices === true, orders })
       } else if (x.kind === 'route') {
         logic.push({ kind: 'route', name, isLoop: x.isLoop === true, nodes: Array.isArray(x.nodes) ? x.nodes.filter(isPoint) : [] })

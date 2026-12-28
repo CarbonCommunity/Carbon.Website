@@ -33,7 +33,7 @@ These are saved inside the map file. A server without Carbon loads the same map 
 | Logic, **Bradley** | A Bradley patrols the path you drew, and a new one comes some time after it was destroyed |
 | Logic, **Wires** | Switches, doors, lights and pumps on the map are connected when the server starts |
 | Logic, **Loot**, or **Holds** on a crate | Crates and barrels hold the items you chose, and fill up again if you want them to |
-| Logic, **Shops**, or **Sells** on a machine | Vending machines sell what you chose, for the price you chose |
+| Logic, **Shops**, or **Sells** on a machine | Vending machines sell what you chose, for the price you chose, also with [skins](/tools/map-editor/#skins-in-shops) |
 | Logic, **Rules** | Loot, resources, junk piles, NPCs and vehicles you placed come back after the time you set |
 | Logic, **Rules**, **Where players start** | Players start only at the spawn points you placed |
 | Properties, **On a Carbon server** | A thing can't be damaged or picked up, runs without power, starts switched on, has a code lock, or wears the Steam skin whose ID you typed |
@@ -41,6 +41,8 @@ These are saved inside the map file. A server without Carbon loads the same map 
 | Properties, **Scale** | Doors, crates, furniture and everything else the server spawns has the size you gave it. Without Carbon, players see it at full size |
 
 Pictures on signs need the Release, Staging or Edge build of Carbon for now. The Production build doesn't have them yet, and leaves the signs empty.
+
+Skins in shops need Carbon's edge build for now. Other servers sell the plain items and take any skin as payment.
 
 When the server has started, its console says what it found:
 

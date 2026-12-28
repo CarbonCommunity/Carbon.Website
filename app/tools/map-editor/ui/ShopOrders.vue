@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { Plus, X } from '@lucide/vue'
+import { computed } from 'vue'
 import ItemPicker from '../../layout-designer/ui/inspector/ItemPicker.vue'
+import { HAS_NEXT_CARBON } from '../model/awaited'
 import type { Shop, ShopOrder } from '../model/logic'
 import { MOST_ORDERS, newOrder } from './use-profiles'
 
@@ -11,6 +13,11 @@ const emit = defineEmits<{ change: [name: string, by: Partial<Shop>] }>()
 function set(index: number, by: Partial<ShopOrder>) {
   emit('change', 'Change shop', { orders: props.shop.orders.map((x, i) => (i === index ? { ...x, ...by } : x)) })
 }
+function digits(event: Event) {
+  const field = event.target as HTMLInputElement
+  return (field.value = field.value.replace(/\D/g, '')) || undefined
+}
+const hasSkins = computed(() => props.shop.orders.some((x) => x.skin || x.currencySkin))
 const typed = (event: Event) => Math.max(1, Math.round(Number((event.target as HTMLInputElement).value) || 0))
 </script>
 
@@ -27,6 +34,10 @@ const typed = (event: Event) => Math.max(1, Math.round(Number((event.target as H
           for <input class="field" type="number" min="1" aria-label="Price" :value="x.price" @change="set(i, { price: typed($event) })" />
           <ItemPicker :value="x.currency" label="Paid with" @change="(currency) => set(i, { currency })" />
         </div>
+        <div class="line skins">
+          <label :title="x.blueprint ? 'Blueprints have no skins' : 'The ID of the skin it is sold with'">Skin <input class="field" inputmode="numeric" maxlength="20" placeholder="None" aria-label="Skin ID of the item for sale" :disabled="x.blueprint" :value="x.skin ?? ''" @change="set(i, { skin: digits($event) })" /></label>
+          <label title="With an ID here, only items with that skin are taken as payment">for skin <input class="field" inputmode="numeric" maxlength="20" placeholder="Any" aria-label="Skin ID of the price" :value="x.currencySkin ?? ''" @change="set(i, { currencySkin: digits($event) })" /></label>
+        </div>
         <div class="line">
           <input class="field" type="number" min="1" aria-label="Sales until it is sold out" :value="x.stock" @change="set(i, { stock: typed($event) })" /> in stock, full again after
           <input class="field" type="number" min="1" aria-label="Minutes until it is full again" :value="x.refillMinutes" @change="set(i, { refillMinutes: typed($event) })" /> min
@@ -34,6 +45,7 @@ const typed = (event: Event) => Math.max(1, Math.round(Number((event.target as H
         <label class="check"><input type="checkbox" :checked="x.blueprint" @change="set(i, { blueprint: ($event.target as HTMLInputElement).checked })" /> Its blueprint</label>
       </div>
     </div>
+    <p v-if="hasSkins && !HAS_NEXT_CARBON" class="note">Skins in shops need the next version of Carbon. Until then, servers sell the plain items and take any skin.</p>
     <button v-if="shop.orders.length < MOST_ORDERS" type="button" class="button small" @click="emit('change', 'Add an item', { orders: [...shop.orders, newOrder()] })"><Plus :size="15" /> Add an item</button>
     <p v-else class="note">Vending machines have room for {{ MOST_ORDERS }}.</p>
   </div>
@@ -82,6 +94,24 @@ const typed = (event: Event) => Math.max(1, Math.round(Number((event.target as H
   height: 25px;
   border-color: var(--line-strong);
   background: var(--well);
+}
+
+.skins label {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  white-space: nowrap;
+}
+
+.line.skins .field {
+  flex: 1 1 60px;
+  width: 60px;
+}
+
+.skins .field:disabled {
+  opacity: 0.45;
 }
 
 .icon {

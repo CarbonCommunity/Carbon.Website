@@ -190,6 +190,15 @@ In the app for Windows, press **Browse** beside the number to choose from the sk
 
 In the browser, the editor only shows skins Steam already has on your computer. Press **Choose folder** below the number once and pick `steamapps\workshop\content\252490`, in the folder Steam installs Rust to.
 
+### Skins in shops
+
+What a vending machine sells can have a skin too. Under **For sale**, each item has two fields:
+
+- **Skin** is the skin ID of what it sells. Blueprints have none.
+- **for skin** is the skin ID of what players pay with. With one, the machine only takes items with that skin. Leave it empty to take any.
+
+A shop can sell the same item with a skin and without, each for its own price. This needs Carbon's edge build for now.
+
 ## Put pictures on signs
 
 Signs and picture frames can have your own pictures on them when the server starts, such as rules, shop names or directions.
