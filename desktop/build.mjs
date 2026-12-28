@@ -25,8 +25,8 @@ await build({
   build: { outDir: at('dist/page'), emptyOutDir: true, target: 'esnext', chunkSizeWarningLimit: 4000 },
 })
 
-// The site has these beside its code: the examples of the Layout Designer, and the blurred pictures behind the pages.
-for (const name of ['layout-designer', 'scenes']) cpSync(at(`../site/public/${name}`), at(`dist/page/${name}`), { recursive: true })
+// The site has these beside its code: the examples of the Layout Designer, the clips of the Map Editor, and the blurred pictures behind the pages.
+for (const name of ['layout-designer', 'map-editor', 'scenes']) cpSync(at(`../site/public/${name}`), at(`dist/page/${name}`), { recursive: true })
 
 // A preload script has to be CommonJS while the page is sandboxed.
 for (const [name, format, file] of [['main', 'es', 'main.js'], ['preload', 'cjs', 'preload.cjs'], ['swap', 'cjs', 'swap.cjs']]) {

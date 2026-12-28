@@ -44,6 +44,10 @@ node scripts/sync-plugins.mjs      # plugins from Codefling, for the carousel
 npm run commits                    # history of Carbon's repositories, for the commits page
 ```
 
+## Clips of the Map Editor
+
+The start screen of the Map Editor shows a short clip with steps for each feature. A script records them from the real editor, so when the editor changes, they have to be recorded again. `npm run clips:check` says which ones are old, and `npm run clips` records those. [How it works](scripts/clips/README.md).
+
 Descriptions of modules, settings and API members come from the `/// <summary>` comments in Carbon. To change one, change it there.
 
 ## Writing a page

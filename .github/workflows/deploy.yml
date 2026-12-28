@@ -38,6 +38,10 @@ jobs:
           node-version: 24
           cache: npm
 
+      # They can only be recorded on a computer with Rust, so this is a note and doesn't stop anything.
+      - name: Are the clips of the Map Editor up to date?
+        run: node scripts/clips/check.mjs > clips.txt || echo "::warning title=Old clips on the start screen of the Map Editor::$(tr '\n' ' ' < clips.txt)"
+
       - name: Install
         run: npm ci
 

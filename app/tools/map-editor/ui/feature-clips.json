@@ -1,0 +1,274 @@
+{
+  "world": {
+    "version": "4103b1f6",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Start at New map"
+      },
+      {
+        "at": 0.9,
+        "text": "Pick a kind of land"
+      },
+      {
+        "at": 4.8,
+        "text": "Open the rules to choose monuments"
+      }
+    ]
+  },
+  "shape": {
+    "version": "371dc2de",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Pick Shape",
+        "key": "T"
+      },
+      {
+        "at": 2.5,
+        "text": "Drag to raise the land"
+      },
+      {
+        "at": 5.5,
+        "text": "Or pick a stamp"
+      },
+      {
+        "at": 8.5,
+        "text": "Click to put it down"
+      }
+    ]
+  },
+  "paint": {
+    "version": "6601cde6",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Pick Paint",
+        "key": "B"
+      },
+      {
+        "at": 2.7,
+        "text": "Choose the ground"
+      },
+      {
+        "at": 4.8,
+        "text": "Drag to paint it"
+      },
+      {
+        "at": 8.4,
+        "text": "Biomes and topology work the same"
+      }
+    ]
+  },
+  "place": {
+    "version": "bac685ed",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Open Prefabs",
+        "key": "O"
+      },
+      {
+        "at": 2,
+        "text": "Search for anything in the game"
+      },
+      {
+        "at": 4.2,
+        "text": "Pick it"
+      },
+      {
+        "at": 5.2,
+        "text": "Click the map to place it"
+      }
+    ]
+  },
+  "roads": {
+    "version": "77483835",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Pick Roads",
+        "key": "L"
+      },
+      {
+        "at": 3.8,
+        "text": "Press Draw a road"
+      },
+      {
+        "at": 7,
+        "text": "Click along the way"
+      },
+      {
+        "at": 11.5,
+        "text": "Finish, and the land is made to fit",
+        "key": "Enter"
+      }
+    ]
+  },
+  "logic": {
+    "version": "634d93c5",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Pick Logic",
+        "key": "I"
+      },
+      {
+        "at": 2.2,
+        "text": "Press Draw the route"
+      },
+      {
+        "at": 3.5,
+        "text": "Click where the ship should go"
+      },
+      {
+        "at": 8,
+        "text": "Finish it",
+        "key": "Enter"
+      },
+      {
+        "at": 9.1,
+        "text": "Loot and shops are here too"
+      }
+    ]
+  },
+  "see": {
+    "version": "d3e493f2",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Open View"
+      },
+      {
+        "at": 2.2,
+        "text": "Choose the weather"
+      },
+      {
+        "at": 4.6,
+        "text": "Press Walk",
+        "key": "G"
+      },
+      {
+        "at": 8.2,
+        "text": "Look around on foot",
+        "key": "W"
+      },
+      {
+        "at": 10.3,
+        "text": "Step out of the body",
+        "key": "G"
+      }
+    ]
+  },
+  "show": {
+    "version": "ccfbfa6b",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Pick Showcase",
+        "key": "Y"
+      },
+      {
+        "at": 3.1,
+        "text": "Keep a view you like"
+      },
+      {
+        "at": 8.5,
+        "text": "Make a folder"
+      },
+      {
+        "at": 10.6,
+        "text": "Drag shots into it"
+      }
+    ]
+  },
+  "together": {
+    "version": "a8b29151",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Press Share"
+      },
+      {
+        "at": 2.2,
+        "text": "Make an invite link"
+      },
+      {
+        "at": 5.7,
+        "text": "Chat while you build"
+      },
+      {
+        "at": 9.2,
+        "text": "Click a name to go there"
+      }
+    ]
+  },
+  "safe": {
+    "version": "95120602",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Open Check"
+      },
+      {
+        "at": 2.2,
+        "text": "See what is wrong, and go there"
+      },
+      {
+        "at": 4.6,
+        "text": "Open the Menu"
+      },
+      {
+        "at": 6.1,
+        "text": "Go back to an earlier version"
+      }
+    ]
+  },
+  "track": {
+    "version": "dbb678a6",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Pick Notes",
+        "key": "Q"
+      },
+      {
+        "at": 2.9,
+        "text": "Click a place and write"
+      },
+      {
+        "at": 7.8,
+        "text": "Pick Measure",
+        "key": "D"
+      },
+      {
+        "at": 9.3,
+        "text": "Click two places"
+      }
+    ]
+  },
+  "find": {
+    "version": "6e1b1aa8",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Open Search",
+        "key": "Ctrl K"
+      },
+      {
+        "at": 2.2,
+        "text": "Type what you look for"
+      },
+      {
+        "at": 4.2,
+        "text": "Go there",
+        "key": "Enter"
+      },
+      {
+        "at": 6.4,
+        "text": "See the whole map",
+        "key": "M"
+      }
+    ]
+  }
+}

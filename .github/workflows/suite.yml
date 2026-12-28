@@ -9,6 +9,7 @@ on:
       - 'app/tools/**'
       - 'desktop/**'
       - 'site/public/layout-designer/**'
+      - 'site/public/map-editor/**'
       - '!**.md'
   workflow_dispatch:
     inputs:

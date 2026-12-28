@@ -1,0 +1,124 @@
+{
+  "world": {
+    "ui/StartScreen.vue": "3c49f9c542",
+    "ui/ShapeTile.vue": "95468fc678",
+    "ui/RulesWindow.vue": "c4ae19eecc",
+    "scene": "586600959f"
+  },
+  "shape": {
+    "ui/SculptPanel.vue": "ed17608c93",
+    "ui/BrushFields.vue": "4bce1a0347",
+    "ui/StampFields.vue": "0cf3992b14",
+    "ui/ToolStrip.vue": "32eb45c3f4",
+    "ui/TopBar.vue": "c1bc428076",
+    "ui/tools.ts": "1038f85190",
+    "ui/DockWindow.vue": "ea7f1e4396",
+    "scene": "9f3814faed"
+  },
+  "paint": {
+    "ui/PaintPanel.vue": "85ad544a91",
+    "ui/BrushFields.vue": "4bce1a0347",
+    "ui/LayerField.vue": "d3cd89d2c6",
+    "ui/ToolStrip.vue": "32eb45c3f4",
+    "ui/TopBar.vue": "c1bc428076",
+    "ui/tools.ts": "1038f85190",
+    "ui/DockWindow.vue": "ea7f1e4396",
+    "scene": "cffd9fee1b"
+  },
+  "place": {
+    "ui/PrefabsPanel.vue": "7791620e6a",
+    "ui/PrefabGrid.vue": "3ed382a35f",
+    "ui/PrefabCard.vue": "2969641a43",
+    "ui/PlacePanel.vue": "5406416bd5",
+    "ui/ToolStrip.vue": "32eb45c3f4",
+    "ui/TopBar.vue": "c1bc428076",
+    "ui/tools.ts": "1038f85190",
+    "ui/DockWindow.vue": "ea7f1e4396",
+    "scene": "009c34445d"
+  },
+  "roads": {
+    "ui/PathsPanel.vue": "a90ee9f9ab",
+    "ui/ToolStrip.vue": "32eb45c3f4",
+    "ui/TopBar.vue": "c1bc428076",
+    "ui/tools.ts": "1038f85190",
+    "ui/DockWindow.vue": "ea7f1e4396",
+    "scene": "4c026bc771"
+  },
+  "logic": {
+    "ui/LogicPanel.vue": "aa6e2b77bd",
+    "ui/LootFields.vue": "3d7e358add",
+    "ui/ShopFields.vue": "cb970c791c",
+    "ui/ToolStrip.vue": "32eb45c3f4",
+    "ui/TopBar.vue": "c1bc428076",
+    "ui/tools.ts": "1038f85190",
+    "ui/DockWindow.vue": "ea7f1e4396",
+    "scene": "4e15f743a6"
+  },
+  "see": {
+    "ui/ViewPanel.vue": "1f3a2e51ad",
+    "ui/WeatherField.vue": "00decbeb7b",
+    "ui/ToolStrip.vue": "32eb45c3f4",
+    "ui/TopBar.vue": "c1bc428076",
+    "ui/tools.ts": "1038f85190",
+    "ui/DockWindow.vue": "ea7f1e4396",
+    "scene": "0b6a7563a2"
+  },
+  "show": {
+    "ui/ShowcasePanel.vue": "ad3337fc6a",
+    "ui/ShowcaseStrip.vue": "0eb0af6606",
+    "ui/ShowcaseFrame.vue": "c2af8a7496",
+    "ui/ToolStrip.vue": "32eb45c3f4",
+    "ui/TopBar.vue": "c1bc428076",
+    "ui/tools.ts": "1038f85190",
+    "ui/DockWindow.vue": "ea7f1e4396",
+    "scene": "fe6765cdc3"
+  },
+  "together": {
+    "ui/SharePanel.vue": "0cda00a084",
+    "ui/ChatBox.vue": "d96c63447b",
+    "ui/ToolStrip.vue": "32eb45c3f4",
+    "ui/TopBar.vue": "c1bc428076",
+    "ui/tools.ts": "1038f85190",
+    "ui/DockWindow.vue": "ea7f1e4396",
+    "scene": "5acce0d7f1"
+  },
+  "safe": {
+    "check/CheckPanel.vue": "af63bc6e63",
+    "check/checker.ts": "51e266a153",
+    "check/checks.ts": "036eda98a4",
+    "check/culprits.ts": "4d4f0ca2ad",
+    "check/footing.ts": "8ae8839f34",
+    "check/on-roads.ts": "c3c1d09d5b",
+    "check/puzzles.ts": "b5678019f4",
+    "check/rustedit.ts": "a4062481bd",
+    "check/sea.ts": "ea0af7cc1a",
+    "check/topology-worker.ts": "9ea7dfeccf",
+    "check/topology.ts": "29061367aa",
+    "check/tracks.ts": "d342918e9b",
+    "ui/VersionsWindow.vue": "23505f4453",
+    "ui/MainMenu.vue": "8238fdb12b",
+    "ui/ToolStrip.vue": "32eb45c3f4",
+    "ui/TopBar.vue": "c1bc428076",
+    "ui/tools.ts": "1038f85190",
+    "ui/DockWindow.vue": "ea7f1e4396",
+    "scene": "313d0f09eb"
+  },
+  "track": {
+    "ui/NotesPanel.vue": "d4132a9b08",
+    "ui/MeasurePanel.vue": "0be2d85753",
+    "ui/ToolStrip.vue": "32eb45c3f4",
+    "ui/TopBar.vue": "c1bc428076",
+    "ui/tools.ts": "1038f85190",
+    "ui/DockWindow.vue": "ea7f1e4396",
+    "scene": "01ab6a29fb"
+  },
+  "find": {
+    "ui/CommandPalette.vue": "371e02b664",
+    "ui/WorldMap.vue": "92908c20bb",
+    "ui/ToolStrip.vue": "32eb45c3f4",
+    "ui/TopBar.vue": "c1bc428076",
+    "ui/tools.ts": "1038f85190",
+    "ui/DockWindow.vue": "ea7f1e4396",
+    "scene": "00d835c719"
+  }
+}
