@@ -24,6 +24,7 @@ const ONCE = /^(tool-|search|walk)/
 const TOOLS: Record<ToolId, string> = {
   select: 'Click things to move, turn and scale them.',
   place: 'A click on the map places what is picked in Prefabs. Dragging it from there works too.',
+  build: 'The right button opens the building menu, a click puts the block down. Q and E change its material, R turns it.',
   sculpt: 'Draw over the land to raise it. Ctrl does the opposite, Shift smooths.',
   paint: 'Ground is what you see. Biome and topology tell the game what grows and spawns.',
   paths: 'Roads, rivers and tracks are lines of points. The land fits itself to them.',
@@ -191,4 +192,4 @@ export class Tips {
   onSettings: () => void = () => {}
 }
 
-const LESSON_OF: Record<ToolId, string> = { select: 'select', place: 'place', sculpt: 'shape', paint: 'paint', paths: 'roads', logic: 'logic', measure: '', notes: '', showcase: '' }
+const LESSON_OF: Record<ToolId, string> = { select: 'select', place: 'place', build: '', sculpt: 'shape', paint: 'paint', paths: 'roads', logic: 'logic', measure: '', notes: '', showcase: '' }

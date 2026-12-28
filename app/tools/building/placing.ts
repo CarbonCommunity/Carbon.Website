@@ -27,6 +27,8 @@ export interface Spot extends Placed {
 
 /** Metres that a place to put a block may be behind what is looked at. */
 const BEHIND = 0.6
+/** Along what is looked at, sockets are only looked for in the last part of the way (m). */
+const LOOKED = 240
 /** Metres. The game has arms this long. */
 export const REACH = 5
 /** Walls closer than this to a foundation they aren't connected to are too close (m). */
@@ -76,7 +78,8 @@ export class Placing {
     const end = Math.min(distance + BEHIND, reach)
     const found = new Map<Built, null>()
     const out: { to: Built; socket: BlockSocket; far: number }[] = []
-    for (let i = 0; i <= Math.ceil(end / 6); i++) {
+    if (!this.blocks.size) return out
+    for (let i = Math.max(0, Math.floor((end - LOOKED) / 6)); i <= Math.ceil(end / 6); i++) {
       for (const to of this.blocks.near(plus(from, [way[0] * i * 6, way[1] * i * 6, way[2] * i * 6]), 3)) {
         if (found.has(to)) continue
         found.set(to, null)

@@ -70,6 +70,9 @@ export interface BlockLook {
   /** The number of the skin, 0 for none. */
   skin: string
   name: string
+  about: string
+  /** The path of its picture in the hammer's menu. Twigs have none. */
+  icon: string
   /** What is drawn, together with its parts (see skin-parts.ts). */
   path: string
   cost: { item: string; amount: number }[]
@@ -213,7 +216,7 @@ class BlockFile {
   }
 
   private async looksOf(grades: any[], multiplier: number): Promise<BlockLook[]> {
-    const { file, files: { db, pathOfGuid } } = this
+    const { file, files: { db, pathOf, pathOfGuid } } = this
     const looks: BlockLook[] = []
     for (const { gradeBase, skinObject } of grades) {
       const found = await db.resolve(file, gradeBase)
@@ -221,13 +224,14 @@ class BlockFile {
       if (!found || !path) continue
       const grade = await found.file.read(found.info)
       const called = String(grade.upgradeMenu?.name?.legacyEnglish ?? '').replace(/^Upgrade to /, '')
+      const icon = await db.resolve(found.file, grade.upgradeMenu?.icon)
       const cost = await Promise.all((grade.baseCost ?? []).map(async ({ itemDef, amount }: any) => {
         const item = await db.resolve(found.file, itemDef)
         return { item: item ? (await item.file.read(item.info)).displayName?.legacyEnglish ?? '' : '', amount: Math.ceil(amount * multiplier) }
       }))
       // Some skins still have the text of what they were copied from.
       const isTaken = !called || looks.some((x) => x.name === called)
-      looks.push({ grade: Number(grade.type), skin: String(grade.skin), name: isTaken ? readable(grade.m_Name) : called, path: path.toLowerCase(), cost })
+      looks.push({ grade: Number(grade.type), skin: String(grade.skin), name: isTaken ? readable(grade.m_Name) : called, about: String(grade.upgradeMenu?.description?.legacyEnglish ?? '').trim(), icon: icon ? await pathOf(icon) : '', path: path.toLowerCase(), cost })
     }
     // From weak to strong, and the plain one of each before its skins.
     return looks.map((look, i) => ({ look, i })).sort((a, b) => a.look.grade - b.look.grade || a.i - b.i).map((x) => x.look)

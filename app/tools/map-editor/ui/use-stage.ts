@@ -13,7 +13,7 @@ import { type MonumentSeat, seatOf } from '../terrain/monument-seat'
 import type { WindowId, Workspace } from './workspace'
 
 /** Roads, notes and pictures belong to a map. A prefab has no place for them. */
-const TOOLS_THERE: ReadonlySet<ToolId> = new Set(['select', 'place', 'sculpt', 'paint', 'logic', 'measure'])
+const TOOLS_THERE: ReadonlySet<ToolId> = new Set(['select', 'place', 'build', 'sculpt', 'paint', 'logic', 'measure'])
 const TABS_THERE: ReadonlySet<LogicTab> = new Set(['wires', 'loot', 'shops', 'npcs'])
 /** What these show is about the map. */
 const NOT_THERE: ReadonlySet<WindowId> = new Set(['check', 'reports', 'share', 'test', 'shots'])

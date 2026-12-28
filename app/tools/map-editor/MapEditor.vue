@@ -98,6 +98,9 @@ import { useMapTest } from './ui/use-map-test'
 import { useWindow } from './ui/use-window'
 import WorldMap from './ui/WorldMap.vue'
 import { poseInside } from '../control-panel/map3d/world/underground'
+import BuildHand from './ui/BuildHand.vue'
+import BuildWheel from './ui/BuildWheel.vue'
+import { onBuildKey } from './ui/build-keys'
 import VersionsWindow from './ui/VersionsWindow.vue'
 import { Workspace } from './ui/workspace'
 
@@ -922,6 +925,10 @@ function onKey(event: KeyboardEvent) {
   // Else the browser goes to its menu when Alt comes up again.
   if (event.key === 'Alt') return event.preventDefault()
   if (view?.isFlying || (event.repeat && view?.isHeld(event.code))) return
+  if (onBuildKey(editor, event, isWalking.value && !!prompt.value)) {
+    event.preventDefault()
+    return event.stopImmediatePropagation()
+  }
   if (isWalking.value) {
     // Everything else moves who walks. With Ctrl held to crouch, letters would be shortcuts of the browser.
     if (event.ctrlKey || event.metaKey) event.preventDefault()
@@ -979,6 +986,7 @@ function onOwnKey(event: KeyboardEvent, map: MapDocument) {
     else if (logic.from) logic.from = null
     else if (tool.value === 'place') letGoOfPrefab()
     else if (tool.value === 'measure') letGoOfTape()
+    else if (tool.value === 'build' && editor.build.state.mode === 'hammer') editor.build.state.mode = 'plan'
     else if (tool.value === 'notes' && editor.notes.key !== null) editor.notes.key = null
     else if (editor.nodes.value.size) editor.nodes.value = new Set()
     else if (tool.value === 'paths') route.key = null
@@ -990,6 +998,7 @@ function onOwnKey(event: KeyboardEvent, map: MapDocument) {
   else if (event.key === 'Backspace' && isDrawing) view?.undoPoint()
   else if (event.key === 'Backspace' && tool.value === 'measure') editor.measured.value = editor.measured.value.slice(0, -1)
   else if ((event.key === 'Delete' || event.key === 'Backspace') && tool.value === 'notes') removeNote(editor)
+  else if ((event.key === 'Delete' || event.key === 'Backspace') && tool.value === 'build') editor.build.removeLast(map)
   else if ((event.key === 'Delete' || event.key === 'Backspace') && tool.value === 'select') editor.remove()
   else if ((event.key === 'Delete' || event.key === 'Backspace') && editor.nodes.value.size) editor.removeNodes()
   else if (event.key === 'End') editor.drop()
@@ -1127,7 +1136,9 @@ function toggleMenu() {
         <button v-else type="button" class="bring-back" title="Bring the panels back (Tab)" @click="workspace.isHidden.value = false"><PanelsTopLeft :size="16" /> Show panels</button>
         <Compass v-if="!isWalking" ref="compass" :style="{ left: `${workspace.edge.value - 88 - (isViewOpen || isCameraOpen ? 263 : 0)}px`, top: `${workspace.isHidden.value ? 46 : room.y + 9}px` }" @look="(side) => view?.lookTo(side)" />
         <button v-if="!editor.prefabs.isKnown.value" type="button" class="rust" :style="{ left: `${room.x + 10}px`, top: `${room.y + 10}px` }" :disabled="!!step" @click="showsFiles = !showsFiles"><FolderOpen :size="14" /> {{ step || library ? 'Opening Rust’s folder' : 'Show Rust’s models' }}</button>
-        <WalkSight v-if="isWalking" :prompt="prompt" :style="{ left: `${room.x + room.width / 2}px`, top: `${room.y + room.height / 2}px` }" />
+        <BuildHand v-if="tool === 'build' && !editor.build.wheel.value" :style="{ left: `${room.x + room.width / 2}px`, top: `${room.y + room.height - 38}px` }" />
+        <BuildWheel v-if="tool === 'build'" />
+        <WalkSight v-if="isWalking && !editor.build.wheel.value" :prompt="prompt" :style="{ left: `${room.x + room.width / 2}px`, top: `${room.y + room.height / 2}px` }" />
         <MapNote ref="mapNote" :style="{ left: `${room.x + room.width / 2}px`, top: `${room.y + 14}px` }" />
         <HeadingStrip v-if="isWalking" ref="strip" :style="{ left: `${room.x + room.width / 2}px`, top: `${room.y + 6}px`, maxWidth: `${room.width - 20}px` }" />
         <QuickPrefab :thumbnails="thumbnails" :style="{ left: `${room.x + room.width / 2}px` }" />

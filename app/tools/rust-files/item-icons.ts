@@ -1,7 +1,7 @@
 import { onScopeDispose, shallowReactive, toValue, watch, type MaybeRefOrGetter } from 'vue'
 import type { AssetClient } from './client'
 import type { IconFolder } from './folder'
-import type { PictureRenderer } from './render/picture-renderer'
+import { drawnPicture } from './render/drawn-picture'
 import { iconFiles } from './use-rust-files'
 
 /**
@@ -77,15 +77,9 @@ async function fileOf(folder: Exclude<IconFolder, 'pack'>, shortName: string): P
   return folder instanceof Map ? (folder.get(name) ?? null) : (await folder.getFileHandle(name)).getFile()
 }
 
-let renderer: Promise<PictureRenderer> | null = null
-
 async function drawn(from: AssetClient, shortName: string): Promise<Blob | null> {
   const picture = await from.itemIcon(shortName)
-  if (!picture) return null
-  // It comes with three.js, which most visitors with icons don't need.
-  renderer ??= import('./render/picture-renderer').then((x) => new x.PictureRenderer())
-  const canvas = (await renderer).draw(picture)
-  return canvas && new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.9))
+  return picture && drawnPicture(picture)
 }
 
 /** Looks for the folder, and keeps a pack open for as long as the calling component shows icons. */

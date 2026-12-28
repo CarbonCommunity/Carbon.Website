@@ -5,8 +5,10 @@ import { isOnZones } from '../model/zone-actions'
 
 /** What the mouse and the keys do right now, for the line at the bottom. */
 export const useHints = (editor: Editor, isWalking: Ref<boolean>, isNoclip: Ref<boolean>) => computed<[string, string][]>(() => {
-  const { route, logic, sculpt, paint, tool, place, gizmo } = editor
+  const { route, logic, sculpt, paint, tool, place, gizmo, build } = editor
   if (isNoclip.value) return [['W A S D', 'fly through anything'], ['Shift', 'faster'], ['Space', 'up'], ['C', 'slower'], ['L', 'light'], ['O', 'walk again'], ['Esc', 'stop walking']]
+  if (tool.value === 'build' && build.wheel.value) return [['Move', 'to one of them'], ['Click', 'take it'], ['Q E', 'skins'], ['Esc', 'close']]
+  if (isWalking.value && tool.value === 'build') return [['W A S D', 'walk'], ['Click', build.state.mode === 'plan' ? 'build' : 'change it'], ['Right button', 'the menu'], ['Q E', 'skins'], ['R', 'turn'], ['Shift right', build.state.mode === 'plan' ? 'materials' : 'the menu'], ['G', 'step out of the body']]
   if (isWalking.value) return [['W A S D', 'walk'], ['Shift', 'run'], ['Space', 'jump'], ['C', 'crouch'], ['L', 'light'], ['E', 'open doors'], ['Tab', 'clothes'], ['O', 'noclip'], ['G', 'step out of the body']]
   if (logic.isDrawing && logic.tab === 'zones' && editor.zones.shape !== 'outline') return [['Drag', editor.zones.shape === 'sphere' ? 'from the middle outward' : 'from one corner to the other'], ['Esc', 'cancel']]
   if (route.isDrawing || logic.isDrawing) return [['Click', 'next point'], ['Backspace', 'one back'], ['Enter', 'finish'], ['Esc', 'cancel']]
@@ -16,6 +18,7 @@ export const useHints = (editor: Editor, isWalking: Ref<boolean>, isNoclip: Ref<
     if (!place.path && !place.custom) return [['Drag', 'a prefab from below onto the map'], ['Shift P', 'find one by its name'], look]
     return [['Click', 'to place'], ['Drag', 'to turn it'], ['Shift wheel', 'turn'], ['Ctrl wheel', 'size'], ['Esc', 'stop'], look]
   }
+  if (tool.value === 'build') return build.state.mode === 'plan' ? [['Click', 'to build'], ['Right click', 'blocks'], ['Shift right click', 'materials'], ['Q E', 'skins'], ['R', 'turn'], ['Shift wheel', 'higher, lower'], ['Del', 'the last one'], look] : [['Click', 'a block to change it'], ['Right click', 'its menu'], ['Q E', 'skins'], look]
   if (tool.value === 'showcase') return editor.showcase.isPlaying ? [['Click the map', 'to stop']] : [look, ['Middle button', 'move the view'], ['Wheel', 'zoom'], ['Alt drag', 'go around']]
   if (tool.value === 'measure') return editor.measured.value.length ? [['Click', 'to go on'], ['Backspace', 'one back'], ['Esc', 'clear'], look] : [['Click', 'where to start'], look]
   if (tool.value === 'notes') return pickedNote(editor) ? [['Click', 'to pin another one'], ['Drag', 'a pin to move it'], ['F', 'look at it'], ['Del', 'delete'], ['Esc', 'let go'], look] : [['Click', 'to pin a note, or a pin to read it'], ['Drag', 'a pin to move it'], look]

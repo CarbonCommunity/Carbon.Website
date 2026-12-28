@@ -31,9 +31,13 @@ export class Blocks {
   /** By the name of a set, what sheet metal containers can be painted in. */
   readonly colors = shallowRef<Record<string, PaintColor[]>>({})
   readonly built = new BuiltBlocks()
+  /** Goes up whenever a block or how it looks changes. */
+  version = 0
   private byPrefab = new Map<number, Block>()
   /** By the path of a look. Null while they are being read. */
   private readonly parts = new Map<string, SkinParts | null>()
+  /** Goes up with each of them. */
+  private readonly partsRead = shallowRef(0)
   private readonly looks = new Map<number, string>()
   private readonly settings = new Map<number, ObjectOptions>()
   private client: AssetClient | null = null
@@ -89,8 +93,16 @@ export class Blocks {
     return this.byPrefab.get(prefab)
   }
 
-  settingsOf(key: number): BlockSettings | undefined {
+  optionsOf(key: number): ObjectOptions | undefined {
     return this.settings.get(key)
+  }
+
+  /** The colors a look can have. Undefined for what has only one, or isn't read yet. */
+  paintOf(path: string | undefined): PaintColor[] | undefined {
+    void this.partsRead.value
+    if (path && !this.parts.has(path)) void this.readParts(path)
+    const name = path && this.parts.get(path)?.colors
+    return name ? this.colors.value[name] : undefined
   }
 
   /** What a block is made of, by its settings. Twigs without any. */
@@ -158,6 +170,7 @@ export class Blocks {
   /** Works out the looks of these again. Gives those that have another one. */
   private refresh(keys: Iterable<number>) {
     const out: number[] = []
+    this.version++
     for (const key of keys) {
       const built = this.built.get(key)
       if (!built) continue
@@ -184,6 +197,7 @@ export class Blocks {
     const parts = (await client.skinParts(path).catch(() => null)) ?? { parts: [] }
     if (client !== this.client) return
     this.parts.set(path, parts)
+    this.partsRead.value++
     this.onChange(this.refresh([...this.built.values()].flatMap((x) => (x.look.path === path ? [x.key] : []))))
   }
 

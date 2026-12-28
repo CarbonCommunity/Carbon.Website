@@ -518,6 +518,8 @@ export class MapScene {
 
   // --- first person -----------------------------------------------------------------------------
 
+  /** The mouse is needed for something else while walking. */
+  isLookHeld = false
   /** Walking on foot instead of orbiting. */
   walking = false
   private walkYaw = 0
@@ -753,7 +755,7 @@ export class MapScene {
   }
 
   private onMouseMove = (e: MouseEvent) => {
-    if (!this.walking) return
+    if (!this.walking || this.isLookHeld) return
     const locked = document.pointerLockElement === this.renderer.domElement
     // Without pointer lock (refused), dragging looks around.
     if (!locked && (e.buttons === 0 || e.target !== this.renderer.domElement)) return

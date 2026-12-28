@@ -55,6 +55,7 @@ import { GroundOverlay } from './overlay'
 import { Readout } from './readout'
 import { Scatter } from './scatter'
 import { Tape } from './tape'
+import { BuildTool } from './build-tool'
 import { ZoneTool } from './zone-tool'
 
 /** Metres around the camera that the list can show on its own. */
@@ -131,6 +132,7 @@ export class EditorView {
   private readonly wires = new Lines()
   private readonly dots = new Dots()
   private readonly zones: ZoneTool
+  private readonly builder: BuildTool
   private readonly scope = effectScope()
   private readonly raycaster = new THREE.Raycaster()
   private readonly looking = new THREE.Vector3()
@@ -220,7 +222,7 @@ export class EditorView {
     this.probe = new DepthProbe(this.scene)
     this.scene.surfaceAt = (at) => this.probe.surfaceAt(at)?.point ?? null
     const { controls, renderer, camera } = this.scene
-    this.navigation = new Navigation(this.scene, { middle: () => this.middle(), altClick: (event) => this.pickUp(event), rightClick: (event) => void (this.isShowcase ? null : event.shiftKey ? this.listUnder(event) : this.openMenu(event)) })
+    this.navigation = new Navigation(this.scene, { middle: () => this.middle(), altClick: (event) => this.pickUp(event), rightClick: (event) => void (this.isShowcase ? null : this.builder.isActive ? this.openWheel(event) : event.shiftKey ? this.listUnder(event) : this.openMenu(event)) })
     this.navigation.onPace = events.onPace
     this.studio = new Studio(this.scene, this.navigation, editor)
     editor.studio.value = this.studio
@@ -257,6 +259,14 @@ export class EditorView {
       pointer: () => this.pointerOnScreen,
       aim: () => (this.raycaster.setFromCamera(this.pointer, camera), this.raycaster),
     })
+    this.builder = new BuildTool({
+      scene: this.scene, editor,
+      document: () => this.document,
+      hold: async (look) => (await this.shapes?.hold(look, 1, this.biomeHere).catch(() => null)) ?? null,
+      ray: () => this.mapRay(this.pointer),
+      isOnGround: (spot) => this.isOnGround(spot),
+      pick: () => this.pickObject(),
+    })
     this.notes = new NotePins({ container, editor, document: () => this.document, onScreen: (at) => this.onScreen(at), pointer: () => this.pointerOnScreen })
     this.frame = document.createElement('div')
     this.frame.className = 'map-editor-frame'
@@ -267,6 +277,7 @@ export class EditorView {
     window.addEventListener('keydown', this.onHeld)
     window.addEventListener('keyup', this.onHeld)
     canvas.addEventListener('pointermove', this.onMove)
+    document.addEventListener('mousemove', this.onPull)
     // Not only on the canvas: the name of a monument can lie under the pointer by then, and the stroke would never end.
     window.addEventListener('pointerup', this.onUp)
     canvas.addEventListener('pointercancel', this.onUp)
@@ -305,6 +316,12 @@ export class EditorView {
     }, { immediate: true })
     editor.skins.onChange = this.showSkins
     editor.blocks.onChange = (keys) => void this.showSkins(keys)
+    watch([editor.tool, editor.client], ([tool, client]) => {
+      if (tool === 'build' && client) void editor.build.open(client).catch(() => {})
+      else this.builder.clear()
+      editor.build.wheel.value = null
+    })
+    watch(editor.build.wheel, (wheel) => (this.scene.isLookHeld = !!wheel?.pull))
     watch(editor.document, (value) => this.open(value), { immediate: true })
     // Before what goes by them.
     watch([() => editor.route.key, () => editor.logic.key, () => editor.logic.tab, editor.tool], () => (editor.nodes.value = NONE), { flush: 'sync' })
@@ -426,6 +443,7 @@ export class EditorView {
     this.walk(false)
     this.letGo()
     this.ghost?.release()
+    this.builder.clear()
     this.ghost = null
     this.ghostId = ''
     this.growth = this.spawns = null
@@ -619,6 +637,8 @@ export class EditorView {
     editor.stats.value = this.scene.stats
     this.stick()
     this.follow()
+    // On foot what is built goes where the eyes look.
+    if (this.isWalking && this.builder.isActive) this.pointer.set(0, 0)
     const spot = this.isOver || this.press ? this.pickSpot() : null
     if (spot) {
       // The numbers in the page don't have to be new in every frame.
@@ -633,6 +653,7 @@ export class EditorView {
     if (this.isOver || this.press) this.scene.occlusion.peephole.copy(this.pointer)
     else this.scene.occlusion.peephole.set(Infinity, Infinity)
     this.showGhost(spot)
+    this.builder.update(this.isWalking && this.builder.isActive ? this.pickSpot() : spot, this.isWalking || (this.isOver && !this.isFlying && !this.press?.isDrag))
     this.showTrial()
     this.showTape(spot)
     this.hover()
@@ -706,7 +727,8 @@ export class EditorView {
     if (isOn === this.scene.walking || !this.document) return
     if (isOn) {
       this.editor.cancelDrawing()
-      this.editor.tool.value = 'select'
+      // Building goes on, with the block in the hand.
+      if (!this.builder.isActive) this.editor.tool.value = 'select'
       this.editor.select([])
     }
     this.navigation.walk(isOn)
@@ -860,7 +882,7 @@ export class EditorView {
   private pickSpot(isExact = false): Vec3 | null {
     const ground = this.pickGround()
     const { editor, scene } = this
-    const isPlacing = editor.tool.value === 'place' && !editor.place.isScatter && !!this.ghost
+    const isPlacing = (editor.tool.value === 'place' && !editor.place.isScatter && !!this.ghost) || this.builder.isActive
     // NPCs walk on floors too.
     const isWalking = editor.tool.value === 'logic' && editor.logic.tab === 'npcs' && editor.logic.isDrawing
     if (!isPlacing && !isWalking && editor.tool.value !== 'measure' && editor.tool.value !== 'notes') return ground
@@ -888,7 +910,7 @@ export class EditorView {
     const { editor } = this
     const nodes = this.picked()
     if (nodes.length) return new THREE.Box3().setFromPoints(nodes.map(([x, y, z]) => new THREE.Vector3(x, y, -z))).getCenter(new THREE.Vector3())
-    const objects = editor.tool.value === 'place' ? this.placed.flatMap((key) => this.document?.objects.get(key) ?? []) : editor.selected.value
+    const objects = editor.tool.value === 'place' || editor.tool.value === 'build' ? this.placed.flatMap((key) => this.document?.objects.get(key) ?? []) : editor.selected.value
     if (!objects.length) return null
     const box = new THREE.Box3()
     for (const object of objects.slice(0, 500)) {
@@ -936,6 +958,7 @@ export class EditorView {
   }
 
   private readonly onDown = (event: PointerEvent) => {
+    if (this.scene.walking && this.builder.isActive) return this.buildOnFoot(event)
     if (event.button !== 0 || event.pointerType === 'touch' || !this.document || this.scene.walking) return
     this.aim(event)
     // It only knows what is under the pointer once that has moved.
@@ -989,6 +1012,7 @@ export class EditorView {
 
   private readonly onUp = (event: PointerEvent) => {
     const { press, document, gizmoPress } = this
+    if (event.button === 2 && this.editor.build.wheel.value?.pull) this.builder.letGo()
     if (event.button !== 0) return
     this.gizmoPress = null
     if (gizmoPress && !event.shiftKey && !event.ctrlKey && !event.metaKey && Math.hypot(event.clientX - gizmoPress.x, event.clientY - gizmoPress.y) <= CLICK) {
@@ -1038,6 +1062,7 @@ export class EditorView {
     const { editor } = this
     const tool = editor.tool.value
     if (tool === 'select') return void this.clickObject(mode)
+    if (tool === 'build') return void this.build()
     const spot = this.pickSpot(true)
     if (tool === 'measure') {
       if (spot) editor.measured.value = [...editor.measured.value, spot]
@@ -1066,8 +1091,35 @@ export class EditorView {
     }
   }
 
+  // ---------- Building ----------
+
+  private async build() {
+    // The last frame may not have been drawn with the pointer where it is now.
+    if (this.builder.isPlanning) this.builder.update(this.pickSpot(true), true)
+    const key = await this.builder.use()
+    if (key !== null) this.placed = [key]
+  }
+
+  private openWheel(event: PointerEvent) {
+    this.aim(event)
+    void this.builder.openWheel(event.shiftKey)
+  }
+
+  /** As in the game: the left button builds, the right one opens the menu for as long as it is held, or until the next click. */
+  private buildOnFoot(event: PointerEvent) {
+    // The first click only takes the mouse.
+    if (document.pointerLockElement !== this.scene.renderer.domElement) return
+    const { value: wheel } = this.editor.build.wheel
+    if (wheel && event.button === 0) this.builder.finish()
+    else if (wheel) this.editor.build.wheel.value = null
+    else if (event.button === 0) void this.build()
+    else if (event.button === 2) void this.builder.openWheel(event.shiftKey)
+  }
+
+  private readonly onPull = (event: MouseEvent) => this.scene.isLookHeld && this.builder.pull(event.movementX, event.movementY)
+
   private readonly onDouble = () => {
-    if (this.isShowcase) return
+    if (this.isShowcase || this.builder.isActive) return
     const { route, logic } = this.editor
     if (route.isDrawing || logic.isDrawing) return this.finishDrawing()
     if (this.editor.tool.value === 'select' || this.editor.nodes.value.size) return this.pickFromGroup() || this.editor.focusSelection()
@@ -1155,6 +1207,7 @@ export class EditorView {
 
   private get canHover() {
     const { tool, logic } = this.editor
+    if (this.builder.isHammering && !this.editor.build.wheel.value) return this.isWalking || (this.isOver && !this.press && !this.isFlying)
     return this.isOver && !this.press && !this.moving && !this.isWalking && !this.isFlying && !this.gizmo.axis && (tool.value === 'select' || (tool.value === 'logic' && logic.tab === 'wires'))
   }
 
@@ -1184,6 +1237,7 @@ export class EditorView {
   }
 
   private setHovered(key: number | null) {
+    if (key !== null && this.builder.isActive && !this.editor.blocks.built.get(key)) key = null
     this.hovered = key
     const object = key === null || this.editor.selection.value.has(key) ? undefined : this.document?.objects.get(key)
     // The rest of its group would be selected with it.
@@ -1381,6 +1435,12 @@ export class EditorView {
   private readonly onWheel = (event: WheelEvent) => {
     const { place, snap, tool } = this.editor
     const isSize = event.ctrlKey || event.metaKey
+    if (this.builder.isPlanning && event.shiftKey && !this.isFlying) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      const { state } = this.editor.build
+      return void (state.lift = Math.round((state.lift - Math.sign(event.deltaY || event.deltaX) * 0.1) * 10) / 10)
+    }
     if (tool.value !== 'place' || place.isScatter || !this.ghost || this.isFlying || (!event.shiftKey && !isSize)) return
     event.preventDefault()
     event.stopImmediatePropagation()
@@ -1438,6 +1498,11 @@ export class EditorView {
     const x = Math.round(spot[0] / move) * move
     const z = Math.round(spot[2] / move) * move
     return [x, this.isOnGround(spot) ? this.document!.heightAt(x, z) : spot[1], z]
+  }
+
+  private get biomeHere() {
+    const { x, z } = this.isWalking ? this.scene.camera.position : this.scene.controls.target
+    return this.biomeAt([x, 0, -z])
   }
 
   private biomeAt([x, , z]: Vec3) {
@@ -2684,6 +2749,7 @@ export class EditorView {
     window.removeEventListener('pointerup', this.onUp)
     document.removeEventListener('pointerlockchange', this.onLock)
     window.removeEventListener('keydown', this.onHeld)
+    document.removeEventListener('mousemove', this.onPull)
     window.removeEventListener('keyup', this.onHeld)
     this.doors?.dispose()
     this.brushes.dispose()
@@ -2708,6 +2774,7 @@ export class EditorView {
     for (const lines of [this.routes, this.edge, this.sketch, this.wires]) lines.clear()
     this.dots.dispose()
     this.zones.dispose()
+    this.builder.dispose()
     this.notes.dispose()
     this.probe.dispose()
     this.frame.remove()
