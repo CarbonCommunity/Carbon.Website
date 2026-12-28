@@ -20,6 +20,10 @@ Connect two servers so that a message typed on one shows up on the other. One pl
 
 Save this as `BridgeHost.cs` on server A. Pick your own password: with `password`, `unset` or nothing the bridge stays off and doesn't say so.
 
+::: warning Never leave the password empty
+Older versions of Carbon take an empty text (`""`) as a password, and then everyone who finds the port gets in.
+:::
+
 ```cs
 using Carbon.Components;
 
@@ -161,7 +165,7 @@ A message is a channel followed by values, with no names in between. Read them w
 
 The channels are `Rpc`, `Command` and `Custom`. They only decide which method runs: `OnRpc`, `OnCommand` or `OnCustom`. Start a message of your own with a string or a number that says what it is, and switch on that.
 
-Keep a message under 8192 bytes. For bigger ones, raise `maxBufferSize`, the last argument of `StartClient`.
+Keep a message under 8192 bytes. For bigger ones, raise `maxBufferSize`, the last argument of `StartClient`. The client leaves out what doesn't fit and says so in the console.
 
 ## Answer a message
 
@@ -199,6 +203,6 @@ To reach every client, loop over `ConnectionsList` on the server and `Send` to e
 
 ## Keep it private
 
-The connection isn't encrypted, and anyone with the password can send you messages. Open the port only for the servers that need it. Keep the password in the [vault](/devs/vault) and pass its name, both sides accept that: `password = "{global:bridge}"`.
+The connection isn't encrypted, and anyone with the password can send you messages. Open the port only for the servers that need it. Keep the password in the [vault](/devs/vault) and pass its name, both sides accept that: `password = "{global:bridge}"`. If the vault has nothing by that name, the server doesn't start and says so in the console.
 
 Your own program can join too. It is a normal WebSocket at `ws://address:port/password` with binary messages, starting with the channel as a 4 byte number.

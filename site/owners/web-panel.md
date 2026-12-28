@@ -223,6 +223,8 @@ c.webpanel.loadcfg
 | `console_input` | The console can do anything, including making someone else the owner of the panel |
 | `plugins_edit` | Loads and unloads plugins |
 | `files_edit` | Changes and adds plugins, and a plugin can do anything |
+| `files_view` | Reads the RCON password, and whoever has that can run any command |
+| `draw_ui` | Puts a button on an admin's screen, which runs its command as that admin when they click it |
 | `permissions_edit` | Hands out every permission |
 | `entities_edit` | Deletes buildings and vehicles |
 | `players_inventory` | Shows inventories and also moves and removes items |
@@ -235,7 +237,9 @@ The **Entities** page lists everything in the world, on a map with `map_view`. P
 
 `files_view` and `files_edit` are for the **Files** page, further down. `files_view` opens every text file of the server, with the passwords and keys that are in them. `files_edit` changes, makes, moves and deletes files, and needs `files_view` too. Accounts and groups you already had start without them.
 
-`players_ip` shows the addresses of your players. Give it only to people who need them.
+`players_ip` shows the addresses of your players. Give it only to people who need them. Without it, addresses in the console show as `hidden`. Older versions of Carbon still show them there, to everyone with `console_view`.
+
+`chat_input` can write under any name and Steam ID. The console of the server says which account it was.
 
 <For edition="vanilla minimal">
 

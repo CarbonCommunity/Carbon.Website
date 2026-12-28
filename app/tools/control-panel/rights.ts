@@ -60,7 +60,16 @@ export const PRESETS: { label: string; what: string; rights: Permission[] }[] = 
 ]
 
 /** Rights that let someone get all the others. */
-export const FULL_CONTROL: Permission[] = ['console_input', 'plugins_edit', 'permissions_edit', 'files_edit']
+export const FULL_CONTROL: Permission[] = [
+  'console_input',
+  'plugins_edit',
+  'permissions_edit',
+  // The password for RCON is in one of them.
+  'files_view',
+  'files_edit',
+  // A button on the screen of an admin runs its command as that admin.
+  'draw_ui',
+]
 
 /** The parts of the panel these rights are for. */
 export const areasOf = (rights: AccountPermissions) => GROUPS.filter((x) => (Object.keys(x.rights) as Permission[]).some((right) => rights[right])).map((x) => x.label)
