@@ -40,6 +40,7 @@ import { ShaderWarmup } from './shader-warmup'
 import { SkyEnvironment } from './sky-environment'
 import { NO_WATER, type TerrainField } from './terrain-field'
 import { type TerrainOverlay, TerrainRenderer } from './terrain-renderer'
+import type { WaitProgress } from './wait-progress'
 import { WaterRenderer } from './water-renderer'
 import type { LensLook } from './lens'
 import { Stage } from './stage'
@@ -136,6 +137,8 @@ const WAIT_FEW = 24
 const WAIT_LONG = 1500
 /** Without getting much further for this long (ms), it goes on as well. */
 const WAIT_STUCK = 8000
+/** Nobody waits longer than this (ms) for a server that hasn't said yet what it added to the map, once nothing else comes in. */
+const WAIT_SERVER = 3000
 /** The bar is this far when only the looking around is left. */
 const WAIT_LOADED = 0.95
 /** Then this many places along each side of the map are looked at, from this high up (m), without anyone seeing it: a stutter comes with whatever is drawn for the first time. */
@@ -1257,15 +1260,17 @@ export class MapScene {
     }
   }
 
-  /** Called over and over while people wait for all of the map, with how far it is (0 to 1), and with null once they don't. */
-  onWait: ((part: number | null) => void) | null = null
+  /** Called over and over while people wait for all of the map, with how far it is, and with null once they don't. */
+  onWait: ((progress: WaitProgress | null) => void) | null = null
   /** Whether more is about to be put on the map than what `loadAssets` was given. */
   isMoreComing = () => false
   /** What is open is so small that nobody has to wait for it. */
   isSmall = false
-  private waiting: { calm: number; /** How long only a few were left (ms). */ few: number; stepped: number; /** What was loaded when it last got further, and when that was. */ gained: number; gainedAt: number; drawn: number; /** Null until all is loaded. */ glances: THREE.Vector3[] | null; frames: number; places: number } | null = null
+  private waiting: { calm: number; /** How long only a few were left (ms). */ few: number; stepped: number; /** What was loaded when it last got further, and when that was. */ gained: number; gainedAt: number; drawn: number; /** Null until all is loaded. */ glances: THREE.Vector3[] | null; frames: number; places: number; began: number; /** The server took too long. What it says goes on the map later. */ isLate: boolean } | null = null
   private isGlancing = false
   private isPlacing = false
+  private hasGround = false
+  private server: 'asking' | 'here' | null = null
 
   get isWaiting() {
     return this.waiting !== null
@@ -1273,10 +1278,10 @@ export class MapScene {
 
   private beginWaiting() {
     if (!this.loader || this.isSmall || this.isFilming) return
-    this.waiting = { calm: 0, few: 0, stepped: performance.now(), gained: -Infinity, gainedAt: performance.now(), drawn: -Infinity, glances: null, frames: 0, places: 0 }
+    this.waiting = { calm: 0, few: 0, stepped: performance.now(), gained: -Infinity, gainedAt: performance.now(), drawn: -Infinity, glances: null, frames: 0, places: 0, began: performance.now(), isLate: false }
     this.loader.takeAll()
     this.loader.isPatient = true
-    this.onWait?.(0)
+    this.tellWait(this.waiting)
   }
 
   /** The rest loads as the camera nears it. */
@@ -1291,20 +1296,46 @@ export class MapScene {
     this.onWait?.(null)
   }
 
+  private tellWait({ glances, places, began, isLate }: NonNullable<typeof this.waiting>) {
+    const { loader, onWait } = this
+    if (!loader || !onWait) return
+    const { stats, kinds, pieces, memory, latest } = loader
+    const seen = glances ? { done: places - glances.length, total: places } : null
+    onWait({
+      part: WAIT_LOADED * loader.partOfAll + (seen ? (1 - WAIT_LOADED) * (seen.done / Math.max(1, places)) : 0),
+      seconds: (performance.now() - began) / 1000,
+      hasGround: this.hasGround,
+      isPlaced: loader.isListed && !this.isMoreComing(),
+      kinds,
+      pieces,
+      hasPieces: loader.hasFar,
+      near: loader.left,
+      hasNear: glances !== null,
+      server: isLate && this.server === 'asking' ? 'late' : this.server,
+      places: seen,
+      models: stats.meshes,
+      materials: stats.materials,
+      textures: stats.textures,
+      memory,
+      latest,
+    })
+  }
+
   private stepWaiting(waiting: NonNullable<typeof this.waiting>) {
     const { loader, paths, grass } = this
     if (!loader) return this.stopWaiting()
     const { glances } = waiting
-    this.onWait?.(WAIT_LOADED * loader.partOfAll + (glances ? (1 - WAIT_LOADED) * (1 - glances.length / Math.max(1, waiting.places)) : 0))
+    this.tellWait(waiting)
     const now = performance.now()
     const passed = now - waiting.stepped
     waiting.stepped = now
     if (glances?.length) return
-    if (this.isPlacing || !loader.isListed || loader.gained >= waiting.gained + WAIT_FEW) {
+    if (!loader.isListed || loader.gained >= waiting.gained + WAIT_FEW) {
       waiting.gained = loader.gained
       waiting.gainedAt = now
     }
-    const isListed = !this.isPlacing && !this.isMoreComing()
+    waiting.isLate ||= this.isPlacing && loader.isListed && loader.left <= WAIT_FEW && now - waiting.gainedAt > WAIT_SERVER
+    const isListed = (!this.isPlacing || waiting.isLate) && !this.isMoreComing()
     const isCalm = isListed && !loader.isBusy && this.budget.queued === 0 && this.props.isSettled && (paths?.isSettled ?? true) && (!this.settings.grass || (grass?.isSettled ?? true))
     waiting.calm = isCalm ? waiting.calm + 1 : 0
     waiting.few += isListed && !loader.isUnplanned && !loader.isReading && loader.left <= WAIT_FEW ? passed : 0
@@ -1349,18 +1380,25 @@ export class MapScene {
       this.isBlind = isBlind
       this.drawLeaning(0, time, frameStart, 0)
     }
-    draw(views[0]!, true)
-    const isReady = !this.settings.grass || (this.grass?.isSettled ?? true)
-    if (isReady || ++waiting.frames > GLANCE_FRAMES) {
-      for (const view of views) draw(view, false)
-      waiting.glances!.shift()
-      waiting.frames = 0
-      waiting.drawn = -Infinity
+    try {
+      draw(views[0]!, true)
+      const isReady = !this.settings.grass || (this.grass?.isSettled ?? true)
+      if (isReady || ++waiting.frames > GLANCE_FRAMES) {
+        for (const view of views) draw(view, false)
+        waiting.glances!.shift()
+        waiting.frames = 0
+        waiting.drawn = -Infinity
+      }
+    } catch (error) {
+      // It only saves a stutter later. Without this, nothing would be drawn ever again.
+      console.error('Couldn’t look around the map before it is shown', error)
+      waiting.glances = []
+    } finally {
+      this.isGlancing = this.isFilming = false
+      this.isBlind = isBlind
+      occlusion.isOn = occludes
+      this.look({ position: position.toArray(), target: target.toArray(), fov, roll })
     }
-    this.isGlancing = this.isFilming = false
-    this.isBlind = isBlind
-    occlusion.isOn = occludes
-    this.look({ position: position.toArray(), target: target.toArray(), fov, roll })
   }
 
   private propSettings() {
@@ -1528,6 +1566,8 @@ export class MapScene {
     const loader = new PropLoader(client, this.props, field, this.caps, this.shared, this.settings.textureSize, this.memoryBudget, this.renderer, this.budget, this.warmup, onProgress)
     this.loader = loader
     this.isPlacing = true
+    this.hasGround = false
+    this.server = entities ? 'asking' : null
     if (this.settings.wholeMap) this.beginWaiting()
     if (this.hasMotion) {
       loader.motion = new MotionLayer(loader, this.props, loader.lights, this.environment.movingShadows)
@@ -1609,6 +1649,8 @@ export class MapScene {
         if (this.loader === loader) {
           onProblem('Some roads, rails or grass could not be read from the game files.')
         }
+      }).then(() => {
+        if (this.loader === loader) this.hasGround = true
       }),
     ])
     if (this.loader === loader) {
@@ -1626,6 +1668,7 @@ export class MapScene {
         }
       }
       this.isPlacing = false
+      if (entities) this.server = 'here'
       await loader.idle()
     }
   }

@@ -49,6 +49,8 @@ export interface SignedIn {
 export interface ServerConnection {
   readonly state: Readonly<Ref<ConnectionState>>
   call<T>(name: string, read: (reader: Reader) => T, write?: (writer: Writer) => void, timeout?: number): Promise<T>
+  /** Asks the same thing about many at once. Gives the answers in order, without those the server doesn't answer, and never waits for them. */
+  callAll<T>(name: string, read: (reader: Reader) => T, writes: ((writer: Writer) => void)[]): Promise<T[]>
   /** For calls that have no answer. */
   send(name: string, write?: (writer: Writer) => void): void
   /** Every message with this name. `isNews` when nobody asked for it. Returns the function that stops listening. */

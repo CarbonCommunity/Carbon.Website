@@ -7,6 +7,7 @@ import { closeMemory, openMemory } from '../../control-panel/map3d/render/memory
 import { Navigation, type Pose, type Side } from '../../control-panel/map3d/render/navigation'
 import { outfit } from '../../control-panel/map3d/outfit'
 import type { PlayerState } from '../../control-panel/map3d/render/player'
+import type { WaitProgress } from '../../control-panel/map3d/render/wait-progress'
 import { type HeldShape, Shapes } from '../../control-panel/map3d/render/shapes'
 import { flySettings, viewerSettings, walkSettings } from '../../control-panel/map3d/settings'
 import type { MapWorldInfo, Monument, SplatType } from '../../control-panel/map3d/world/map-data'
@@ -199,7 +200,7 @@ export class EditorView {
   constructor(
     container: HTMLElement,
     private readonly editor: Editor,
-    readonly events: { onLoad: (text: string, done: number, total: number) => void; /** How far all of the map is (0 to 1) while people wait for it. */ onWait: (part: number | null) => void; onProblem: (text: string) => void; onLost: () => void; onTurn: (heading: number, pitch: number) => void; onWalk: (isOn: boolean) => void; onAim: (text: string) => void; onPace: (pace: number) => void; onNoclip: (isOn: boolean) => void; onPlayer: (state: PlayerState) => void }
+    readonly events: { onLoad: (text: string, done: number, total: number) => void; /** How far all of the map is while people wait for it. */ onWait: (progress: WaitProgress | null) => void; onProblem: (text: string) => void; onLost: () => void; onTurn: (heading: number, pitch: number) => void; onWalk: (isOn: boolean) => void; onAim: (text: string) => void; onPace: (pace: number) => void; onNoclip: (isOn: boolean) => void; onPlayer: (state: PlayerState) => void }
   ) {
     const graphics = () => viewerSettings({ ...editor.graphics, fog: editor.view.fog })
     this.scene = new MapScene(container, graphics(), openMemory())
