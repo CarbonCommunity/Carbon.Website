@@ -5,7 +5,7 @@ import type { Editor } from '../editor'
 import type { Vec3 } from '../format/world-file'
 import type { MapDocument } from '../model/document'
 import { heightOf } from '../model/grids'
-import { namedOn } from '../model/named'
+import { namedOn, UNNAMED } from '../model/named'
 import { noteName, notesIn } from '../model/notes'
 import { routeKind, type RouteKind } from '../model/routes'
 import { MapPicture } from '../terrain/map-picture'
@@ -88,7 +88,7 @@ export function fromAbove({ document, prefabs, selected }: Editor, isSea: MapFro
       // Worked out again only when something was placed or taken away.
       places: computed(() => {
         void map.revision.value
-        return namedOn(map, prefabs).map(({ label, position }) => ({ label: label === 'Monument' ? NAMELESS : label, position }))
+        return namedOn(map, prefabs).map(({ label, position }) => ({ label: label === UNNAMED ? NAMELESS : label, position }))
       }),
       paths: computed(() => {
         void map.revision.value

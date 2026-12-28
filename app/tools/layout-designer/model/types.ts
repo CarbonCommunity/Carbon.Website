@@ -351,6 +351,9 @@ export interface TooltipModifier {
   fromMiddle?: boolean
 }
 
+/** What a tooltip says at first. */
+export const NEW_TOOLTIP: TooltipModifier = { text: 'Tooltip' }
+
 /** What a row or column does with the width or height of its items. */
 export type ItemSizing =
   /** As they are drawn. */

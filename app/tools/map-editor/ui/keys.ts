@@ -13,9 +13,9 @@ export interface KeyGroup {
 /** The keys of commands go to the group of what they are about, after the ones that are always there. */
 export function withCommands(commands: Commands): KeyGroup[] {
   const out = new Map(KEY_GROUPS.map((x) => [x.name, { ...x, keys: [...x.keys] }]))
-  for (const { key, kind, name, about } of commands.all.value) {
+  for (const { id, key, kind, name, about } of commands.all.value) {
     if (!key) continue
-    const group = kind === 'Tool' ? 'Tools' : kind
+    const group = id.startsWith('tool-') ? 'Tools' : kind
     if (!out.has(group)) out.set(group, { name: group, keys: [] })
     out.get(group)!.keys.push([key, about ? `${name}. ${about}` : name])
   }

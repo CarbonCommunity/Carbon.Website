@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { hasGraphic } from '../../model/elements/modifiers'
-import type { DesignerElement, DraggableModifier, ElementModifiers, TooltipModifier, Vec2 } from '../../model/types'
+import { NEW_TOOLTIP, type DesignerElement, type DraggableModifier, type ElementModifiers, type TooltipModifier, type Vec2 } from '../../model/types'
 import { update } from '../../state/edit'
 import CheckInput from './CheckInput.vue'
 import ColorField from './ColorField.vue'
@@ -12,6 +12,17 @@ import SelectInput from './SelectInput.vue'
 import TextInput from './TextInput.vue'
 
 const props = defineProps<{ element: DesignerElement }>()
+
+type Position = NonNullable<TooltipModifier['position']>
+const POSITIONS: Record<Position, string> = {
+  Auto: 'Where there is room',
+  Top: 'Above',
+  TopLeft: 'Above, to the left',
+  Bottom: 'Below',
+  Left: 'Left',
+  Right: 'Right',
+}
+const positions = Object.entries(POSITIONS).map(([value, label]) => ({ value: value as Position, label }))
 
 const modifiers = computed<ElementModifiers>(() => props.element.modifiers ?? {})
 const set = (patch: { [K in keyof ElementModifiers]: ElementModifiers[K] | null }) => update(props.element.id, { modifiers: patch })
@@ -31,20 +42,13 @@ const isUsed = computed(() => (['cursor', 'keyboard', 'tooltip', 'clickThrough',
     <CheckInput :value="!!modifiers.keyboard" label="Take the keyboard" hint="Players can’t move while it is open. Inputs can do that by themselves, only while someone types." @change="set({ keyboard: $event })" />
 
     <template v-if="hasGraphic(element)">
-      <CheckInput :value="!!modifiers.tooltip" label="Tooltip" hint="Shows a text while the mouse is on it." @change="set({ tooltip: $event ? { text: 'Tooltip' } : null })" />
+      <CheckInput :value="!!modifiers.tooltip" label="Tooltip" hint="Shows a text while the mouse is on it." @change="set({ tooltip: $event ? { ...NEW_TOOLTIP } : null })" />
       <template v-if="modifiers.tooltip">
         <FieldRow label="Says"><TextInput :value="modifiers.tooltip.text" :lines="2" @change="setTooltip({ text: $event })" /></FieldRow>
         <FieldRow label="Where">
           <SelectInput
             :value="modifiers.tooltip.position ?? 'Auto'"
-            :options="[
-              { value: 'Auto', label: 'Where there is room' },
-              { value: 'Top', label: 'Above' },
-              { value: 'TopLeft', label: 'Above, to the left' },
-              { value: 'Bottom', label: 'Below' },
-              { value: 'Left', label: 'Left' },
-              { value: 'Right', label: 'Right' },
-            ]"
+            :options="positions"
             @change="setTooltip({ position: $event === 'Auto' ? undefined : $event })"
           />
         </FieldRow>

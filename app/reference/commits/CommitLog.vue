@@ -120,7 +120,7 @@ const status = computed(() => {
   if (state.value !== 'ready' || !update.value) return 'Asking GitHub for new commits'
   const { failed, skipped } = update.value
   if (failed.length) return `GitHub didn’t answer for ${failed.join(', ')}. ${history.value.commits.length ? 'New commits may be missing.' : 'It allows 60 requests an hour, so try again later.'}`
-  if (skipped) return `${plural(skipped, 'branch').replace(/branchs$/, 'branches')} left out, GitHub allows 60 requests an hour`
+  if (skipped) return `${plural(skipped, 'branch', 'branches')} left out, GitHub allows 60 requests an hour`
   return isPartial.value ? 'The newest 300 commits of each repository, from GitHub' : 'Up to date with GitHub'
 })
 

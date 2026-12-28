@@ -1,0 +1,22 @@
+/** What the examples in site/public/layout-designer/examples.json are called, by their id. They are here so they can be translated. */
+export const EXAMPLE_NAMES: Record<string, { name: string; hint: string }> = {
+  panel: { name: 'Panel', hint: 'A solid box. The last one is see-through over the box behind it.' },
+  text: { name: 'Text', hint: 'Font, size, color and nine ways to align.' },
+  container: { name: 'Container', hint: 'An invisible box. Select it in the tree to move all four chips at once.' },
+  button: { name: 'Button', hint: 'Runs a console command when a player clicks it. The caption is a text inside it.' },
+  input: { name: 'Input field', hint: 'Sends what the player types to a command. The second one hides the letters.' },
+  countdown: { name: 'Countdown', hint: 'Counts from 120 to 0 on the player’s screen. %TIME_LEFT% shows the time.' },
+  'fill-url': { name: 'Image from a URL', hint: 'Any https PNG or JPG. The panel color tints it.' },
+  'fill-sprite': { name: 'Rust sprite', hint: 'An image that ships with Rust, tinted three ways. A wrong path can crash the player’s game.' },
+  'fill-itemicon': { name: 'Item icon', hint: 'The inventory icon of an item, by item id. This one is the Tool Cupboard.' },
+  'fill-steamavatar': { name: 'Steam avatar', hint: 'A player’s avatar, by SteamID64.' },
+  'fill-imagedb': { name: 'Image database', hint: 'An image the plugin loads once at startup and shows by name.' },
+  outline: { name: 'Outline', hint: 'A colored copy behind the shape. Works as a glow on text or a shadow on panels.' },
+  border: { name: 'Border', hint: 'A frame inside the panel, with its own width and color.' },
+  'drag-slot': { name: 'Drag and drop', hint: 'Drag the orange chip between the two wells. A slot only takes chips with the same filter.' },
+  'layout-stack': { name: 'Stack', hint: 'The container places its children. Reorder them in the tree, resize one to resize all.' },
+  'repeat-list': { name: 'Repeating list', hint: 'You draw one row. The list fills in the others.' },
+  'scroll-list': { name: 'Scrolling list', hint: 'More rows than fit, so the container scrolls.' },
+  'showcase-welcome': { name: 'Welcome window', hint: 'Images, fonts, buttons and a countdown in one window.' },
+  'all-examples': { name: 'All examples in tabs', hint: 'Every example as a page of one tab view.' },
+}

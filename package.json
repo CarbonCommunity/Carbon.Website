@@ -8,9 +8,10 @@
   "scripts": {
     "dev": "nuxt dev",
     "host": "nuxt dev --host",
-    "build": "nuxt build",
+    "build": "node scripts/build.mjs",
     "preview": "wrangler dev -c .output/server/wrangler.json --persist-to node_modules/.cache/wrangler --port 4173",
     "check": "nuxt typecheck",
+    "i18n": "node scripts/i18n.mjs",
     "sync": "dotnet run --project sync --",
     "clips": "node scripts/clips/record.mjs",
     "clips:check": "node scripts/clips/check.mjs",

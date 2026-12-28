@@ -1,3 +1,4 @@
+import type { Language } from '../../../lib/languages'
 import { isWindows } from '../../rust-files/plain-picker'
 
 /** The installer of the newest Carbon Suite. The Carbon Suite workflow puts it in every release under this name. */
@@ -172,6 +173,8 @@ export interface DesktopApp {
   steamName(id: string): Promise<string | null>
   /** How far something is, from 0 to 1, for the button in the taskbar. Null when nothing is going on. */
   setProgress(part: number | null): void
+  /** Restarts the app in another language. */
+  setLanguage(id: Language): void
   readonly test: MapTests
   /** In bytes, of the computer and of its best graphics card (0 when Windows doesn't say). Not in versions of the app before it could. */
   readonly memory?: { all: number; graphics: number }

@@ -105,7 +105,7 @@ const hints = computed(() => {
     !version.trim() && 'The version is missing.',
     !date.trim() ? 'The date is missing.' : !releaseDate(date, version) && 'The date can’t be read. Start it with the year, like 2026-12-03.',
     commitUrl.trim() !== '' && !link.value && 'The commit link isn’t a full link to one commit or comparison on GitHub, so the page won’t show it.',
-    empty > 0 && `${empty === 1 ? 'One change has' : `${empty} changes have`} no text and won’t be in the file.`,
+    empty > 0 && (empty === 1 ? 'One change has no text and won’t be in the file.' : `${empty} changes have no text and won’t be in the file.`),
   ].filter((hint): hint is string => !!hint)
 })
 

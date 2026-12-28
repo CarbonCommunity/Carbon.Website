@@ -1,4 +1,5 @@
 import MiniSearch from 'minisearch'
+import { wordsOf } from '../app/lib/words'
 import type { MadePage } from './content'
 import { addressOf, pageFiles, readPage } from './content'
 import { renderMarkdown } from './markdown'
@@ -24,7 +25,7 @@ function* sectionsOf(html: string) {
 
 /** The index the search window loads, as JSON for MiniSearch. */
 export async function buildSearchIndex(madePages: Record<string, MadePage[]>) {
-  const index = new MiniSearch({ fields: ['title', 'titles', 'text'], storeFields: ['title', 'titles'] })
+  const index = new MiniSearch({ fields: ['title', 'titles', 'text'], storeFields: ['title', 'titles'], tokenize: wordsOf })
   for (const file of pageFiles()) {
     if (madePages[file]) continue // Found by their names, from lib/lookup.data.ts
     const { html, page } = await renderMarkdown(readPage(file), file)

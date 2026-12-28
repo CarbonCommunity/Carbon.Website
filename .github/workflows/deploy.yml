@@ -67,6 +67,9 @@ jobs:
 
       - run: npm run check
 
+      # Fails when a translation lost a value or a link. Missing ones are fine, those texts stay English.
+      - run: npm run i18n
+
       - run: npm run build
 
       - uses: actions/configure-pages@983d7736d9b0ae728b81ab479565c72886d7745b # v5.0.0

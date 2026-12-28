@@ -34,7 +34,7 @@ export function useShots() {
     if (!main) return new Set()
     return showcase.marked.has(main.id) ? new Set(items.value.filter((x) => showcase.marked.has(x.id)).map((x) => x.id)) : new Set([main.id])
   })
-  const word = (count = 1) => `${showcase.isVideo ? 'scene' : 'shot'}${count === 1 ? '' : 's'}`
+  const word = (count = 1) => (showcase.isVideo ? (count === 1 ? 'scene' : 'scenes') : count === 1 ? 'shot' : 'shots')
 
   function setItems(name: string, next: Item[], nextFolders = folders.value, series = '') {
     const sorted = inOrder(next, nextFolders)

@@ -1,6 +1,7 @@
 import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { dirname, extname, join, normalize, sep } from 'node:path'
 import { app, net, type Session } from 'electron'
+import { language } from '../../app/lib/languages'
 import { serveMaker } from './map-maker'
 import { takeMap } from './map-test'
 import { serveMap } from './maps'
@@ -42,9 +43,20 @@ const POLICY = [
 
 const reply = (body: Uint8Array, type: string) => new Response(body as BodyInit, { headers: { 'Content-Type': type, 'Content-Security-Policy': POLICY, 'Access-Control-Allow-Origin': '*' } })
 
+/** A file of the page. In another language only those that differ are there once more. */
+async function readPage(dist: string, path: string) {
+  for (const folder of language === 'en' ? ['page'] : [join('languages', language), 'page']) {
+    const root = join(dist, folder)
+    const file = normalize(join(root, path))
+    if (!file.startsWith(root + sep)) return null
+    const bytes = await readFile(file).catch(() => null)
+    if (bytes) return bytes
+  }
+  return null
+}
+
 /** Serves the page out of the app, and keeps what it gets from the internet for when there is none. */
 export function serveFiles(session: Session, dist: string) {
-  const page = join(dist, 'page')
   session.protocol.handle('app', async (request) => {
     const { host, pathname, searchParams } = new URL(request.url)
     if (host === 'editor' && pathname.startsWith('/files/')) return serveMap(pathname.slice('/files/'.length), request)
@@ -55,13 +67,9 @@ export function serveFiles(session: Session, dist: string) {
       return file ? reply(file, TYPES[extname(pathname)] ?? 'text/plain; charset=utf-8') : new Response(null, { status: 404 })
     }
     if (host === 'editor' && pathname.startsWith('/workshop/')) return serveWorkshop(request.method, pathname.slice('/workshop/'.length), searchParams)
-    const path = normalize(join(page, pathname === '/' || pathname === '/steam' || pathname.startsWith('/tools/') ? 'index.html' : decodeURIComponent(pathname)))
-    if (host !== 'editor' || !path.startsWith(page + sep)) return new Response(null, { status: 404 })
-    try {
-      return reply(await readFile(path), TYPES[extname(path)] ?? 'application/octet-stream')
-    } catch {
-      return new Response(null, { status: 404 })
-    }
+    const path = pathname === '/' || pathname === '/steam' || pathname.startsWith('/tools/') ? 'index.html' : decodeURIComponent(pathname)
+    const file = host === 'editor' ? await readPage(dist, path) : null
+    return file ? reply(file, TYPES[extname(path)] ?? 'application/octet-stream') : new Response(null, { status: 404 })
   })
 
   const kept = join(app.getPath('userData'), 'kept')

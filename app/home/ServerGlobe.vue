@@ -32,7 +32,7 @@ const regions = computed(() =>
 )
 const link = computed(() => `/tools/server-browser/${region.value && `?region=${region.value}`}`)
 
-const count = (n: number, word: string) => `${n.toLocaleString('en')} ${word}${n === 1 ? '' : 's'}`
+const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en')} ${n === 1 ? one : many}`
 const countries = new Intl.DisplayNames(['en'], { type: 'region' })
 function countryName(code: string) {
   try {

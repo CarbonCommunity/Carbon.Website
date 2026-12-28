@@ -1,6 +1,7 @@
 import { computed, onUnmounted } from 'vue'
 import { useRoute as useCurrentRoute, useRouter } from 'vue-router'
 import { useNuxtApp } from '#app'
+import { href, pickedHref } from './languages'
 import type { PageData } from './page-data'
 
 export type { PageData }
@@ -25,7 +26,14 @@ export function useData() {
 /** Opens an address of this site, also when it is the one that is open. */
 export function useGo() {
   const router = useRouter()
-  return (href: string) => router.push({ ...router.resolve(href), force: true })
+  return (to: string) => {
+    const other = pickedHref(to)
+    if (other) return void location.assign(other)
+    const place = router.resolve(to)
+    // Some pages are only there in English, which is another build.
+    if (place.name === 'missing') return void location.assign(href(to))
+    return router.push({ ...place, force: true })
+  }
 }
 
 /** Runs once another page is on screen. */

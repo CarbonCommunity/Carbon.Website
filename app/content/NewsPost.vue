@@ -33,7 +33,8 @@ onMounted(() => {
     if (!photoOf(image)) continue
     image.tabIndex = 0
     image.setAttribute('role', 'button')
-    image.setAttribute('aria-label', `Open photo: ${image.alt}`)
+    const label = `Open photo: ${image.alt}`
+    image.setAttribute('aria-label', label)
   }
 })
 

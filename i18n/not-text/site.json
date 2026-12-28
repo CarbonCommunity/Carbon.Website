@@ -1,0 +1,253 @@
+{
+  "app/app.vue": [
+    "{title} · Carbon"
+  ],
+  "app/content/BootDiagram.vue": [
+    "Doorstop",
+    "Preloader",
+    "Startup",
+    "Bootstrap",
+    "Community",
+    " Skipped self-updating process as it's disabled in the config.",
+    " Initialized Carbon.Startup 3.0.0.0",
+    "Carbon.Bootstrap loaded.",
+    "Carbon 3.0.0.0 [2027.01.07.0] ... on Windows",
+    "- Loaded N hooks (N/N/N) from file 'Carbon.Hooks.Base.dll' in Nms",
+    " Batch completed! OSI on N plugins."
+  ],
+  "app/content/CarbonFolder.vue": [
+    "for-carbon for-minimal",
+    "for-carbon for-vanilla"
+  ],
+  "app/content/CatBeach.vue": [
+    "(prefers-reduced-motion: reduce)"
+  ],
+  "app/content/ConfigEditor.vue": [
+    "Enabled"
+  ],
+  "app/content/Downloads.vue": [
+    "Edge",
+    "Aux 01",
+    "Aux 02",
+    "Aux 03",
+    "Aux 04"
+  ],
+  "app/content/EditionLayers.vue": [
+    "Rust Dedicated Server"
+  ],
+  "app/content/EditionTable.vue": [
+    "RustPlugin, CovalencePlugin"
+  ],
+  "app/content/HelpMessage.vue": [
+    "**I want to:** {goal}",
+    "**What happens:** {actual}",
+    "**From the log:**\n{fence}\n{error}\n{fence}",
+    "**Tried:** {tried}",
+    "**c.version:** `{replace}`"
+  ],
+  "app/content/HookId.vue": [
+    "HookCaller.CallStaticHook({id}, __instance)"
+  ],
+  "app/content/HookKinds.vue": [
+    "Armchair",
+    " Hook conflict while calling 'OnChairComfort[3306666476]': {answers}"
+  ],
+  "app/content/LifecycleTimeline.vue": [
+    "Init",
+    "Loaded",
+    "Unload"
+  ],
+  "app/content/LuiPlayground.vue": [
+    "color-mix(in srgb, {color} {alpha}%, transparent)"
+  ],
+  "app/content/NewsPost.vue": [
+    "(prefers-reduced-motion: reduce)"
+  ],
+  "app/content/PluginShowcase.vue": [
+    "(prefers-reduced-motion: reduce)"
+  ],
+  "app/content/PluginStarter.vue": [
+    "Greeter",
+    "You"
+  ],
+  "app/content/SourceMap.vue": [
+    "Preloader",
+    "Startup",
+    "Bootstrap",
+    "Common",
+    "Compat",
+    "Test",
+    "Profiler",
+    "Modules",
+    "Proxy",
+    "Runner",
+    "Publicizer",
+    "Tests",
+    "Native"
+  ],
+  "app/content/StartScript.vue": [
+    "My Rust server",
+    "cd /d \"%~dp0\"",
+    "{steamcmd} +force_install_dir \"%~dp0.\" +login anonymous +app_update 258550 +quit",
+    "{steamcmd} +force_install_dir \"$PWD\" +login anonymous +app_update 258550 +quit",
+    "echo The server stopped and starts again in 10 seconds. Close this window to keep it off.",
+    "echo \"The server stopped and starts again in 10 seconds. Press Ctrl+C to keep it off.\"",
+    "timeout /t 10",
+    "goto start",
+    "bash ./carbon.sh",
+    "sleep 10"
+  ],
+  "app/content/SymbolTable.vue": [
+    "Aux 01",
+    "Aux 02",
+    "Aux 03",
+    "Aux 04"
+  ],
+  "app/content/TeamList.vue": [
+    "Raul",
+    "Death",
+    "Deathicated",
+    "Evora",
+    "Bubbafett",
+    "Goo",
+    "Patrette",
+    "Kulltero",
+    "Grimston",
+    "Farkas",
+    "Kopter",
+    "Hizen",
+    "Rust Admin Academy",
+    "Facepunch Studios"
+  ],
+  "app/content/UpdateChannels.vue": [
+    "Edge",
+    "Aux 01",
+    "Aux 02",
+    "Aux 03",
+    "Aux 04"
+  ],
+  "app/content/VitalPreview.vue": [
+    "Airdrop inbound",
+    "\tbackgroundColor: {background}",
+    "\tleftText: {left}, leftTextColor: {text}",
+    "\ttimeLeft: {total}",
+    "\trightText: {right}, rightTextColor: {text}"
+  ],
+  "app/content/pluginStarter.ts": [
+    "*"
+  ],
+  "app/content/ui/scenes.ts": [
+    "Welcome",
+    "Hi Raven.\nThe map wipes on Thursday at 18:00.",
+    "Close",
+    "Vote for night",
+    "Raven",
+    "Bolt",
+    "Old Greg",
+    "Mina",
+    "Tarkin",
+    "Pip",
+    "Sable",
+    "Juno",
+    "Kestrel",
+    "Online now",
+    "Hello from CUI",
+    "New event",
+    "Name",
+    "Scrap rush",
+    "Reward",
+    "Difficulty",
+    "Normal",
+    "Announce in chat",
+    "Assign all required field values.",
+    "The modal is valid.",
+    "Cancel",
+    "Confirm",
+    "Color Picker",
+    "January February March April May June July August September October November December",
+    "Date Picker",
+    "12 votes"
+  ],
+  "app/home/ServerGlobe.vue": [
+    "(prefers-reduced-motion: reduce)"
+  ],
+  "app/home/places.worker.ts": [
+    "*"
+  ],
+  "app/lib/prefs.ts": [
+    "Vanilla",
+    "Minimal"
+  ],
+  "app/lib/releases.ts": [
+    "*"
+  ],
+  "app/lib/report.ts": [
+    "*"
+  ],
+  "app/reference/api/read.ts": [
+    "*"
+  ],
+  "app/reference/changelog/releases.data.ts": [
+    "*",
+    "[{name} module](/modules/{slug}): ",
+    "{name} module: "
+  ],
+  "app/reference/commits/source.ts": [
+    "*"
+  ],
+  "app/reference/hooks/gameCode.ts": [
+    "*"
+  ],
+  "app/reference/hooks/hook.ts": [
+    "*"
+  ],
+  "app/reference/hooks/source.ts": [
+    "*"
+  ],
+  "app/reference/modules/read.ts": [
+    "Whitelist",
+    "Config"
+  ],
+  "app/shell/TopBar.vue": [
+    "Ctrl"
+  ],
+  "app/tools/server/PASSWORDS.md": [
+    "*"
+  ],
+  "desktop/src/files.ts": [
+    "*"
+  ],
+  "desktop/src/main.ts": [
+    "Carbon Map Editor"
+  ],
+  "desktop/src/map-test.ts": [
+    "Map Editor server"
+  ],
+  "desktop/src/old-data.ts": [
+    "*"
+  ],
+  "desktop/src/portable.ts": [
+    "Carbon Suite.exe",
+    "The app can't change {folder}",
+    "Looking for a new version: {status}",
+    "Looking for the signature of {version}: {status}",
+    "{version} isn't signed with the right key",
+    "Downloading {version}: {status}",
+    "The download of {version} is damaged",
+    "{version} came without {name}"
+  ],
+  "desktop/src/rust-server.ts": [
+    "app.port \"-1\"\n",
+    "Map test",
+    "Procedural Map"
+  ],
+  "desktop/src/server-home.ts": [
+    "*"
+  ],
+  "desktop/src/skins.ts": [
+    "*"
+  ],
+  "desktop/src/steam.ts": [
+    "Steam answered {status}"
+  ]
+}

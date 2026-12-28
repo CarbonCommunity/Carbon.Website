@@ -3,9 +3,12 @@ import { dirname, join } from 'node:path'
 import { addDevServerHandler, addServerHandler, addVitePlugin, defineNuxtModule } from '@nuxt/kit'
 import { eventHandler, getRequestHeader, setResponseHeader } from 'h3'
 import type { DevEnvironment, Plugin } from 'vite'
+import { isEnglishOnly } from '../app/lib/languages'
 import { addressOf, isPartial, pageFiles, readPage, root, siteDir, type MadePage } from './content'
 import { dataLoaders, runFile } from './data'
 import { writeFeed } from './feed'
+import { language } from './i18n/current'
+import { translations } from './i18n/plugin'
 import { markdownToVue, renderMarkdown } from './markdown'
 import { redirectFor, redirectPage, writeRedirects } from './redirects'
 import { buildSearchIndex } from './search'
@@ -21,14 +24,15 @@ export default defineNuxtModule({
   meta: { name: 'carbon-site' },
   async setup(_options, nuxt) {
     const isDev = nuxt.options.dev
-    const files = pageFiles()
+    const isEnglish = language === 'en'
+    const files = pageFiles().filter((file) => isEnglish || !isEnglishOnly(addressOf(file)))
     // The scripts in sync/ and scripts/ write these. Everything made from them has to be read again.
     if (isDev) nuxt.options.watch.push(...readdirSync(join(root, 'data')).map((name) => join(root, 'data', name)))
 
     // ---------- Pages made from data ----------
     // Each one is a JSON file. The page itself is the same for all of them, so the browser only gets it once.
     const made: Record<string, MadePage[]> = {}
-    const madeDir = join(root, 'node_modules/.cache/carbon-pages')
+    const madeDir = join(root, 'node_modules/.cache/carbon-pages', language)
     const madeFiles = new Set<string>()
     for (const file of files.filter((x) => x.includes('[slug]'))) {
       const { module, files: sources } = await runFile<{ default: { paths: () => MadePage[] } }>(`${siteDir}/${file.replace(/\.md$/, '.paths.ts')}`)
@@ -65,6 +69,7 @@ export default defineNuxtModule({
 
     // ---------- What Vite has to know ----------
     addVitePlugin(markdownPages(isDev, () => nuxt.callHook('restart')), { prepend: true })
+    if (!isEnglish) addVitePlugin(translations({ language }))
     addVitePlugin(dataLoaders())
     addVitePlugin(searchIndex(() => buildSearchIndex(made)))
 
@@ -86,6 +91,8 @@ export default defineNuxtModule({
     nuxt.hook('nitro:init', (nitro) => {
       nitro.options.prerender.routes = [...addresses, '/404', ...madeAddresses.map((x) => `/_data${x}.json`)]
       nitro.hooks.hook('prerender:done', async () => {
+        // Old addresses, the feed and the list of pages are only there once, in the English build.
+        if (!isEnglish) return
         const { publicDir } = nitro.options.output
         await Promise.all([writeRedirects(publicDir), writeFeed(publicDir, hostname), writeSitemap(publicDir, hostname, addresses)])
       })
@@ -101,7 +108,7 @@ async function checkLinks(files: string[], addresses: Set<string>) {
     const { links } = await renderMarkdown(readPage(file), file)
     for (const link of links) {
       const { pathname } = new URL(link, `http://site${addressOf(file)}`)
-      if (!/\.(?!html|md)\w+$/.test(pathname) && !addresses.has(pathname)) dead.push(`${file}: ${link}`)
+      if (!/\.(?!html|md)\w+$/.test(pathname) && !addresses.has(pathname) && !(language !== 'en' && isEnglishOnly(pathname))) dead.push(`${file}: ${link}`)
     }
   }
   if (dead.length) throw new Error(`These links lead nowhere:\n${dead.join('\n')}`)

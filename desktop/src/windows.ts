@@ -1,5 +1,6 @@
 import { join } from 'node:path'
 import { app, BrowserWindow, dialog, type IpcMainEvent, type IpcMainInvokeEvent, shell } from 'electron'
+import { href } from '../../app/lib/languages'
 import type { ToolId } from '../../app/tools/map-editor/model/desktop'
 import { ORIGIN } from './files'
 import { memoryArgument } from './memory'
@@ -82,7 +83,7 @@ function follow(url: string) {
     const { pathname, search, hash } = new URL(url)
     const id = IDS.find((x) => TOOLS[x].path === pathname)
     if (id) openTool(id, hash)
-    else void shell.openExternal(SITE + pathname + search + hash)
+    else void shell.openExternal(SITE + href(pathname + search + hash))
   } else if (url.startsWith('https://')) void shell.openExternal(url)
 }
 

@@ -3,11 +3,12 @@ import { parseCuiJson } from '../model/codegen'
 import { ELEMENT_TYPES } from '../model/elements/registry'
 import { defaultCanvas, type Example, type Layout, type LayoutData } from '../model/layout'
 import { currentLayoutId } from './document'
+import { EXAMPLE_NAMES } from './example-names'
 import { addLayout, layouts, persist, replaceFolder, switchLayout } from './layouts'
 
 // Layouts coming in and going out: files, the clipboard and the examples.
 
-const EXAMPLES_FOLDER = 'Examples'
+export const EXAMPLES_FOLDER = 'Examples'
 
 export const exportJson = (items: Layout[]) => {
   const out = items.map(({ name, folder, data }) => ({ name, ...(folder ? { folder } : {}), data }))
@@ -60,7 +61,8 @@ export function importJson(text: string): string {
   const added = good.map((x) => addLayout(typeof x.name === 'string' ? x.name : 'Imported layout', x.data, typeof x.folder === 'string' ? x.folder : undefined))
   switchLayout(added.at(-1)!.id)
   const skipped = items.length - good.length
-  return `Added ${added.length === 1 ? `“${added[0].name}”` : `${added.length} layouts`}.${skipped ? ` ${skipped} couldn’t be read.` : ''}`
+  const result = added.length === 1 ? `Added “${added[0].name}”.` : `Added ${added.length} layouts.`
+  return skipped ? `${result} ${skipped} couldn’t be read.` : result
 }
 
 // ---------- Examples ----------
@@ -71,8 +73,9 @@ export function loadExamples(): Promise<Example[]> {
   pending ??= fetch('/layout-designer/examples.json')
     .then((response) => {
       if (!response.ok) throw new Error(`The server answered with ${response.status}`)
-      return response.json() as Promise<Example[]>
+      return response.json() as Promise<Omit<Example, 'name' | 'hint'>[]>
     })
+    .then((found) => found.map((x) => ({ ...x, ...EXAMPLE_NAMES[x.id] })))
     .catch((error) => {
       pending = null
       throw error

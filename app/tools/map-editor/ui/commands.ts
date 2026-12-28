@@ -3,7 +3,7 @@ import { type Component, computed, shallowReactive } from 'vue'
 /**
  * Something the editor can do. One line adds it everywhere: to the search (Ctrl K), to a menu, to the list of keys, and its key works.
  *
- *     editor.commands.add({ id: 'mirror', name: 'Mirror', kind: 'Edit', menu: 'Edit', key: 'Shift M', run: () => mirror() })
+ *     editor.commands.add({ id: 'mirror', name: 'Mirror', kind: 'Edit', menu: 'edit', key: 'Shift M', run: () => mirror() })
  *
  * `add` gives back what takes it away again, for parts of the editor that come and go.
  */
@@ -12,7 +12,7 @@ export interface Command {
   name: string
   /** What it belongs to, shown small next to it. */
   kind: string
-  /** The column of the menu it goes into: File, Edit, Selected, Windows (the panels, and View with them) or Help. Without one only the search and its key know it. */
+  /** The column of the menu it goes into: file, edit, selected, windows (the panels, and view with them) or help. Without one only the search and its key know it. */
   menu?: string
   /** As people read it: "Shift M", "Ctrl Alt 3", "F8", "[". Keys the editor has already are still free with another of Ctrl, Shift and Alt. */
   key?: string

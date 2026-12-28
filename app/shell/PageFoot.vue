@@ -1,8 +1,10 @@
 <script setup lang="ts">
 import { useData, useRoute } from '../lib/page'
 import { computed } from 'vue'
+import { language } from '../lib/languages'
 import { isCurrent } from '../lib/path'
 import { prefs } from '../lib/prefs'
+import { reportTranslation } from '../lib/report'
 import { sidebars } from '../nav'
 
 const route = useRoute()
@@ -27,6 +29,7 @@ const edit = computed(() => frontmatter.value.source ?? `https://github.com/Carb
       Something wrong or unclear? <a :href="edit" target="_blank" rel="noopener">Change this page</a> or
       <a href="https://discord.gg/carbonmod" target="_blank" rel="noopener">tell us on Discord</a>.
     </p>
+    <p v-if="language !== 'en'">This page was translated with AI. <button type="button" @click="reportTranslation">Report a translation</button> that is wrong or could be better.</p>
   </footer>
 </template>
 
@@ -70,7 +73,7 @@ p {
   font-size: 14.5px;
 }
 
-p a {
+p :is(a, button) {
   text-decoration: underline;
   text-underline-offset: 3px;
 }

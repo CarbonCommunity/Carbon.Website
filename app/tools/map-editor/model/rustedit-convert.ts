@@ -26,9 +26,11 @@ export interface OldCounts {
   isLocked: boolean
 }
 
+export type MovedId = 'objects' | 'wires' | 'blocks' | 'npcs' | 'npc-settings' | 'npc-routes' | 'vehicles' | 'loot' | 'shops' | 'pictures' | 'bradley' | 'cargo' | 'things'
+
 /** What moved, and what couldn't, with the objects it is about. */
 export interface MoveReport {
-  moved: { name: string; count: number; keys: number[] }[]
+  moved: { id: MovedId; name: string; count: number; keys: number[] }[]
   left: { text: string; keys: number[] }[]
 }
 
@@ -546,19 +548,19 @@ export function changeFor(document: MoveSource, itemOf: (name: string) => number
   for (const [object, change] of options) logic.push({ ...(known.get(object) ?? { key: document.nextKey(), kind: 'options', object }), ...change })
   const taken = [...named.filter((x) => TAKEN.includes(x.name)), ...second.filter((x) => x.data).map((x) => x.map)]
 
-  const note = (name: string, n: number, keys: Iterable<number> = []) => n && moved.push({ name, count: n, keys: [...keys] })
-  note('Objects', placed.length, placed)
-  note('Wires', wires, wired)
-  note('Building blocks', blocks.length, blocks)
-  note('NPCs', npcs.length, npcs)
-  note('Settings of NPCs', presets.size, settled)
-  note('Routes of NPCs', routes.size, walkers)
-  note('Vehicles', vehicles.length, vehicles)
-  note('Loot lists', loots.size, filled)
-  note('Shops', shops.size, sellers)
-  note('Pictures on signs', signs.length, signs)
-  note('Bradley routes', patrols.length)
-  note('Cargo ship route', Number(hasShip))
+  const note = (id: MovedId, name: string, n: number, keys: Iterable<number> = []) => n && moved.push({ id, name, count: n, keys: [...keys] })
+  note('objects', 'Objects', placed.length, placed)
+  note('wires', 'Wires', wires, wired)
+  note('blocks', 'Building blocks', blocks.length, blocks)
+  note('npcs', 'NPCs', npcs.length, npcs)
+  note('npc-settings', 'Settings of NPCs', presets.size, settled)
+  note('npc-routes', 'Routes of NPCs', routes.size, walkers)
+  note('vehicles', 'Vehicles', vehicles.length, vehicles)
+  note('loot', 'Loot lists', loots.size, filled)
+  note('shops', 'Shops', shops.size, sellers)
+  note('pictures', 'Pictures on signs', signs.length, signs)
+  note('bradley', 'Bradley routes', patrols.length)
+  note('cargo', 'Cargo ship route', Number(hasShip))
 
   if (patrols.some((x) => x.hasMore)) tell('The places Bradley stops to look around, and more than one on the same route. One drives there and looks around all along it.')
   if (crowded.length) tell(`${count(crowded.length, 'wire', 'wires')} into a socket that already has one. Only one fits.`, crowded)

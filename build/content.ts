@@ -2,6 +2,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import matter from 'gray-matter'
 import type { Frontmatter } from '../app/lib/page-data'
+import { translateLine } from './i18n/pages'
 
 // The folder of a build differs from the one of this file, so nothing here goes by import.meta.url alone.
 export const root = fileURLToPath(new URL('..', import.meta.url))
@@ -28,7 +29,7 @@ export function newsPosts() {
     .filter((file) => /^news\/[^/]+\//.test(file))
     .map((file) => {
       const frontmatter = matter(readPage(file)).data as Frontmatter
-      return { url: addressOf(file), frontmatter, date: new Date(frontmatter.date) }
+      return { url: addressOf(file), frontmatter: { ...frontmatter, title: translateLine(frontmatter.title, file), description: translateLine(frontmatter.description, file) } as Frontmatter, date: new Date(frontmatter.date) }
     })
     .sort((a, b) => b.date.getTime() - a.date.getTime())
 }

@@ -16,7 +16,7 @@ const title = computed(() => {
 </script>
 
 <template>
-  <button type="button" class="star" :aria-pressed="isMarked" :aria-label="`${isMarked ? 'Take' : 'Keep'} ${titleOf(path)} ${isMarked ? 'out of' : 'with'} the favourites`" :title="title" @click="toggleFavourite(path)"><Star :size="15" /></button>
+  <button type="button" class="star" :aria-pressed="isMarked" :aria-label="isMarked ? `Take ${titleOf(path)} out of the favourites` : `Keep ${titleOf(path)} with the favourites`" :title="title" @click="toggleFavourite(path)"><Star :size="15" /></button>
 </template>
 
 <style scoped>

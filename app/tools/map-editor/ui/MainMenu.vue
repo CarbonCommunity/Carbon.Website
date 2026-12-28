@@ -75,10 +75,10 @@ onBeforeUnmount(() => removeEventListener('pointerdown', away, true))
   position: absolute;
   z-index: 40;
   top: 37px;
-  left: 55px;
+  left: var(--strip);
   display: grid;
-  grid-template-columns: 220px 222px 232px 220px 214px;
-  max-width: calc(100% - 55px);
+  grid-template-columns: minmax(220px, max-content) minmax(222px, max-content) minmax(232px, max-content) minmax(220px, max-content) minmax(214px, max-content);
+  max-width: calc(100% - var(--strip));
   max-height: calc(100% - 37px);
   overflow-y: auto;
   border: solid var(--line-strong);
@@ -193,6 +193,9 @@ hr {
 .foot {
   display: flex;
   grid-column: 1 / -1;
+  /* The columns are as wide as what is in them, not as this line. */
+  width: 0;
+  min-width: 100%;
   align-items: center;
   gap: 7px;
   height: 32px;
@@ -209,8 +212,8 @@ hr {
 
 @media (max-width: 1500px) {
   .main-menu {
-    left: 53px;
-    grid-template-columns: 199px 205px 214px 205px 206px;
+    left: calc(var(--strip) - 2px);
+    grid-template-columns: minmax(199px, max-content) minmax(205px, max-content) minmax(214px, max-content) minmax(205px, max-content) minmax(206px, max-content);
   }
 
   h2,

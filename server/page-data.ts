@@ -10,7 +10,7 @@ export default defineEventHandler(async (event) => {
   const path = decodeURIComponent(event.path.split('?')[0]!).slice('/_data/'.length)
   if ((import.meta.prerender || import.meta.dev) && /^[\w-]+\/[\w.-]+\.json$/.test(path)) {
     try {
-      return JSON.parse(await readFile(join(process.cwd(), 'node_modules/.cache/carbon-pages', path), 'utf8'))
+      return JSON.parse(await readFile(join(process.cwd(), 'node_modules/.cache/carbon-pages', process.env.SITE_LANGUAGE || 'en', path), 'utf8'))
     } catch {
       // Not a page. Answered below.
     }

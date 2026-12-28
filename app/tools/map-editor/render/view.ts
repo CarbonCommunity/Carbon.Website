@@ -2542,8 +2542,8 @@ export class EditorView {
     const { points } = this
     if (!document) return
     if (route.isDrawing && points.length > 1) {
-      const { settings, name } = ROUTES[route.kind]
-      const path: MapPathItem = { ...settings, key: document.nextKey(), name: nextName(document.paths.values(), name), nodes: this.lineOf(points) }
+      const { settings } = ROUTES[route.kind]
+      const path: MapPathItem = { ...settings, key: document.nextKey(), name: nextName(document.paths.values(), PATH_NAMES[route.kind]), nodes: this.lineOf(points) }
       if (isLoop(path.nodes)) path.start = path.end = false
       document.edit(`Draw ${ROUTES[route.kind].label.toLowerCase()}`, () => {
         this.fitLand(path)
@@ -2809,6 +2809,8 @@ class GhostPlace {
   }
 }
 
+/** What the game calls them. A number comes after it. */
+const PATH_NAMES = { ring: 'Road', road: 'Road', trail: 'Road', rail: 'Rail', river: 'River' }
 const SPAWN_COLORS = { trees: '#4fd06a', ore: '#ffb43c', animals: '#ff6d8a' }
 const NONE: ReadonlySet<number> = new Set()
 /** With more objects selected, their wires aren't shown. */

@@ -28,7 +28,7 @@ function type(e: Event) {
     <input type="text" :aria-label="`${label} as numbers or hex`" title="Red, green, blue and opacity from 0 to 1. Hex and 0 to 255 work too." :value="writeChannels(value)" spellcheck="false" @change="type" @keydown.enter="($event.target as HTMLInputElement).blur()" />
   </FieldRow>
   <FieldRow label="Opacity" plain>
-    <input type="range" min="0" max="1" step="0.01" :aria-label="`Opacity of ${label.toLowerCase()}`" :value="value.a" @input="emit('change', { ...value, a: ($event.target as HTMLInputElement).valueAsNumber })" />
+    <input type="range" min="0" max="1" step="0.01" :aria-label="`Opacity of ${label}`" :value="value.a" @input="emit('change', { ...value, a: ($event.target as HTMLInputElement).valueAsNumber })" />
     <div class="amount"><NumberInput :value="Math.round(value.a * 100)" :min="0" :max="100" label="Opacity in percent" @change="emit('change', { ...value, a: $event / 100 })" /></div>
   </FieldRow>
 </template>

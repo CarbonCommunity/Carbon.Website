@@ -1,4 +1,5 @@
 import { computed, reactive, ref, shallowRef, watch } from 'vue'
+import { language } from '../../../lib/languages'
 
 /** Where the editor's panels are. The map fills everything, they lie on top along its edges, unless it is fitted between them. Only their rectangles change, so nothing in them starts over when one is moved. */
 export type WindowId = 'tool' | 'prefabs' | 'shots' | 'objects' | 'map' | 'graphics' | 'clothes' | 'keys' | 'check' | 'reports' | 'share' | 'test' | 'places' | 'models' | 'demos'
@@ -34,8 +35,9 @@ export const TITLE = 32
 /** The groups along the top, the tools at the left and the line at the bottom, each with the line around it. */
 const TOP = 37
 const FOOT = 27
-const STRIP = 55
-const SMALL_STRIP = 53
+/** As wide as the longest name of a tool. */
+export const STRIP = { en: 55, de: 68, fr: 68, es: 68, ru: 86, zh: 55 }[language]
+const SMALL_STRIP = STRIP - 2
 /** Phones have the tools along the bottom. */
 const LOW_STRIP = 47
 const EDGE = 48

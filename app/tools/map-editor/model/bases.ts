@@ -140,6 +140,7 @@ export class Bases {
     // The command takes a name in one word.
     const name = prefab.name.trim().replace(/[\\/:*?"<>|\s]+/g, '-') || 'base'
     downloadText(`${name}.json`, text, 'application/json')
-    this.editor.tell(`Saved ${counted(count, 'part')}. Put it into ${FOLDER}, then type /paste ${name}${left ? `. ${counted(left, 'object')} stayed behind, as servers don’t have them by themselves` : ''}`, 9000)
+    const saved = `Saved ${counted(count, 'part')}. Put it into ${FOLDER}, then type /paste ${name}`
+    this.editor.tell(left ? `${saved}. ${counted(left, 'object')} stayed behind, as servers don’t have them by themselves` : saved, 9000)
   }
 }

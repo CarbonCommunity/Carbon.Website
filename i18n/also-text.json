@@ -1,0 +1,19 @@
+{
+  "app/content/CarbonFolder.vue": ["Settings for winhttp.dll. Set enabled = false to start Rust once without Carbon.", "carbon.sh has Rust load this file, and it loads Carbon."],
+  "app/content/ConfigEditor.vue": ["The file should start with {"],
+  "app/content/SymbolTable.vue": ["set"],
+  "app/reference/commits/CommitLog.vue": ["commits", "people"],
+  "app/reference/modules/ModulePage.vue": ["anyone", "owners", "developers", " and "],
+  "app/tools/control-panel/files/csharp.ts": ["hook", "loop", "block"],
+  "app/tools/control-panel/map3d/keys.ts": ["faster", "up", "slower", "light", "walk", "run", "jump", "crouch", "clothes", "noclip", "fly", "zoom"],
+  "app/tools/control-panel/sections/EntityPanel.vue": ["nothing", "tilted"],
+  "app/tools/control-panel/sections/Entities.vue": ["there"],
+  "app/tools/layout-designer/ui/DockNode.vue": [" and "],
+  "app/tools/layout-designer/ui/PreviewMenu.vue": ["connecting"],
+  "app/tools/layout-designer/ui/addItems.ts": ["pages"],
+  "app/tools/map-editor/compare/compare.ts": ["there", "yes", "no"],
+  "app/tools/map-editor/guide/lessons.ts": ["foundation"],
+  "app/tools/map-editor/model/zones.ts": ["radiation", "comfort", "messages"],
+  "app/tools/map-editor/ui/hints.ts": ["blocks", "build", "cancel", "clear", "close", "clothes", "crouch", "delete", "done", "duplicate", "faster", "finish", "jump", "light", "materials", "more", "noclip", "run", "size", "skins", "slower", "slowly", "smooth", "soften", "stop", "turn", "up", "walk", "width", "zoom"],
+  "app/tools/profiler/MetricTable.vue": ["same"]
+}

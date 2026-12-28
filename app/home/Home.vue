@@ -8,7 +8,7 @@ import Editions from './Editions.vue'
 import ServerGlobe from './ServerGlobe.vue'
 import ReleaseLine from '../content/ReleaseLine.vue'
 
-const shownTools = tools.filter((tool) => tool.text !== 'Changelog Generator')
+const shownTools = tools.filter((tool) => tool.link !== '/tools/changelog-generator/')
 </script>
 
 <template>

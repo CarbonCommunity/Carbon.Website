@@ -62,7 +62,7 @@ export function placesOn(editor: Editor): Place[] {
   if (!document) return []
   const { prefabs } = editor
   const out: Place[] = []
-  const add = (x: Omit<Place, 'small' | 'score'>) => out.push({ ...x, small: x.name.replace(/^(Go to|Select (the only|all [\d,]+)) /, '').toLowerCase(), score: 0 })
+  const add = (called: string, x: Omit<Place, 'small' | 'score'>) => out.push({ ...x, small: called.toLowerCase(), score: 0 })
   const counts = new Map<number, number>()
   for (const { key, prefab, category, position } of document.objects.values()) {
     counts.set(prefab, (counts.get(prefab) ?? 0) + 1)
@@ -70,12 +70,13 @@ export function placesOn(editor: Editor): Place[] {
     const path = prefabs.pathOf(prefab)
     // Not every map file calls them monuments.
     if (!isMarker && !(path && categoryOf(path) === 'Monument')) continue
-    add({ id: `at ${key}`, name: `Go to ${isMarker ? category : readableName(path!)}`, kind: isMarker ? 'Name on the map' : 'Monument', note: gridSquare(position, document.size), icon: MapPin, run: () => editor.focus(position, 220) })
+    const called = isMarker ? category : readableName(path!)
+    add(called, { id: `at ${key}`, name: `Go to ${called}`, kind: isMarker ? 'Name on the map' : 'Monument', note: gridSquare(position, document.size), icon: MapPin, run: () => editor.focus(position, 220) })
   }
   for (const path of document.paths.values()) {
     const kind = routeKind(path)
     const isRoute = kind !== 'other' && kind !== 'powerline'
-    add({ id: `at ${path.key}`, name: `Go to ${path.name}`, kind: routeLabel(kind), icon: Route, color: routeColor(kind), run: () => {
+    add(path.name, { id: `at ${path.key}`, name: `Go to ${path.name}`, kind: routeLabel(kind), icon: Route, color: routeColor(kind), run: () => {
       if (isRoute) {
         editor.tool.value = 'paths'
         editor.route.key = path.key
@@ -83,11 +84,12 @@ export function placesOn(editor: Editor): Place[] {
       editor.focus(path.nodes[path.nodes.length >> 1], 200)
     } })
   }
-  for (const note of notesIn(document.logic.values())) add({ id: `at ${note.key}`, name: `Go to ${noteName(note)}`, kind: 'Note', note: gridSquare(note.position, document.size), icon: StickyNote, color: note.color, run: () => lookAtNote(editor, note) })
+  for (const note of notesIn(document.logic.values())) add(noteName(note), { id: `at ${note.key}`, name: `Go to ${noteName(note)}`, kind: 'Note', note: gridSquare(note.position, document.size), icon: StickyNote, color: note.color, run: () => lookAtNote(editor, note) })
   for (const [prefab, count] of counts) {
     const path = prefabs.pathOf(prefab)
     if (!path) continue
-    add({ id: `all ${prefab}`, name: `Select ${count === 1 ? 'the only' : `all ${count.toLocaleString('en-US')}`} ${readableName(path)}`, kind: 'On the map', icon: ListChecks, run: () => {
+    const called = readableName(path)
+    add(called, { id: `all ${prefab}`, name: count === 1 ? `Select the only ${called}` : `Select all ${count.toLocaleString('en-US')} ${called}`, kind: 'On the map', icon: ListChecks, run: () => {
       editor.tool.value = 'select'
       editor.selection.value = new Set([...document.objects.values()].filter((x) => x.prefab === prefab).map((x) => x.key))
       editor.focusSelection()

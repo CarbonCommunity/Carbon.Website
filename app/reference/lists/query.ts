@@ -1,6 +1,7 @@
 import { nextTick, onBeforeUnmount, onMounted } from 'vue'
 import { useRouter } from 'vue-router'
 import { replaceAddress } from '../../lib/address'
+import { plainPath } from '../../lib/languages'
 
 /**
  * Keeps filters in the address, so a filtered list can be linked to.
@@ -38,7 +39,7 @@ export function useQuery(read: (params: URLSearchParams) => void) {
 
     if (isStep) {
       isOwn = true
-      router.push({ path: page, query: Object.fromEntries(params), force: true, state: { keepScroll: true } }).finally(() => (isOwn = false))
+      router.push({ path: plainPath(page), query: Object.fromEntries(params), force: true, state: { keepScroll: true } }).finally(() => (isOwn = false))
     } else {
       replaceAddress(page + search)
     }

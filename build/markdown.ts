@@ -10,6 +10,10 @@ import attrsPlugin from 'markdown-it-attrs'
 import containerPlugin from 'markdown-it-container'
 import { bundledLanguages, createHighlighter, type LanguageInput, type ShikiTransformer } from 'shiki'
 import type { Frontmatter, PageData } from '../app/lib/page-data'
+import { language } from './i18n/current'
+import { translatePage } from './i18n/pages'
+import { translateLinks } from './i18n/plugin'
+import { words } from './i18n/words'
 import { isPartial, siteDir } from './content'
 
 const THEME = 'vesper'
@@ -45,7 +49,7 @@ const permalink = anchor.permalink.linkInsideHeader({
   symbol: '&ZeroWidthSpace;',
   renderAttrs: (slug, state) => {
     const index = state.tokens.findIndex((token) => token.attrGet('id') === slug)
-    return { 'aria-label': `Permalink to "${state.tokens[index + 1]!.content}"` }
+    return { 'aria-label': `${words.permalink} "${state.tokens[index + 1]!.content}"` }
   },
 })
 
@@ -114,7 +118,7 @@ const fence: Rule = (tokens, index) => {
     ],
   })
   const active = token.meta?.isActive ? ' active' : ''
-  return `<div class="language-${lang}${active}"><button title="Copy Code" class="copy"></button><span class="lang">${lang}</span>${code}</div>\n`
+  return `<div class="language-${lang}${active}"><button title="${words.copy}" class="copy"></button><span class="lang">${lang}</span>${code}</div>\n`
 }
 
 // ---------- ::: blocks ----------
@@ -135,11 +139,11 @@ function addContainers(md: MarkdownIt) {
       },
     })
 
-  note('tip', 'TIP')
-  note('info', 'INFO')
-  note('warning', 'WARNING')
-  note('danger', 'DANGER')
-  note('details', 'Details')
+  note('tip', words.tip)
+  note('info', words.info)
+  note('warning', words.warning)
+  note('danger', words.danger)
+  note('details', words.details)
 
   md.use(container, 'code-group', {
     render: (tokens: ReturnType<MarkdownIt['parse']>, index: number, _options: unknown, env: Env) => {
@@ -233,8 +237,12 @@ function createMarkdown() {
 
 const md = createMarkdown()
 
+/** What a page is made of, for finding its text. */
+export const pageTokens = (source: string, file: string) => md.parse(source, { file })
+
 /** `file` is the path in site/. */
-export async function renderMarkdown(source: string, file: string) {
+export async function renderMarkdown(original: string, file: string) {
+  const source = translatePage(original, file, (text) => pageTokens(text, file))
   await loadLanguages(source)
   const env: Env = { file }
   const html = md.render(source, env)
@@ -273,11 +281,11 @@ export async function markdownToVue(source: string, file: string) {
   const isPart = isPartial(file)
   return {
     page,
-    code: [
+    code: translateLinks([
       ...(isPart ? [] : [`<script>export default { page: JSON.parse(${JSON.stringify(JSON.stringify(page)).replaceAll('</', '<\\/')}) }</script>`]),
       ...withComponents(html, scripts.map((x) => x.content)),
       `<template>${isPart ? html : `<div>${html}</div>`}</template>`,
       ...styles.map((x) => x.content),
-    ].join('\n'),
+    ].join('\n'), language),
   }
 }

@@ -2,7 +2,7 @@
 import { computed, ref, shallowRef } from 'vue'
 import CopyButton from '../../content/CopyButton.vue'
 import CodeBlock from '../lists/CodeBlock.vue'
-import { exampleOf, isUnknown, articleFor, type HookBrief, type HookCall } from './hook'
+import { exampleOf, isUnknown, takesAn, type HookBrief, type HookCall } from './hook'
 import { gameCode } from './gameCode'
 
 const props = defineProps<{ hook: HookBrief }>()
@@ -65,8 +65,8 @@ async function loadCode() {
         <h4>What returning does</h4>
         <p v-if="call.behavior === 'Discarded'">Nothing. The result is ignored, so the method can be <code>void</code>.</p>
         <p v-else-if="call.behavior === 'Cancel'">Return anything except <code>null</code> and the game skips what it was about to do. Both <code>true</code> and <code>false</code> count. Return <code>null</code> to let it go ahead.</p>
-        <p v-else-if="call.behavior === 'Override'">Return {{ articleFor(call.returns) }} <code>{{ call.returns }}</code> and the game takes it as the result and skips its own code. Return <code>null</code> to let the game decide.</p>
-        <p v-else-if="call.behavior === 'Modify'">Return {{ articleFor(call.returns) }} <code>{{ call.returns }}</code> to replace the value the game is working with. The game then carries on with yours. Return <code>null</code> to leave it as it is.</p>
+        <p v-else-if="call.behavior === 'Override'">Return {{ takesAn(call.returns) ? 'an' : 'a' }} <code>{{ call.returns }}</code> and the game takes it as the result and skips its own code. Return <code>null</code> to let the game decide.</p>
+        <p v-else-if="call.behavior === 'Modify'">Return {{ takesAn(call.returns) ? 'an' : 'a' }} <code>{{ call.returns }}</code> to replace the value the game is working with. The game then carries on with yours. Return <code>null</code> to leave it as it is.</p>
         <p v-else>Carbon’s data doesn’t say. Return nothing until you have read the game code or tested it.</p>
 
         <template v-if="call.parameters.length">

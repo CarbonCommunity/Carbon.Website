@@ -168,12 +168,13 @@ export function buildStarter(preset: LayoutPreset): LayoutData {
   return builder.data
 }
 
-export const STARTERS: { id: LayoutPreset; name: string; hint: string }[] = [
-  { id: 'default', name: 'Window', hint: 'A title, some text and an OK button' },
-  { id: 'confirm', name: 'Question', hint: 'Yes or no, before something happens' },
-  { id: 'menu', name: 'Menu', hint: 'Buttons that run commands' },
-  { id: 'tabbed', name: 'Menu with tabs', hint: 'Two pages and the buttons to switch' },
-  { id: 'list', name: 'List', hint: 'One row you design, repeated for every entry' },
-  { id: 'hud', name: 'Status bar', hint: 'Stays on screen while people play' },
-  { id: 'empty', name: 'Blank', hint: 'Nothing on it yet' },
-]
+/** What a new layout is called. The class of the plugin gets that name, so it stays the same in every language. */
+export const LAYOUT_NAMES: Record<LayoutPreset, string> = {
+  empty: 'Layout',
+  default: 'Window',
+  confirm: 'Question',
+  menu: 'Menu',
+  tabbed: 'Menu with tabs',
+  list: 'List',
+  hud: 'Status bar',
+}

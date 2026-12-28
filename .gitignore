@@ -3,6 +3,7 @@ bin
 obj
 .env
 .nuxt
+.nuxt-*
 .output
 site/public/data/commits.json
 .vs

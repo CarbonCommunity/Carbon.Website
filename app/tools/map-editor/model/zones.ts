@@ -234,8 +234,7 @@ export function movedTo(zone: MapZone, x: number, z: number, heightAt: HeightAt)
 
 const npcName = (prefab: string) => ZONE_NPCS.find((x) => x.prefab === prefab)?.name ?? 'NPCs'
 
-/** What a zone does, for lists. */
-export function zoneText({ rules, radiation, comfort, temperature, target, npcs, enter, leave, status, map }: MapZone) {
+function partsOf({ rules, radiation, comfort, temperature, target, npcs, enter, leave, status, map }: MapZone) {
   const parts = ZONE_RULES.filter((x) => rules.includes(x.id)).map((x) => x.short)
   if (radiation) parts.push('radiation')
   if (comfort) parts.push('comfort')
@@ -244,10 +243,15 @@ export function zoneText({ rules, radiation, comfort, temperature, target, npcs,
   if (npcs?.count) parts.push(`${npcs.count} ${npcName(npcs.prefab).toLowerCase()}`)
   if (!parts.length && (enter || leave)) parts.push('messages')
   if (!parts.length && (status || map !== 'none')) parts.push('only its name')
-  const text = parts.join(', ')
+  return parts
+}
+
+/** What a zone does, for lists. */
+export function zoneText(zone: MapZone) {
+  const text = partsOf(zone).join(', ')
   return text ? text[0].toUpperCase() + text.slice(1) : 'Does nothing yet'
 }
-export const doesNothing = (zone: MapZone) => zoneText(zone) === 'Does nothing yet'
+export const doesNothing = (zone: MapZone) => !partsOf(zone).length
 
 // ---------- The file ----------
 

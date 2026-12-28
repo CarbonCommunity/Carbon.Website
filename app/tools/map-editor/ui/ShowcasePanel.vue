@@ -18,7 +18,8 @@ const { data, logo, name, set, setQuality, scene, folders, current, picks, word,
 void askQuality(editor)
 const quality = computed(() => QUALITIES.find((x) => x.id === showcase.quality)!)
 
-const tabs = computed(() => [['item', `${current.value ? 'This' : 'New'} ${word()}`], ['all', 'For all'], ['file', 'File']] as const)
+const itemTab = () => (showcase.isVideo ? (current.value ? 'This scene' : 'New scene') : current.value ? 'This shot' : 'New shot')
+const tabs = computed(() => [['item', itemTab()], ['all', 'For all'], ['file', 'File']] as const)
 const textOf = (event: Event) => (event.target as HTMLInputElement).value
 const isOn = (event: Event) => (event.target as HTMLInputElement).checked
 

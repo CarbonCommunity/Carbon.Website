@@ -44,10 +44,10 @@ function anchorTo(next: Rect) {
 const nudge = (sides: number[], x: number, y: number) => sides.forEach((side) => (offset[side] = Math.round(offset[side] + (side % 2 ? y : x))))
 
 const HANDLES = [
-  { name: 'upper left', sides: [0, 3], cursor: 'nwse-resize' },
-  { name: 'upper right', sides: [2, 3], cursor: 'nesw-resize' },
-  { name: 'lower left', sides: [0, 1], cursor: 'nesw-resize' },
-  { name: 'lower right', sides: [2, 1], cursor: 'nwse-resize' },
+  { name: 'The upper left corner', sides: [0, 3], cursor: 'nwse-resize' },
+  { name: 'The upper right corner', sides: [2, 3], cursor: 'nesw-resize' },
+  { name: 'The lower left corner', sides: [0, 1], cursor: 'nesw-resize' },
+  { name: 'The lower right corner', sides: [2, 1], cursor: 'nwse-resize' },
 ]
 const WHOLE = [0, 1, 2, 3]
 
@@ -125,7 +125,7 @@ const typed = (list: Rect, side: number, event: Event) => {
         type="button"
         class="handle"
         :style="{ ...box.corners[i], cursor: handle.cursor }"
-        :aria-label="`The ${handle.name} corner. Resize with the arrow keys`"
+        :aria-label="`${handle.name}. Resize with the arrow keys`"
         @pointerdown.prevent="drag($event, handle.sides)"
         @keydown="press($event, handle.sides)"
       />

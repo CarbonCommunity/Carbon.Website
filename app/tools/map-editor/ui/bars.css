@@ -65,7 +65,7 @@
 
 .map-editor .workspace > .top .logo {
   justify-content: center;
-  width: 55px;
+  width: var(--strip, 55px);
   color: #ff5b38;
 }
 
@@ -181,7 +181,7 @@
 
 @container workspace (max-width: 1500px) {
   .map-editor .workspace > .top .logo {
-    width: 53px;
+    width: calc(var(--strip, 55px) - 2px);
   }
 }
 
@@ -249,7 +249,7 @@
   left: 0;
   display: flex;
   flex-direction: column;
-  width: 55px;
+  width: var(--strip, 55px);
   overflow: hidden auto;
   border-right: 1px solid var(--edge);
   background: var(--glass);
@@ -321,7 +321,7 @@
 
 @container workspace (max-width: 1500px) {
   .map-editor .workspace > .strip {
-    width: 53px;
+    width: calc(var(--strip, 55px) - 2px);
   }
 
   .map-editor .workspace > .strip button {
@@ -358,7 +358,7 @@
   }
 
   .map-editor .workspace > .strip button {
-    width: 55px;
+    width: var(--strip, 55px);
     height: 46px;
   }
 }
@@ -383,7 +383,7 @@
   z-index: 1;
   right: 0;
   bottom: 0;
-  left: 55px;
+  left: var(--strip, 55px);
   display: flex;
   justify-content: space-between;
   height: 27px;
@@ -558,7 +558,7 @@
 
 @container workspace (max-width: 1500px) {
   .map-editor .workspace > .line {
-    left: 53px;
+    left: calc(var(--strip, 55px) - 2px);
   }
 }
 

@@ -44,6 +44,7 @@ const desktop: DesktopApp = {
   },
   showDownload: () => ipcRenderer.send('show-download'),
   setProgress: (part) => ipcRenderer.send('progress', part),
+  setLanguage: (language) => ipcRenderer.send('set-language', language),
   test: {
     onChange: (listener) => {
       ipcRenderer.removeAllListeners('test')
