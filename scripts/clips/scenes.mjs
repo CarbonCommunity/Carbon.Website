@@ -37,6 +37,12 @@ async function undo(page, times) {
   }
 }
 
+/** Where a block is in the round menu, which has them in the order of the panel. */
+const sliceOf = (page, name) => page.run(`
+  const at = [...document.querySelectorAll('.build-panel .blocks button')].findIndex((x) => x.getAttribute('aria-label') === ${JSON.stringify(name)})
+  const { x, y, width, height } = document.querySelectorAll('.build-wheel .slice')[at].getBoundingClientRect()
+  return [x + width / 2, y + height / 2]`)
+
 /** The list of a select isn't part of the page, so this picks without opening it. */
 const choose = (page, selector, text) => page.run(`
   const it = document.querySelector(${JSON.stringify(selector)})
@@ -194,6 +200,62 @@ export const SCENES = {
       await wait(1200)
     },
     after: (page) => undo(page, 3),
+  },
+  build: {
+    shows: ['BuildPanel.vue', 'BuildWheel.vue', 'BuildHand.vue', ...BARS],
+    before: async (page) => {
+      await tidy(page)
+      await page.click(tool('build'))
+      await page.until(`document.querySelector('.build-panel .blocks .game-icon[style*="blob:"]')`, { what: 'the building blocks' })
+      // An empty island is the same every time.
+      await page.click([TOOL_PANEL + ' button', 'New base by itself'])
+      await wait(4000)
+      // The last one that was picked is remembered.
+      await page.click([TOOL_PANEL + ' .looks button', 'Stone'])
+      await page.click([TOOL_PANEL + ' button[aria-label="Foundation"]'])
+      await page.click(tool('select'))
+      await page.move([560, 380])
+      await page.wheel(-120)
+      await wait(800)
+    },
+    run: async (page) => {
+      page.step('Pick Build', 'A')
+      await page.point(tool('build'))
+      await page.click(tool('build'))
+      await wait(500)
+      page.step('Click to put a foundation down')
+      await page.focus({ at: [560, 390], r: 300 })
+      await page.click([560, 450])
+      await wait(400)
+      await page.click([560, 320])
+      await wait(500)
+      page.step('Open the game’s menu with a right click')
+      await page.click([560, 400], { button: 'right' })
+      await wait(500)
+      await page.focus('.build-wheel')
+      await page.click(await sliceOf(page, 'Wall'))
+      await wait(400)
+      page.step('Change the material with Q and E', 'E')
+      await page.key('e')
+      await wait(350)
+      await page.key('e')
+      await wait(400)
+      page.step('Build on')
+      for (const at of [[560, 305], [495, 410], [622, 410]]) {
+        await page.click(at)
+        await wait(350)
+      }
+      await page.move([330, 560])
+      await page.focus()
+      await wait(1200)
+    },
+    after: async (page) => {
+      await tidy(page)
+      await page.run(`[...document.querySelectorAll('button')].find((x) => x.textContent.trim() === 'Back to the map').click()`)
+      await wait(600)
+      await page.run(`[...document.querySelectorAll('button')].find((x) => /^(Don’t save|Drop|Discard)/.test(x.textContent.trim()))?.click()`)
+      await wait(3000)
+    },
   },
   roads: {
     shows: ['PathsPanel.vue', ...BARS],
