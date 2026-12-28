@@ -125,7 +125,7 @@ function remove(x: CustomPrefab) {
       </nav>
       <div class="end">
         <template v-if="tab === 'own'">
-          <button type="button" class="import" title="Prefabs somebody shared, bases of the CopyPaste plugin, and prefabs and monuments made with RustEdit: ZIP, .asset, or .prefab with all files next to it" :disabled="isReading" @click="input?.click()"><LoaderCircle v-if="isReading" class="spin" :size="13" /><Upload v-else :size="13" /> Import</button>
+          <button type="button" class="import" title="Prefabs somebody shared, bases of the CopyPaste plugin or copied in Rust itself (.data), and prefabs and monuments made with RustEdit: ZIP, .asset, or .prefab with all files next to it" :disabled="isReading" @click="input?.click()"><LoaderCircle v-if="isReading" class="spin" :size="13" /><Upload v-else :size="13" /> Import</button>
           <input ref="input" type="file" :accept="PREFAB_FILES" multiple hidden @change="importFiles" />
         </template>
         <small v-else-if="prefabs.isKnown.value" class="count">{{ found.length.toLocaleString('en-US') }}</small>
@@ -140,7 +140,7 @@ function remove(x: CustomPrefab) {
     <template v-else>
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
       <AddedNotes v-if="added.length" class="added" :added="added" @close="added = []" />
-      <div v-if="!customPrefabs.length && !isReading" class="empty"><p>Select some objects on the map and choose “Save as prefab”. They show up here, ready to be placed on any map.</p><p>Bases of the CopyPaste plugin work too, and prefabs and monuments made with RustEdit. Drop their files here.</p></div>
+      <div v-if="!customPrefabs.length && !isReading" class="empty"><p>Select some objects on the map and choose “Save as prefab”. They show up here, ready to be placed on any map.</p><p>Bases of the CopyPaste plugin and those copied in Rust itself work too, and prefabs and monuments made with RustEdit. Drop their files here.</p></div>
       <ul v-else-if="customPrefabs.length" class="own">
         <li v-for="x in ownFound" :key="x.id">
           <button type="button" :aria-pressed="isOwnChosen(x)" @click="editor.choose(x)" @pointerdown="dragPrefab($event, editor, () => editor.take(x))"><span class="picture"><PrefabThumb :custom="x" :thumbnails="thumbnails" :icon="Box" /></span><strong :title="x.name">{{ x.name }}</strong><small>{{ x.objects.length.toLocaleString('en-US') }} {{ x.objects.length === 1 ? 'object' : 'objects' }}{{ x.land ? ', with land' : '' }}</small></button>

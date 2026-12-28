@@ -55,6 +55,15 @@
     "Decor",
     "Gray"
   ],
+  "app/tools/map-editor/model/copypaste/rust-file.ts": [
+    "Placeholder",
+    "Debugging",
+    "Disabled",
+    "Broken",
+    "Busy",
+    "Protected",
+    "Transferring"
+  ],
   "app/tools/map-editor/model/copypaste/write.ts": [
     "Open",
     "On"

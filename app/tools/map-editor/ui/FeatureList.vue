@@ -14,7 +14,7 @@ const FEATURES: { name: string; clip: ClipName; icon: Component; can: string[] }
   { name: 'Shape the land', clip: 'shape', icon: Shovel, can: ['Brushes for beaches, terraces and rain', 'Stamps of mountains, canyons and lakes', 'Height maps in and out, as PNG or RAW'] },
   { name: 'Paint it', clip: 'paint', icon: Brush, can: ['Ground, biomes, topology and water', 'Holes for caves and tunnels', 'See where trees, ore and animals spawn'] },
   { name: 'Place anything', clip: 'place', icon: Package, can: ['Every prefab of the game, with its picture', 'Scatter, snap, line up and break apart', 'Edit your own prefabs, also from RustEdit'] },
-  { name: 'Build bases', clip: 'build', icon: Hammer, can: ['With the game’s round menu, on foot or from above', 'Every material and skin, and what the upkeep is', 'Open bases from CopyPaste, and save them for it'] },
+  { name: 'Build bases', clip: 'build', icon: Hammer, can: ['With the game’s round menu, on foot or from above', 'Every material and skin, and what the upkeep is', 'Open bases from CopyPaste or copied in Rust itself, and save them for CopyPaste'] },
   { name: 'Draw roads, rails and rivers', clip: 'roads', icon: Route, can: ['Click along the way, and close loops', 'The land evens out and is painted to fit', 'Move any point later, and the rest follows'] },
   { name: 'Bring it to life with Carbon', clip: 'logic', icon: Cable, can: ['Routes for the cargo ship and Bradleys', 'Wires, loot, shops and respawn times', 'Your pictures on signs, and Steam skins'] },
   { name: 'See it like in the game', clip: 'see', icon: Eye, can: ['Rust’s own models, fire and smoke', 'Walk around in sun, rain, storms or snow', 'Test it in Rust itself, in the Windows app'] },

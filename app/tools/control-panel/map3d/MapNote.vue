@@ -26,6 +26,8 @@ defineExpose({ show })
   position: absolute;
   z-index: 2;
   top: 14px;
+  width: max-content;
+  max-width: min(520px, 100vw - 24px);
   transform: translateX(-50%);
   pointer-events: none;
 }
@@ -38,7 +40,8 @@ defineExpose({ show })
   font-size: 12px;
   line-height: 1.4;
   font-variant-numeric: tabular-nums;
-  white-space: nowrap;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .note-enter-active,
