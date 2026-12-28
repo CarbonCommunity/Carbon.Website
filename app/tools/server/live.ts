@@ -80,6 +80,15 @@ export interface LiveEntityRecord {
   block: LiveBlock | null
   isDead: boolean
   isWounded: boolean
+  /** What a vehicle lost of its health. Null for one that is whole, for everything else, and where Carbon doesn't say it yet. */
+  damage: LiveDamage | null
+}
+
+/** How much is left of a vehicle, from 0 to 1. */
+export interface LiveDamage {
+  health: number
+  /** The same for its weak spots, which only the patrol helicopter has. */
+  spots: number[]
 }
 
 /** What there is to a building block besides its skin, which is the prefab that is shown. */
@@ -127,8 +136,10 @@ export type LiveRecord =
 /** In the order of the server's numbers. */
 const TYPES = ['start', 'refused', 'look', 'item', 'cellStart', 'cellDone', 'cellGone', 'entity', 'moved', 'walked', 'gone', 'effect', 'cost'] as const satisfies LiveRecord['type'][]
 
-const BITS = { parent: 1, scale: 2, person: 4, dead: 8, wounded: 16, block: 32, wallpaper: 64 }
+const BITS = { parent: 1, scale: 2, person: 4, dead: 8, wounded: 16, block: 32, wallpaper: 64, damage: 128 }
 const TURN = 32767
+/** A byte that says how much is left of something. */
+const WHOLE = 255
 
 const decoder = new TextDecoder()
 
@@ -164,6 +175,7 @@ export function readLive(message: Uint8Array, take: (record: LiveRecord) => void
     const [parts, color] = bits & BITS.block ? [places(), uint32()] : [[], 0]
     return { parts, color, wallpaper: bits & BITS.wallpaper ? [paper(), paper()] : null }
   }
+  const share = () => byte() / WHOLE
 
   while (at < message.length) {
     const type = TYPES[byte()]
@@ -201,6 +213,7 @@ export function readLive(message: Uint8Array, take: (record: LiveRecord) => void
           block: block(bits),
           isDead: (bits & BITS.dead) !== 0,
           isWounded: (bits & BITS.wounded) !== 0,
+          damage: bits & BITS.damage ? { health: share(), spots: Array.from({ length: byte() }, share) } : null,
         })
         break
       }
@@ -259,13 +272,13 @@ export class LiveRecordWriter {
         to.uint32(record.cell)
         break
       case 'entity': {
-        const { parent, scale, person, block } = record
+        const { parent, scale, person, block, damage } = record
         const hasParts = !!block && (block.parts.length > 0 || block.color > 0)
         this.id(record.id)
         to.uint32(record.cell)
         to.uint32(record.look)
         to.uint32(record.shown)
-        this.byte((parent ? BITS.parent : 0) | (scale !== 1 ? BITS.scale : 0) | (person ? BITS.person : 0) | (record.isDead ? BITS.dead : 0) | (record.isWounded ? BITS.wounded : 0) | (hasParts ? BITS.block : 0) | (block?.wallpaper ? BITS.wallpaper : 0))
+        this.byte((parent ? BITS.parent : 0) | (scale !== 1 ? BITS.scale : 0) | (person ? BITS.person : 0) | (record.isDead ? BITS.dead : 0) | (record.isWounded ? BITS.wounded : 0) | (hasParts ? BITS.block : 0) | (block?.wallpaper ? BITS.wallpaper : 0) | (damage ? BITS.damage : 0))
         to.uint32(record.flags)
         this.place(record.place)
         if (parent) {
@@ -288,6 +301,11 @@ export class LiveRecordWriter {
         for (const { skin, rotation } of block?.wallpaper ?? []) {
           to.uint64(BigInt(skin))
           to.float(rotation)
+        }
+        if (damage) {
+          this.share(damage.health)
+          this.byte(damage.spots.length)
+          for (const spot of damage.spots) this.share(spot)
         }
         break
       }
@@ -327,6 +345,10 @@ export class LiveRecordWriter {
 
   private byte(value: number) {
     this.to.bytes(Uint8Array.of(value))
+  }
+
+  private share(value: number) {
+    this.byte(Math.round(value * WHOLE))
   }
 
   private int16(value: number) {

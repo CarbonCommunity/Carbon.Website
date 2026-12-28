@@ -1,5 +1,5 @@
 import type { AssetFile, AssetObject, AssetSource } from '../asset-source'
-import type { EntityLooks } from '../entity-state'
+import type { DamageLook, EntityLooks } from '../entity-state'
 import { type Motion, toggleOf } from './motion'
 import type { PPtr } from './serialized-file'
 
@@ -47,6 +47,13 @@ interface Switch {
   told: { animator: bigint; name: string; on: number; off: number } | null
 }
 
+/** Smoke and fire of a damaged vehicle. */
+interface Damage extends DamageLook {
+  /** GameObjects that come with it. */
+  wakes: bigint[]
+  plays: bigint[]
+}
+
 interface Rotor {
   blades: bigint | null
   bladeMeshes: bigint[]
@@ -54,6 +61,8 @@ interface Rotor {
   blurMesh: bigint | null
   /** Which way its axle points on the helicopter. */
   axle: Triple
+  /** It has no engine to switch off, as the patrol helicopter only ever flies. */
+  isAlwaysOn?: boolean
 }
 
 /** Everything in a prefab that goes by the state of its entity. */
@@ -62,6 +71,7 @@ export interface Switches {
   /** Levers and valves, which turn to one of two places. */
   levers: { transform: bigint; flags: number; on: any; off: any; hasPosition: boolean }[]
   rotors: Rotor[]
+  damage: Damage[]
   scripted: Set<bigint>
   /** What the prefab looks like it is when nobody says anything, as flags. */
   plain: number
@@ -74,6 +84,33 @@ const CLASS_PARTICLESYSTEM = 198
 const FLAG_ON = 2
 /** Degrees a second. Much faster, and a few pictures a second make it look like it stands still or turns back. */
 const ROTOR_SPEED = 900
+
+/**
+ * How much health is left when the smoke or fire in a field of a vehicle's script starts, and when what is worse takes its place. The client knows
+ * that and its files don't say it. Those of the scrap helicopter are from https://www.corrosionhour.com/rust-scrap-transport-helicopter/, the rest is a guess.
+ */
+const DAMAGE: Record<string, [most: number, above: number]> = {
+  tailDamageLight: [0.7, 0.65],
+  tailDamageHeavy: [0.65, -1],
+  mainEngineDamageLight: [0.5, 0.35],
+  mainEngineDamageHeavy: [0.35, -1],
+  fxLightDamage: [0.75, 0.5],
+  fxMediumDamage: [0.5, 0.25],
+  fxMediumDamageInstLight: [0.5, 0.25],
+  fxHeavyDamage: [0.25, -1],
+  fxHeavyDamageInstLight: [0.25, -1],
+  heavyDamageLights: [0.25, -1],
+}
+/** The same for each weak spot of the patrol helicopter. What comes once it's destroyed adds to the rest, as there is nothing in it for the engine. */
+const SPOT_DAMAGE: Record<string, [most: number, above: number]> = { damagedEffect: [0.5, -1], destroyedEffect: [0, -1] }
+
+/** Modules of cars have theirs without a script that says so, but with these at the end of their names. */
+const NAMED_DAMAGE: [RegExp, most: number, above: number][] = [
+  [/_damage_light$/i, 0.75, 0.5],
+  [/_damage_medium$/i, 0.5, 0.25],
+  [/_damage_severe$/i, 0.25, 0],
+  [/_destroyed$/i, 0, -1],
+]
 
 /** The game writes them down twice: as Unity does, and by these numbers in the client's files. */
 const BAKED: Record<number, [Kind, isOn?: boolean]> = {
@@ -130,15 +167,42 @@ function pointersIn(value: any, out: Set<bigint>, depth = 0) {
 
 /** Null for a prefab that always looks the same. */
 export async function readSwitches(db: AssetSource, file: AssetFile, root: AssetObject): Promise<Switches | null> {
-  const out: Switches = { list: [], levers: [], rotors: [], scripted: new Set(), plain: 0 }
+  const out: Switches = { list: [], levers: [], rotors: [], damage: [], scripted: new Set(), plain: 0 }
   const pointed = new Set<bigint>()
+  /** GameObject → what holds the particle systems below it. */
+  const holders = new Map<bigint, bigint>()
   const particles = new Set<bigint>()
 
-  const read = async (transform: bigint, info: AssetObject, isRoot: boolean) => {
+  const burnAt = (id: bigint, spot: number | null, most: number, above: number) => {
+    const known = out.damage.find((x) => x.spot === spot && x.most === most && x.above === above)
+    const one = known ?? { spot, most, above, wakes: [], plays: [] }
+    if (!known) out.damage.push(one)
+    ;(file.getObject(id)?.classID === CLASS_GAMEOBJECT ? one.wakes : one.plays).push(id)
+  }
+  const burn = (data: any, fields: typeof DAMAGE, spot: number | null) => {
+    for (const [name, [most, above]] of Object.entries(fields)) {
+      const id = ownId(data[name])
+      if (id !== null) burnAt(id, spot, most, above)
+    }
+  }
+  const transformOf = async (pointer: PPtr | null | undefined) => {
+    const found = file.getObject(ownId(pointer) ?? 0n)
+    return found ? ownId((await file.read(found)).m_Component?.[0]?.component) : null
+  }
+
+  const read = async (transform: bigint, owner: bigint, name: string, info: AssetObject, isRoot: boolean) => {
     if (info.classID === CLASS_PARTICLESYSTEM) return void particles.add(info.pathID)
     if (info.classID !== CLASS_MONOBEHAVIOUR) return
     const script = await db.scriptName(file, info)
-    if (script === 'ParticleSystemContainer') return void particles.add(info.pathID)
+    if (script === 'ParticleSystemContainer') {
+      holders.set(owner, info.pathID)
+      const named = NAMED_DAMAGE.find(([ending]) => ending.test(name))
+      if (named) {
+        burnAt(info.pathID, null, named[1], named[2])
+        pointed.add(info.pathID)
+      }
+      return void particles.add(info.pathID)
+    }
     if (script.startsWith('EntityFlag_') && script !== 'EntityFlag_TOD') {
       const data = await file.read(info)
       if (!isEnabled(data) || !Number(data.runClientside ?? 1)) return
@@ -169,9 +233,18 @@ export async function readSwitches(db: AssetSource, file: AssetFile, root: Asset
       if (isEnabled(data)) out.levers.push({ transform, flags: bits(data.targetFlag) || FLAG_ON, on: data.on, off: data.off, hasPosition: !!Number(data.usePosition) })
       return
     }
+    // Sparks of a code lock that someone breaks.
+    if (script === 'ModularCarCodeLockVisuals') return pointersIn(await file.read(info), pointed)
     if (!isRoot) return
     const data = await file.read(info)
     pointersIn(data, pointed)
+    burn(data, DAMAGE, null)
+    for (const [i, spot] of (data.weakspots ?? []).entries()) burn(spot, SPOT_DAMAGE, i)
+    if ('mainRotor_blur' in data) {
+      for (const [rotor, blur, axle] of [[data.mainRotor, data.mainRotor_blur, [0, 1, 0]], [data.tailRotor, data.tailRotor_blur, [1, 0, 0]]] as [PPtr, PPtr, Triple][])
+        out.rotors.push({ blades: await transformOf(rotor), bladeMeshes: [], blur: await transformOf(blur), blurMesh: null, axle, isAlwaysOn: true })
+      return
+    }
     if (!('mainRotorBladesBone' in data)) return
     const list = (x: any) => (x ?? []).map(ownId).filter((id: bigint | null) => id !== null)
     out.rotors.push(
@@ -186,9 +259,10 @@ export async function readSwitches(db: AssetSource, file: AssetFile, root: Asset
     const owner = ownId(transform.m_GameObject)
     const own = owner === null ? undefined : file.getObject(owner)
     if (!own) return
-    for (const { component } of (await file.read(own)).m_Component ?? []) {
+    const { m_Name: name, m_Component: components } = await file.read(own)
+    for (const { component } of components ?? []) {
       const found = component.m_FileID === 0 ? file.getObject(component.m_PathID) : undefined
-      if (found) await read(info.pathID, found, isRoot)
+      if (found) await read(info.pathID, own.pathID, String(name), found, isRoot)
     }
     for (const child of transform.m_Children ?? []) {
       const found = child.m_FileID === 0 ? file.getObject(child.m_PathID) : undefined
@@ -197,20 +271,21 @@ export async function readSwitches(db: AssetSource, file: AssetFile, root: Asset
   }
   await visit(root, true)
 
+  for (const { wakes, plays } of out.damage) for (const id of wakes) if (holders.has(id)) plays.push(holders.get(id)!)
   for (const id of particles) if (pointed.has(id)) out.scripted.add(id)
-  return out.list.length || out.levers.length || out.rotors.length || out.scripted.size ? out : null
+  return out.list.length || out.levers.length || out.rotors.length || out.damage.length || out.scripted.size ? out : null
 }
 
-export function looksOf({ list, levers, rotors, scripted, plain }: Switches): EntityLooks {
-  let used = rotors.length ? FLAG_ON : 0
+export function looksOf({ list, levers, rotors, damage, scripted, plain }: Switches): EntityLooks {
+  let used = rotors.some((x) => !x.isAlwaysOn) ? FLAG_ON : 0
   for (const { flags, not } of list) used |= flags | not
   for (const { flags } of levers) used |= flags
   // The map can't have those right, as it doesn't know what the scripts of an entity do.
-  return { used: used >>> 0, plain: rotors.length || scripted.size ? null : plain }
+  return { used: used >>> 0, plain: rotors.length || damage.length || scripted.size ? null : plain, damage: damage.map(({ spot, above, most }) => ({ spot, above, most })) }
 }
 
-/** How everything is while an entity has these flags. */
-export async function stateOf(file: AssetFile, { list, levers, rotors, scripted }: Switches, flags: number): Promise<EntityState> {
+/** How everything is while an entity has these flags, and these of its damage. */
+export async function stateOf(file: AssetFile, { list, levers, rotors, damage, scripted }: Switches, flags: number, damaged: number): Promise<EntityState> {
   const state: EntityState = { active: new Map(), enabled: new Map(), materials: new Map(), dark: new Map(), plays: new Map(), scripted, places: new Map(), told: new Map(), motions: new Map() }
   const dataOf = async (id: bigint) => {
     const found = file.getObject(id)
@@ -279,13 +354,18 @@ export async function stateOf(file: AssetFile, { list, levers, rotors, scripted 
     const at = (flags & wanted) >>> 0 === wanted ? on : off
     state.places.set(transform, { turn: triple(at?.rotation), ...(hasPosition ? { position: triple(at?.position) } : {}) })
   }
+  for (const [i, { wakes, plays }] of damage.entries()) {
+    const isOn = (damaged & (1 << i)) !== 0
+    for (const id of wakes) state.active.set(id, isOn)
+    for (const id of plays) state.plays.set(id, isOn)
+  }
   const isFlying = (flags & FLAG_ON) !== 0
-  for (const { blades, bladeMeshes, blur, blurMesh, axle } of rotors) {
+  for (const { blades, bladeMeshes, blur, blurMesh, axle, isAlwaysOn } of rotors) {
     // In flight the game has a blurred disc instead of the blades, of a material that can't be drawn here. So the blades themselves turn.
     for (const id of bladeMeshes) state.enabled.set(id, true)
     if (blurMesh !== null) state.enabled.set(blurMesh, false)
     if (blur !== null) state.places.set(blur, { isGone: true })
-    if (blades !== null && isFlying) state.motions.set(blades, (matrix) => spinAround(matrix, axle))
+    if (blades !== null && (isFlying || isAlwaysOn)) state.motions.set(blades, (matrix) => spinAround(matrix, axle))
   }
   return state
 }

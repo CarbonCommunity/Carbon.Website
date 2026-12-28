@@ -570,10 +570,10 @@ export abstract class AssetLibrary {
   }
 
   private async extractPrefab(lower: string, withSkinned: boolean): Promise<TemplateData | null> {
-    const { path, flags } = splitState(lower)
+    const { path, flags, damage } = splitState(lower)
     const found = await this.prefabRoot(path)
     const switches = found && flags !== null ? await this.switchesOf(path) : null
-    const state = switches ? await stateOf(found!.file, switches, flags!) : undefined
+    const state = switches ? await stateOf(found!.file, switches, flags!, damage) : undefined
     // Ferrite leaves out the plain material models come with. Someone looking at one still wants to see its shape.
     const withBare = withSkinned && !path.endsWith('.prefab')
     return found ? extractHierarchy(this.db, found.file, [found.root], path, { keepRootTransform: false, withSkinned, withBare, playing: this.playingIn(found.file), state }) : null
