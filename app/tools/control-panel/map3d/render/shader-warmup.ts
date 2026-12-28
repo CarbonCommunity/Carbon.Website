@@ -4,6 +4,12 @@ import { type FrameBudget, WorkPriority } from './frame-budget'
 /** The side three.js's shadow pass draws a material with (WebGLShadowMap's shadowSide table). */
 const SHADOW_SIDE: Record<THREE.Side, THREE.Side> = { [THREE.FrontSide]: THREE.BackSide, [THREE.BackSide]: THREE.FrontSide, [THREE.DoubleSide]: THREE.DoubleSide }
 
+/** One of three.js's. Its WebGL program is gone once nothing uses it anymore. */
+interface CompiledProgram {
+  program?: WebGLProgram
+  isReady(): boolean
+}
+
 /** Each kind needs programs of its own. */
 const kindOf = (object: THREE.Object3D) => ((object as THREE.InstancedMesh).isInstancedMesh ? 1 : (object as THREE.SkinnedMesh).isSkinnedMesh ? 2 : 0)
 
@@ -125,17 +131,18 @@ export class ShaderWarmup {
     if (isDepth) {
       scene.fog = null
     }
-    const programs: { isReady(): boolean }[] = []
+    const programs: CompiledProgram[] = []
     try {
       for (const material of renderer.compile(object, this.camera, scene)) {
-        const built = (renderer.properties.get(material) as { programs?: Map<string, { isReady(): boolean }> }).programs
+        const built = (renderer.properties.get(material) as { programs?: Map<string, CompiledProgram> }).programs
         programs.push(...(built?.values() ?? []))
       }
     } finally {
       scene.fog = fog
       renderer.setRenderTarget(previous)
     }
-    while (!programs.every((program) => program.isReady())) {
+    // One whose materials were disposed meanwhile is deleted and never gets ready.
+    while (!programs.every((x) => !x.program || x.isReady())) {
       await new Promise((resolve) => setTimeout(resolve, 10))
     }
   }
