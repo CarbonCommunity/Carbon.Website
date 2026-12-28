@@ -135,6 +135,7 @@ export const settingGroups = ({ graphics, view }: { graphics: MapSettings; view:
       { kind: 'choice', label: 'Frames a second', words: 'fps frame rate performance lag stutter limit', options: FRAME_GOALS.map((x) => ({ name: x.name, title: x.value === 0 ? 'Always as sharp as it can be' : x.value > 200 ? 'As many frames a second as your screen shows' : `At least ${x.value} frames a second, if the graphics card can`, isOn: () => graphics.frameGoal === x.value, run: () => void (graphics.frameGoal = x.value) })) },
     ] },
     { settings: [
+      toggle(graphics, 'wholeMap', 'Load the whole map first', { title: 'You wait until everything on the map is loaded, as far as it fits into the memory. After that the map stutters less while you fly around', words: 'preload wait loading screen stutter lag hitch performance fps' }),
       { kind: 'switch', label: 'Fit between the panels', title: 'The map ends where the panels begin, instead of going on below them. There is less to draw', words: 'viewport visible area transparent blur performance fps', get: () => workspace.isFitted.value, set: (value) => (workspace.isFitted.value = value) },
     ] },
   ] },

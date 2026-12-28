@@ -69,6 +69,8 @@ export interface ViewerSettings {
   fog: number
   /** Frames a second the picture gives up some of its sharpness for. 0 never does. */
   frameGoal: number
+  /** All of the map is loaded before anyone gets to see it, as far as it fits into the memory. */
+  wholeMap: boolean
 }
 
 /** How it feels to be on foot. */
@@ -123,6 +125,17 @@ export interface FilmView {
 
 /** For loading in a frame that nobody waits for (ms). */
 const WORK_FILMING = 120
+/** The same while people wait for all of the map. Not longer, or the page around it hangs. */
+const WORK_WAITING = 40
+/** Then the map is only drawn this often (ms)... */
+const LOOK_WAITING = 1000
+/** ...until nothing was on its way for this many frames. The last ones are drawn, so what drawing takes the first time is over. */
+const WAIT_CALM = 24
+/** Then this many places along each side of the map are looked at, from this high up (m), without anyone seeing it: a stutter comes with whatever is drawn for the first time. */
+const GLANCES = 4
+const GLANCE_HEIGHT = 25
+/** The grass at each of them gets this many frames. */
+const GLANCE_FRAMES = 30
 /** Around what a scene looks at there are at least this many metres of shadows. */
 const STAGE_SHADOWS = 300
 /** What is ever in the picture is looked up at so many places of a scene. */
@@ -1218,6 +1231,7 @@ export class MapScene {
   }
 
   setSettings(settings: ViewerSettings) {
+    const { wholeMap: wasWhole } = this.settings
     this.settings = settings
     this.pacer.goal = settings.frameGoal
     this.pacer.wake()
@@ -1229,6 +1243,104 @@ export class MapScene {
     this.loader?.changeTextureSize(settings.textureSize)
     this.paths?.setSettings(this.pathSettings())
     this.grass?.setSettings(this.grassSettings())
+    if (settings.wholeMap && !wasWhole) this.beginWaiting()
+    if (!settings.wholeMap && wasWhole) {
+      this.stopWaiting()
+      this.loader?.forgetAll()
+    }
+  }
+
+  /** Called over and over while people wait for all of the map, with how far it is (0 to 1), and with null once they don't. */
+  onWait: ((part: number | null) => void) | null = null
+  /** Whether more is about to be put on the map than what `loadAssets` was given. */
+  isMoreComing = () => false
+  /** What is open is so small that nobody has to wait for it. */
+  isSmall = false
+  private waiting: { calm: number; drawn: number; /** Null until all is loaded. */ glances: THREE.Vector3[] | null; frames: number } | null = null
+  private isGlancing = false
+  private isPlacing = false
+
+  get isWaiting() {
+    return this.waiting !== null
+  }
+
+  private beginWaiting() {
+    if (!this.loader || this.isSmall || this.isFilming) return
+    this.waiting = { calm: 0, drawn: -Infinity, glances: null, frames: 0 }
+    this.loader.takeAll()
+    this.loader.isPatient = true
+    this.onWait?.(0)
+  }
+
+  /** The rest loads as the camera nears it. */
+  stopWaiting() {
+    if (!this.waiting) return
+    this.waiting = null
+    if (this.loader) {
+      this.loader.finishAll()
+      this.loader.isPatient = false
+    }
+    this.pacer.wake()
+    this.onWait?.(null)
+  }
+
+  private stepWaiting(waiting: NonNullable<typeof this.waiting>) {
+    const { loader, paths, grass } = this
+    if (!loader) return this.stopWaiting()
+    this.onWait?.(loader.partOfAll)
+    const isCalm = !waiting.glances?.length && !this.isPlacing && !this.isMoreComing() && !loader.isBusy && this.budget.queued === 0 && this.props.isSettled && (paths?.isSettled ?? true) && (!this.settings.grass || (grass?.isSettled ?? true))
+    waiting.calm = isCalm ? waiting.calm + 1 : 0
+    if (waiting.calm < WAIT_CALM) return
+    waiting.calm = 0
+    // Then the detail around the camera, and sharper textures where there is room for them.
+    if (loader.isTakingAll) loader.finishAll()
+    else if (!waiting.glances) waiting.glances = this.placesToGlance()
+    else this.stopWaiting()
+  }
+
+  private placesToGlance() {
+    const { field, ground } = this
+    if (!field || this.walking || this.ride) return []
+    const [width, , depth] = field.size
+    const places: THREE.Vector3[] = []
+    for (let i = 0; i < GLANCES * GLANCES; i++) {
+      const x = ((i % GLANCES) + 0.5) / GLANCES - 0.5
+      const z = (Math.floor(i / GLANCES) + 0.5) / GLANCES - 0.5
+      const at = new THREE.Vector3(x * width, 0, z * depth)
+      at.y = ground.heightAt(at.x, at.z)
+      if (at.y > ground.waterAt(at.x, at.z)) places.push(at.setY(at.y + GLANCE_HEIGHT))
+    }
+    return places
+  }
+
+  /** Looks around at the next place. What people see is drawn over it in the same frame. */
+  private glance(waiting: NonNullable<typeof this.waiting>, time: number, frameStart: number) {
+    const place = waiting.glances?.[0]
+    if (!place) return
+    const { camera, controls, occlusion, isBlind, roll } = this
+    const { fov } = camera
+    const [position, target, occludes] = [camera.position.clone(), controls.target.clone(), occlusion.isOn]
+    const { x, y, z } = place
+    const views = [0, 1, 2, 3].map((turn): FilmView => ({ position: [x, y, -z], target: [x + 60 * Math.sin((turn * Math.PI) / 2), y - 12, -z + 60 * Math.cos((turn * Math.PI) / 2)], fov }))
+    this.isGlancing = this.isFilming = true
+    occlusion.isOn = false
+    const draw = (view: FilmView, isBlind: boolean) => {
+      this.look(view)
+      this.isBlind = isBlind
+      this.drawLeaning(0, time, frameStart, 0)
+    }
+    draw(views[0]!, true)
+    const isReady = !this.settings.grass || (this.grass?.isSettled ?? true)
+    if (isReady || ++waiting.frames > GLANCE_FRAMES) {
+      for (const view of views) draw(view, false)
+      waiting.glances!.shift()
+      waiting.frames = 0
+      waiting.drawn = -Infinity
+    }
+    this.isGlancing = this.isFilming = false
+    this.isBlind = isBlind
+    occlusion.isOn = occludes
+    this.look({ position: position.toArray(), target: target.toArray(), fov, roll })
   }
 
   private propSettings() {
@@ -1395,6 +1507,8 @@ export class MapScene {
     this.collision?.dispose()
     const loader = new PropLoader(client, this.props, field, this.caps, this.shared, this.settings.textureSize, this.memoryBudget, this.renderer, this.budget, this.warmup, onProgress)
     this.loader = loader
+    this.isPlacing = true
+    if (this.settings.wholeMap) this.beginWaiting()
     if (this.hasMotion) {
       loader.motion = new MotionLayer(loader, this.props, loader.lights, this.environment.movingShadows)
       loader.motion.isMoving = this.showsMotion
@@ -1491,12 +1605,14 @@ export class MapScene {
           onProblem('The server didn’t say where the recyclers, doors and other objects in monuments are, so they are missing.')
         }
       }
+      this.isPlacing = false
       await loader.idle()
     }
   }
 
   /** Drops all bundle-derived content (e.g. when another Bundles folder is picked). */
   clearAssets() {
+    this.stopWaiting()
     if (this.grass) {
       this.root.remove(this.grass.group)
       this.grass.dispose()
@@ -1844,7 +1960,7 @@ export class MapScene {
   /** Something changes that people should see at once, so no frame may be left out. */
   private isBusy(now: number) {
     const { loader } = this
-    return this.walking || this.others.isMoving || this.isExtraMoving() || !!this.flight || this.zoomPending !== 0 || this.keys.size > 0 || now - this.movedAt < MOVING || this.budget.queued > 0 || !!loader?.isLoading || this.props.version !== this.lastVersion
+    return this.isWaiting || this.walking || this.others.isMoving || this.isExtraMoving() || !!this.flight || this.zoomPending !== 0 || this.keys.size > 0 || now - this.movedAt < MOVING || this.budget.queued > 0 || !!loader?.isLoading || this.props.version !== this.lastVersion
   }
 
   /** Goes by when the screen shows it, not by when it's this one's turn: that is a bit later each time, and would make everything that moves tremble. */
@@ -1861,6 +1977,7 @@ export class MapScene {
     this.lastFrame = frameStart
     this.timer.update(now)
     const dt = Math.min(0.1, this.timer.getDelta())
+    if (this.waiting) this.glance(this.waiting, this.timer.getElapsed(), frameStart)
     this.drawLeaning(dt, this.timer.getElapsed(), frameStart, interval)
   }
 
@@ -1928,13 +2045,14 @@ export class MapScene {
     volumes?.update(this.cameraUnity)
     this.findDeepStage()
     this.hideSurface()
-    this.props.isPatient = isFilming
+    const { waiting } = this
+    this.props.isPatient = isFilming || !!waiting
     this.props.setReach(isFilming ? 1 : this.pacer.reach)
     this.props.setLeast(isFilming ? 0 : this.pacer.least)
     this.adaptDistances()
     this.props.update(this.camera, this.cameraUnity, isMoving)
     profiler.lap('props')
-    this.loader?.update(this.cameraUnity, this.frustum)
+    if (!this.isGlancing) this.loader?.update(this.cameraUnity, this.frustum)
     profiler.lap('loader')
     this.loader?.motion?.update(moment, this.cameraUnity, this.frustum, isFilming)
     this.loader?.lights.setHour(this.hour)
@@ -1956,7 +2074,7 @@ export class MapScene {
     // programs for content about to show, then new geometry, roads and grass, then textures.
     const workStart = performance.now()
     const timeLeft = () => this.budget.timeLeft()
-    this.budget.beginFrame(isFilming ? WORK_FILMING : this.pacer.work(isMoving, !!this.loader && !this.loader.isListed))
+    this.budget.beginFrame(isFilming ? WORK_FILMING : waiting ? WORK_WAITING : this.pacer.work(isMoving, !!this.loader && !this.loader.isListed))
     this.budget.run(WorkPriority.Compile)
     profiler.lap('compile')
     this.budget.run(WorkPriority.Geometry)
@@ -1970,6 +2088,11 @@ export class MapScene {
     const work = performance.now() - workStart
     this.workTime += work
     if (isFilming && this.isBlind) return profiler.end()
+    if (waiting && !isFilming) {
+      this.stepWaiting(waiting)
+      if (waiting.calm < WAIT_CALM / 2 && frameStart - waiting.drawn < LOOK_WAITING) return profiler.end()
+      waiting.drawn = frameStart
+    }
     const programList = this.renderer.info.programs ?? []
     const programs = programList.length
     this.tuning.update()
@@ -2015,7 +2138,7 @@ export class MapScene {
     this.markers.update(this.camera, this.viewWidth, this.viewHeight, this.field)
     profiler.lap('markers')
     profiler.end()
-    this.pacer.add(interval, performance.now() - frameStart, work, this.gpuTimer.takeLatest())
+    if (!waiting) this.pacer.add(interval, performance.now() - frameStart, work, this.gpuTimer.takeLatest())
 
     this.frames++
     if (time - this.fpsTime >= 0.5) {

@@ -199,7 +199,7 @@ export class EditorView {
   constructor(
     container: HTMLElement,
     private readonly editor: Editor,
-    readonly events: { onLoad: (text: string, done: number, total: number) => void; onProblem: (text: string) => void; onLost: () => void; onTurn: (heading: number, pitch: number) => void; onWalk: (isOn: boolean) => void; onAim: (text: string) => void; onPace: (pace: number) => void; onNoclip: (isOn: boolean) => void; onPlayer: (state: PlayerState) => void }
+    readonly events: { onLoad: (text: string, done: number, total: number) => void; /** How far all of the map is (0 to 1) while people wait for it. */ onWait: (part: number | null) => void; onProblem: (text: string) => void; onLost: () => void; onTurn: (heading: number, pitch: number) => void; onWalk: (isOn: boolean) => void; onAim: (text: string) => void; onPace: (pace: number) => void; onNoclip: (isOn: boolean) => void; onPlayer: (state: PlayerState) => void }
   ) {
     const graphics = () => viewerSettings({ ...editor.graphics, fog: editor.view.fog })
     this.scene = new MapScene(container, graphics(), openMemory())
@@ -211,6 +211,8 @@ export class EditorView {
     this.scene.onFrame = this.update
     this.scene.hasMotion = true
     this.scene.onContextLost = () => events.onLost()
+    this.scene.onWait = events.onWait
+    this.scene.isMoreComing = () => !!this.objects && (!this.objects.isReady || this.isGrowthUnknown || !!this.growth?.isGrowing || this.objects.isBusy)
     this.outlines = new Outlines(this.scene)
     this.hoverMark = this.outlines.add('#ffffff', 1.5)
     this.copyMark = this.outlines.add('#7fd0ee', 1.5)
@@ -407,6 +409,7 @@ export class EditorView {
     this.ground?.dispose()
     this.ground = null
     this.document = document
+    this.scene.isSmall = !!this.editor.stage.value
     this.showSelection()
     this.forget()
     if (!document) return
@@ -533,9 +536,15 @@ export class EditorView {
     const growth = new GrowthLayer(this.document!, this.scene.field!, (x, z) => this.scene.loader!.cellOf(x, z), (path, cell) => objects.spoil(path, cell))
     this.growth = objects.growth = growth
     growth.show(this.editor.view.growth || this.isShowcase)
+    this.isGrowthUnknown = true
     const rules = await client.growth().catch(() => [])
-    if (isCurrent() && this.growth === growth) growth.setRules(rules)
+    if (this.growth !== growth) return
+    this.isGrowthUnknown = false
+    if (isCurrent()) growth.setRules(rules)
   }
+
+  /** The rules it goes by are still being read. */
+  private isGrowthUnknown = false
 
   private spawns: SpawnLayer | null = null
 
@@ -662,7 +671,7 @@ export class EditorView {
     for (const { boxes } of [this.picks, this.copyMark]) boxes.update()
     this.brushes.update(spot, seconds, (at) => this.onScreen(at))
     this.ground?.update(this.brushes.isWorking)
-    this.growth?.update(this.scene.camera.position.x, -this.scene.camera.position.z)
+    this.growth?.update(this.scene.camera.position.x, -this.scene.camera.position.z, this.scene.isWaiting)
     this.spawns?.update(this.scene.camera.position.x, -this.scene.camera.position.z)
     this.objects?.update(seconds)
     // What the server puts there may only be known later.

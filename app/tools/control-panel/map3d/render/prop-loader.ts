@@ -34,6 +34,8 @@ const ROOM_FOR_ONE = 64 * 1024 * 1024
 const CONCURRENCY_MOST = 48
 /** More of what is loaded already has nothing to read, so many go in at a time. */
 const COPIES = 96
+/** While people wait, merges have places of their own: they take long, and everything else would wait behind them. */
+const MERGES_WAITING = 28
 const STAGE_COPIES = 1500
 /** With little of the memory budget left, fewer load at once: what is on its way isn't counted yet. */
 const CONCURRENCY_TIGHT = 2
@@ -85,6 +87,14 @@ const UNLOAD_PAD = 100
 const KEEP_BELOW = 0.7
 /** For a scene of a video there may be much more to come. */
 const STAGE_KEEP_BELOW = 0.35
+/** All of the map may take this much of it ahead of time. The rest is for the detail around the camera. */
+const ALL_FILL = 0.6
+/** What came in like that stays until this much is in use, and then the farthest goes first. */
+const ALL_KEEP = 0.85
+/** What isn't near the camera waits as if it were this much farther away (m), once more for each finer tier. */
+const ALL_PAD = 20_000
+/** Reading what the prefabs are made of is about this part of the wait. */
+const ALL_READING = 0.15
 /** With this much in use and more to come, it won't fit. */
 const STAGE_FULL = 0.9
 /** With this much of it in use, how much all of a stage takes can be guessed from what is there, and this many times the budget is surely too much. */
@@ -350,6 +360,10 @@ export class PropLoader implements PathResources {
   /** Copies of what is loaded: they go in beside the queue, as they have nothing to wait for. */
   private copies: Chunk[] = []
   private copyCursor = 0
+  /** While people wait: what has to be merged, beside the queue too. */
+  private merges: Chunk[] = []
+  private mergeCursor = 0
+  private merging = 0
   private inFlight = 0
   /** How many of those are copies of what was loaded before. */
   private copying = 0
@@ -424,7 +438,7 @@ export class PropLoader implements PathResources {
     this.textureRefs.set(cacheKey, (this.textureRefs.get(cacheKey) ?? 0) + 1)
     let pending = this.textures.get(cacheKey)
     if (!pending) {
-      const asked = this.stage || this.used > this.memoryBudget * SHARP_BELOW ? this.sizeAt(this.makingAt) : this.textureSize
+      const asked = this.stage || !this.isSpare ? this.sizeAt(this.makingAt) : this.textureSize
       pending = this.readTexture(key, asked)
         .then((data) => {
           // Released again while it was being read: nobody is waiting for it.
@@ -473,10 +487,16 @@ export class PropLoader implements PathResources {
     return Math.max(Math.min(TEXTURE_LEAST, this.textureSize), this.textureSize / part)
   }
 
+  /** There is so much memory left that textures are full size at any distance. */
+  private get isSpare() {
+    return this.keepsAll ? this.isAllSharp && this.used < this.memoryBudget * TIGHT : this.used < this.memoryBudget * SHARP_BELOW
+  }
+
   /** Reads textures again at the size their distance asks for: nearest first while there is room, else those that are too large. */
   private resizeTextures() {
     this.resizes = []
-    if (!this.stage && this.used < this.memoryBudget * SHARP_BELOW && ![...this.textureLevels.values()].some((x) => x.asked !== this.textureSize)) {
+    const isSpare = !this.stage && this.isSpare
+    if (isSpare && ![...this.textureLevels.values()].some((x) => x.asked !== this.textureSize)) {
       return
     }
     const distances = new Map<string, { key: string; linear: boolean; distance: number }>()
@@ -491,7 +511,6 @@ export class PropLoader implements PathResources {
       }
     }
     const isRoomy = this.used < this.memoryBudget * GROW_BELOW
-    const isSpare = !this.stage && this.used < this.memoryBudget * SHARP_BELOW
     const jobs = this.resizes
     for (const [id, { key, linear, distance }] of distances) {
       const level = this.textureLevels.get(id)
@@ -518,7 +537,7 @@ export class PropLoader implements PathResources {
 
   /** Keeps a few going; the next plan lists them anew. */
   private pumpResizes() {
-    while (this.resizing < (this.stage ? STAGE_RESIZES : RESIZES) && this.resizes.length > 0 && !this.cancelled) {
+    while (this.resizing < (this.stage || this.isPatient ? STAGE_RESIZES : RESIZES) && this.resizes.length > 0 && !this.cancelled) {
       const job = this.resizes.pop()!
       if (job.size > (this.textureLevels.get(job.id)?.asked ?? Infinity) && this.used >= this.memoryBudget * GROW_BELOW) {
         continue
@@ -882,6 +901,80 @@ export class PropLoader implements PathResources {
     return this.inFlight > 0 || (!!this.stage && (this.planDirty || !!this.planning || this.waiting > 0 || this.resizing > 0))
   }
 
+  /** People wait for what loads, and nothing moves meanwhile. */
+  get isPatient() {
+    return this.isPeopleWaiting
+  }
+
+  set isPatient(isOn: boolean) {
+    this.isPeopleWaiting = this.client.hurries = isOn
+    this.planDirty = true
+  }
+
+  private isPeopleWaiting = false
+  /** What is far away loads too, after what is near, until `finishAll`. */
+  isTakingAll = false
+  /** Not all of it fits. */
+  private isAllFull = false
+  /** It was loaded like that, so it stays while there is room. */
+  private keepsAll = false
+  /** Its textures all fit at full size. */
+  private isAllSharp = false
+  /** How many chunks were loaded before, how many prefabs aren't read yet, and how far it got. */
+  private allFrom = 0
+  private toRead = Infinity
+  private allPart = 0
+
+  private get takesFar() {
+    return this.isTakingAll && !this.isAllFull
+  }
+
+  /** Loads all of the map, as far as it fits. */
+  takeAll() {
+    this.isTakingAll = this.keepsAll = true
+    this.isAllFull = this.isAllSharp = false
+    this.allFrom = this.stats.loaded
+    this.toRead = Infinity
+    this.allPart = 0
+    this.planDirty = true
+    this.planTime = -Infinity
+  }
+
+  /** From here on things load as the camera nears them again. What is there stays. */
+  finishAll() {
+    if (!this.isTakingAll) return
+    this.isTakingAll = false
+    let more = 0
+    for (const [id, { asked, size }] of this.textureLevels) {
+      if (asked < this.textureSize && size >= asked) more += (this.textureSizes.get(id) ?? 0) * ((this.textureSize / asked) ** 2 - 1)
+    }
+    this.isAllSharp = this.used + more < this.memoryBudget * ALL_FILL
+    this.planDirty = true
+    this.planTime = this.resized = -Infinity
+  }
+
+  /** What is there goes again once the camera is far from it, as without `takeAll`. */
+  forgetAll() {
+    this.isTakingAll = this.keepsAll = this.isAllSharp = false
+    this.planDirty = true
+  }
+
+  /** How far `takeAll` is, 0 to 1. More turns up on the way, but it never goes back. */
+  get partOfAll() {
+    const kinds = this.byPath.size
+    const read = this.isListed && kinds && this.toRead < Infinity ? 1 - Math.min(1, this.toRead / kinds) : 0
+    const done = this.stats.loaded - this.allFrom
+    const left = this.waiting + this.inFlight
+    const loaded = read < 1 ? 0 : !this.isTakingAll ? 1 : Math.max(done / Math.max(1, done + left), Math.min(1, this.used / (this.memoryBudget * ALL_FILL)))
+    this.allPart = Math.max(this.allPart, read * ALL_READING + loaded * (1 - ALL_READING))
+    return this.allPart
+  }
+
+  /** Something is on its way, textures included, or it isn't known yet whether there is more. */
+  get isBusy() {
+    return this.inFlight > 0 || this.waiting > 0 || this.planDirty || !!this.planning || this.resizing > 0 || this.resizes.length > 0
+  }
+
   /** Chunks currently loaded: changes when content streams in or out. */
   get loadedCount() {
     return this.loaded.length
@@ -1091,7 +1184,7 @@ export class PropLoader implements PathResources {
       added.push(...(group.homes.get(home) ?? []))
     }
     const until = performance.now() + REPLACE_TIME
-    const isWaiting = (chunk: Chunk) => !chunk.isDropped && chunk.state !== 'gone' && !chunk.ready && this.inRange(chunk, this.camera)
+    const isWaiting = (chunk: Chunk) => !chunk.isDropped && chunk.state !== 'gone' && !chunk.ready && this.isNear(chunk, this.camera)
     const current = () => (group.template ? seeds.flatMap((x) => group.homes.get(x.home) ?? []) : added)
     while (!this.cancelled && performance.now() < until && current().some(isWaiting)) {
       await new Promise((resolve) => setTimeout(resolve, 30))
@@ -1440,6 +1533,7 @@ export class PropLoader implements PathResources {
    */
   setStage(stage: Stage | null, memory = 1) {
     this.stage = stage
+    if (stage) this.forgetAll()
     this.ceiling = Infinity
     this.isStageNew = !!stage
     this.everSeen.clear()
@@ -1485,6 +1579,11 @@ export class PropLoader implements PathResources {
   }
 
   private inRange(chunk: Chunk, camera: THREE.Vector3) {
+    if (this.takesFar && !chunk.isDropped) return this.chunkRange(chunk) > 0
+    return this.isNear(chunk, camera)
+  }
+
+  private isNear(chunk: Chunk, camera: THREE.Vector3) {
     if (chunk.isDropped) return false
     if (!chunk.template && this.isWithin(chunk, camera.x, camera.z, SOLID_REACH)) {
       return true
@@ -1529,7 +1628,7 @@ export class PropLoader implements PathResources {
   }
 
   private stepPlan(start: number) {
-    const most = this.stage ? PLAN_TIME_STAGE : this.speed.lengthSq() > 1 ? PLAN_TIME_MOVING : PLAN_TIME
+    const most = this.stage || this.isPatient ? PLAN_TIME_STAGE : this.speed.lengthSq() > 1 ? PLAN_TIME_MOVING : PLAN_TIME
     while (!this.planning!.next().done) {
       if (performance.now() - start > most) {
         return
@@ -1577,7 +1676,7 @@ export class PropLoader implements PathResources {
     for (const [group, near] of nearest) {
       group.nearest = near
     }
-    if (this.used > this.memoryBudget * (this.stage ? STAGE_KEEP_BELOW : KEEP_BELOW)) yield* this.unloadFar(camera)
+    if (!this.isTakingAll && this.used > this.memoryBudget * (this.stage ? STAGE_KEEP_BELOW : this.keepsAll ? ALL_KEEP : KEEP_BELOW)) yield* this.keepsAll ? this.unloadFarthest(camera) : this.unloadFar(camera)
     yield
     if (this.isStageNew) {
       this.isStageNew = false
@@ -1610,7 +1709,7 @@ export class PropLoader implements PathResources {
     const { pending } = this
     for (let i = 0, count = pending.length; i < count; i++) {
       const chunk = pending[i]
-      if (chunk.sleepsUntil > travelled && chunk.rangeVersion === chunk.group.version && chunk.rangeSettings === this.settingsVersion) {
+      if (!this.takesFar && chunk.sleepsUntil > travelled && chunk.rangeVersion === chunk.group.version && chunk.rangeSettings === this.settingsVersion) {
         if (++n % (PLAN_BATCH * 8) === 0) yield
         continue
       }
@@ -1629,7 +1728,9 @@ export class PropLoader implements PathResources {
       this.sphere.center.addVectors(chunk.min, chunk.max).multiplyScalar(0.5)
       this.sphere.radius = chunk.min.distanceTo(chunk.max) * 0.5 + chunk.extent + 20
       const onScreen = frustum.intersectsSphere(this.sphere)
-      const priority = (onScreen ? d : d * OFFSCREEN_WEIGHT + OFFSCREEN_PAD) + (chunk.template ? TIER_PAD[chunk.tier] : 0)
+      const isFar = this.takesFar && !this.isNear(chunk, camera)
+      // How much there is only shows once all prefabs are read.
+      const priority = isFar ? (chunk.template ? ALL_PAD * (TIERS - chunk.tier) + d : 0) : (onScreen ? d : d * OFFSCREEN_WEIGHT + OFFSCREEN_PAD) + (chunk.template ? TIER_PAD[chunk.tier] : 0)
       ;(candidates[Math.floor(priority / PLAN_STEP)] ??= []).push(chunk)
     }
     // How far a prefab can be seen from is unknown until one of it was read, and most of the map turns
@@ -1642,6 +1743,8 @@ export class PropLoader implements PathResources {
     this.queue = []
     this.copies = []
     this.copyCursor = 0
+    this.merges = []
+    this.mergeCursor = 0
     for (const step of candidates) {
       for (const chunk of step ?? []) {
         if (!chunk.template) {
@@ -1650,10 +1753,12 @@ export class PropLoader implements PathResources {
           }
           unread.add(chunk.group)
         }
-        ;(chunk.group.instanced && chunk.group.seen[chunk.tier] ? this.copies : this.queue).push(chunk)
+        const isMerge = this.isPatient && !!chunk.template && !chunk.group.instanced
+        ;(isMerge ? this.merges : chunk.group.instanced && chunk.group.seen[chunk.tier] ? this.copies : this.queue).push(chunk)
       }
     }
     this.cursor = 0
+    this.toRead = unread.size
     this.pump()
     if (this.inFlight === 0 && this.waiting === 0) {
       this.settle()
@@ -1678,6 +1783,19 @@ export class PropLoader implements PathResources {
     // Some may have gone another way since.
     for (const chunk of gone) if (chunk.state !== 'loaded') gone.delete(chunk)
     this.unload(gone)
+  }
+
+  /** The same where all of the map was loaded: only what is farthest beyond where it shows. */
+  private *unloadFarthest(camera: THREE.Vector3): Generator<void, void> {
+    const far: { chunk: Chunk; farness: number }[] = []
+    let n = 0
+    for (const chunk of this.loaded.slice()) {
+      const farness = this.farness(chunk, camera)
+      if (farness > UNLOAD_MARGIN) far.push({ chunk, farness })
+      if (++n % PLAN_BATCH === 0) yield
+    }
+    far.sort((a, b) => b.farness - a.farness)
+    this.unload(new Set(far.filter(({ chunk }) => chunk.ready && chunk.state === 'loaded').slice(0, UNLOAD_MOST).map(({ chunk }) => chunk)))
   }
 
   /** Over the memory budget: takes out what matters least, and stops loading anything like it. */
@@ -1775,7 +1893,7 @@ export class PropLoader implements PathResources {
   }
 
   private get waiting() {
-    return this.queue.length - this.cursor + this.copies.length - this.copyCursor
+    return this.queue.length - this.cursor + this.copies.length - this.copyCursor + this.merges.length - this.mergeCursor
   }
 
   private get concurrency() {
@@ -1793,16 +1911,29 @@ export class PropLoader implements PathResources {
       this.queue = this.queue.slice(this.cursor).filter((chunk) => !chunk.template)
       this.cursor = 0
       this.copies = []
-      this.copyCursor = 0
+      this.merges = []
+      this.copyCursor = this.mergeCursor = 0
+    }
+    if (this.takesFar && this.used >= this.memoryBudget * ALL_FILL) {
+      // The next plan goes on with what is near.
+      this.isAllFull = this.planDirty = true
+      this.queue = []
+      this.copies = []
+      this.merges = []
+      this.cursor = this.copyCursor = this.mergeCursor = 0
     }
     const isTight = !this.stage && this.used > this.memoryBudget * TIGHT
-    while (this.copying < (isTight ? CONCURRENCY : this.stage ? STAGE_COPIES : COPIES) && this.copyCursor < this.copies.length) {
+    while (this.copying < (isTight ? CONCURRENCY : this.stage || this.isPatient ? STAGE_COPIES : COPIES) && this.copyCursor < this.copies.length) {
       const chunk = this.copies[this.copyCursor++]
       if (chunk.state === 'pending') {
         this.start(chunk, true)
       }
     }
-    while (this.inFlight - this.copying < this.concurrency && this.cursor < this.queue.length) {
+    while (this.merging < Math.min(MERGES_WAITING, this.concurrency) && this.mergeCursor < this.merges.length) {
+      const chunk = this.merges[this.mergeCursor++]
+      if (chunk.state === 'pending') this.start(chunk, false, true)
+    }
+    while (this.inFlight - this.copying - this.merging < this.concurrency && this.cursor < this.queue.length) {
       const chunk = this.queue[this.cursor++]
       // While its template is being read, the rest of a group waits for what comes out of it.
       if (chunk.state === 'pending' && (chunk.template || !chunk.group.busy)) {
@@ -1811,9 +1942,10 @@ export class PropLoader implements PathResources {
     }
   }
 
-  private start(chunk: Chunk, isCopy: boolean) {
+  private start(chunk: Chunk, isCopy: boolean, isMerge = false) {
     this.inFlight++
     this.copying += isCopy ? 1 : 0
+    this.merging += isMerge ? 1 : 0
     chunk.state = 'loading'
     this.load(chunk)
       .catch(() => {
@@ -1823,6 +1955,7 @@ export class PropLoader implements PathResources {
       .finally(() => {
         this.inFlight--
         this.copying -= isCopy ? 1 : 0
+        this.merging -= isMerge ? 1 : 0
         if (this.cancelled) {
           return
         }
@@ -2032,6 +2165,7 @@ export class PropLoader implements PathResources {
     this.loaded = []
     this.queue = []
     this.copies = []
+    this.merges = []
     this.solids = []
     this.emitting = []
     this.motion?.dispose()

@@ -63,6 +63,8 @@ const HELP_FROM = 12
 
 /** With this many waiting for a merge, a second worker merges too. */
 const MERGES_EACH = 6
+/** This many do while people wait for all of the map. */
+const MERGERS_WAITING = 4
 
 /** How many. Each holds lists and pages of the game's files, a few hundred MB. */
 function helpersFor() {
@@ -82,7 +84,7 @@ export class AssetClient {
   private readonly geometry = new AssetChannel(new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'rust-assets' }), () => (this.hasCrashed = true))
   private readonly textures = new AssetChannel(new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'rust-textures' }), () => (this.hasCrashed = true))
   /** Only the map merges, so these start with the first request that needs them. */
-  private readonly mergers: { channel: AssetChannel; isOpen: Promise<unknown> }[] = []
+  private readonly mergers: { channel: AssetChannel; isOpen: Promise<unknown>; /** Merges it hasn't answered yet. */ asked: number }[] = []
   private helpers: AssetChannel[] | null = null
   /** Those of the helpers that opened the folder. */
   private ready: AssetChannel[] = []
@@ -364,20 +366,46 @@ export class AssetClient {
     return this.request(this.textures, { type: 'terrainTextures', bundle, albedo, normal, maxSize })
   }
 
+  private isHurried = false
+
+  /** More workers merge until this is off again. They take memory, so they don't stay. */
+  set hurries(isOn: boolean) {
+    this.isHurried = isOn
+    if (!isOn) this.dismissMergers()
+  }
+
+  private get mostMergers() {
+    return helpersFor() < 2 ? 1 : this.isHurried ? Math.max(2, Math.min(MERGERS_WAITING, navigator.hardwareConcurrency >> 2)) : 2
+  }
+
+  private dismissMergers() {
+    while (!this.isHurried && this.mergers.length > this.mostMergers) {
+      const i = this.mergers.findIndex((x) => x.asked === 0)
+      // The others go once they are done.
+      if (i < 0) return
+      this.mergers.splice(i, 1)[0]!.channel.dispose()
+    }
+  }
+
   /** Bakes one-off content into merged world-space buffers (see StaticMerge). */
   async merge(request: MergeRequest) {
     if (this.isDisposed) {
       throw new Error('Asset worker stopped')
     }
     // The next one only comes when all have enough to do, and only where helpers have room as well.
-    const most = helpersFor() > 1 ? 2 : 1
-    if (!this.mergers.length || (this.mergers.length < most && this.mergers.every((x) => x.channel.pending.size >= MERGES_EACH))) {
+    if (!this.mergers.length || (this.mergers.length < this.mostMergers && this.mergers.every((x) => x.asked >= MERGES_EACH))) {
       const channel = new AssetChannel(new Worker(new URL('./worker.ts', import.meta.url), { type: 'module', name: 'rust-merge' }), () => {})
-      this.mergers.push({ channel, isOpen: this.request(channel, { type: 'open', ...this.source }) })
+      this.mergers.push({ channel, isOpen: this.request(channel, { type: 'open', ...this.source }), asked: 0 })
     }
-    const { channel, isOpen } = this.mergers.reduce((best, x) => (x.channel.pending.size < best.channel.pending.size ? x : best))
-    await isOpen
-    return this.request(channel, { type: 'merge', request })
+    const merger = this.mergers.reduce((best, x) => (x.asked < best.asked ? x : best))
+    merger.asked++
+    try {
+      await merger.isOpen
+      return await this.request(merger.channel, { type: 'merge', request })
+    } finally {
+      merger.asked--
+      this.dismissMergers()
+    }
   }
 
   /** A player as the game would draw them: skeleton, body, clothes and the idle animation. */

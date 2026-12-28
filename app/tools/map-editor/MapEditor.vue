@@ -85,6 +85,7 @@ import StagePanel from './ui/StagePanel.vue'
 import StartScreen from './ui/StartScreen.vue'
 import TestPanel from './ui/TestPanel.vue'
 import StatusLine from './ui/StatusLine.vue'
+import WaitScreen from '../control-panel/map3d/WaitScreen.vue'
 import { settingGroups } from './ui/settings-list'
 import { PANELS, TOOLS } from './ui/tools'
 import ToolStrip from './ui/ToolStrip.vue'
@@ -121,6 +122,8 @@ const isStarting = ref(true)
 const busy = ref<{ text: string; part: number } | null>(null)
 const problem = ref('')
 const loading = ref({ text: '', done: 0, total: 0 })
+/** How far all of the map is, while people wait for it. */
+const waitPart = ref<number | null>(null)
 const graphics = ref<'fine' | 'missing' | 'lost'>('fine')
 const showsFiles = ref(false)
 const isWalking = ref(false)
@@ -247,6 +250,7 @@ async function draw() {
   if (isGone) return false
   view = new EditorView(canvas.value!, editor, {
     onLoad: (text, done, total) => (loading.value = { text, done, total }),
+    onWait: (part) => (waitPart.value = part),
     onProblem: (text) => (problem.value = text),
     onLost: () => (graphics.value = 'lost'),
     onTurn: (heading, pitch) => {
@@ -896,7 +900,7 @@ function onKey(event: KeyboardEvent) {
     event.preventDefault()
     return event.repeat ? undefined : void toggleFull()
   }
-  if (!map || isStarting.value || isSearching.value || showsVersions.value || alone.asks.value || editor.skins.isBrowsing.value || editor.showcase.job) return
+  if (!map || isStarting.value || isSearching.value || showsVersions.value || alone.asks.value || editor.skins.isBrowsing.value || editor.showcase.job || waitPart.value !== null) return
   if (!isWalking.value && !view?.isFlying && (event.key === 'F1' || (event.code === 'KeyK' && (event.ctrlKey || event.metaKey) && !event.shiftKey) || event.key === 'F6')) {
     event.preventDefault()
     event.stopImmediatePropagation()
@@ -1158,7 +1162,8 @@ function toggleMenu() {
         <DockWindow v-if="tester" id="test" title="Test in game" :workspace="workspace"><TestPanel :tester="tester" /></DockWindow>
         <DockWindow id="share" title="Share" :workspace="workspace"><SharePanel :shared="shared" @start="share" @join="join" @find="findPerson" /></DockWindow>
         <WorldMap v-if="isMapOpen && !isStarting && seenFromAbove" ref="worldMap" :map="seenFromAbove" :whereabouts="whereabouts" @close="toggleMap(false)" @go="goFromMap" />
-        <GuideLayer v-if="!isStarting" :guide="guide" :room="room" :height="workspace.area.height" />
+        <WaitScreen v-if="waitPart !== null && !isStarting" :part="waitPart" @skip="view?.scene.stopWaiting()" />
+        <GuideLayer v-if="!isStarting && waitPart === null" :guide="guide" :room="room" :height="workspace.area.height" />
         <span v-for="x in splits" :key="x.key" class="split" :class="{ flat: x.isFlat }" :style="{ left: `${x.box.x}px`, top: `${x.box.y}px`, width: `${x.box.width}px`, height: `${x.box.height}px` }" @pointerdown="split($event, x)" />
         <span v-if="target" class="target" :style="{ left: `${target.x}px`, top: `${target.y}px`, width: `${target.width}px`, height: `${target.height}px` }" />
       </template>
