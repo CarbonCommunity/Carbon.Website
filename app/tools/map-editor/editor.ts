@@ -12,6 +12,7 @@ import { prefabId } from '../server/protocol'
 import type { Vec3 } from './format/world-file'
 import { align, type Axis, boundsIn, distribute, lineUp, mirror, type Repeat, shuffle, type Shuffle, stack, stepped, stepsOf } from './model/arrange'
 import { type CarriedLogic, giveLogic, takeLogic } from './model/carried-logic'
+import { Blocks } from './model/blocks'
 import { addCustomPrefab, type CustomPrefab, customPrefabs, packed } from './model/custom-prefabs'
 import type { MapDocument } from './model/document'
 import type { LogicItem, ObjectOptions, WireColor } from './model/logic'
@@ -91,7 +92,8 @@ export class Editor {
   /** Opens one of somebody's own prefabs by itself, or a copy of a monument of the game. Set by the page. */
   openAlone: (what: CustomPrefab | MapObject) => void = () => {}
   readonly prefabs = new Prefabs()
-  readonly skins = new Skins()
+  readonly blocks = new Blocks()
+  readonly skins = new Skins(this.blocks)
   readonly client = shallowRef<AssetClient | null>(null)
   readonly tool = ref<ToolId>('select')
   /** For menus, keys and the search. Any part of the editor can add its own. */

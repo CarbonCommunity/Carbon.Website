@@ -72,8 +72,12 @@ export interface DeviceSettings {
   /** Which floor an elevator is, 0 is the lowest. */
   floor?: number
   isTop?: boolean
-  /** 0 is twigs, 4 is armored. */
+  /** 0 is twigs, 4 is armored. The skin of a building block is the one of its options. */
   grade?: number
+  /** What a building block is painted in, by the number the game has for it. */
+  color?: number
+  /** Wallpaper on the soft side of a building block, and on the hard one. */
+  papers?: ({ skin: string; rotation: number } | null)[]
 }
 
 /** How something a server spawns behaves. Only what isn't left to the game is set. */

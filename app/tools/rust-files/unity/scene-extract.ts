@@ -91,6 +91,8 @@ export interface ColliderData {
   length?: number
   /** What it's made of, for the sound of steps. */
   material?: string
+  /** Building blocks can go through it. */
+  isLoose?: true
 }
 
 /** The names of what colliders are made of. There are a few dozen, for tens of thousands of colliders. */
@@ -160,6 +162,8 @@ const CLASS_MESHFILTER = 33
 const CLASS_MONOBEHAVIOUR = 114
 const CLASS_MESHCOLLIDER = 64
 const CLASS_BOXCOLLIDER = 65
+/** The flag of a ColliderInfo that only matters to what is put down on blocks. */
+const ONLY_FOR_DEPLOYABLES = 0x200
 const CLASS_SPHERECOLLIDER = 135
 const CLASS_CAPSULECOLLIDER = 136
 /**
@@ -424,6 +428,8 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
     /** What keeps water out of it. */
     let drain: any = null
     let isLadder = false
+    let isLoose = false
+    const before = colliders.length
     let lamp: any = null
     let flicker: any = null
     const emitting: Partial<Emitter> = { renderer: null, isShown: false }
@@ -523,6 +529,9 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
                 if (far > 0) emitting.far = far
                 emitting.isShown = !!Number(mb.playOnShow)
               }
+              break
+            case 'ColliderInfo':
+              isLoose = !!(Number((await file.read(info)).flags) & ONLY_FOR_DEPLOYABLES)
               break
             case 'ParticleSystemContainer':
               places.set(info.pathID, transformInfo.pathID)
@@ -662,6 +671,7 @@ export async function extractHierarchy(db: AssetSource, file: AssetFile, roots: 
       lights.push(light)
       lightPlaces.push({ light, chain: [...chain] })
     }
+    if (isLoose) for (const x of colliders.slice(before)) x.isLoose = true
     if (!dormant) {
       const unit = (of: any) => Array.from(mat4Multiply(matrix, mat4FromTRS(of.Center ?? { x: 0, y: 0, z: 0 }, NO_ROTATION, of.Size ?? { x: 1, y: 1, z: 1 })))
       if (volume?.Type || drain) {

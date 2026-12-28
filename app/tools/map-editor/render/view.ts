@@ -304,6 +304,7 @@ export class EditorView {
       this.scene.player.keep(isKept)
     }, { immediate: true })
     editor.skins.onChange = this.showSkins
+    editor.blocks.onChange = (keys) => void this.showSkins(keys)
     watch(editor.document, (value) => this.open(value), { immediate: true })
     // Before what goes by them.
     watch([() => editor.route.key, () => editor.logic.key, () => editor.logic.tab, editor.tool], () => (editor.nodes.value = NONE), { flush: 'sync' })
@@ -392,6 +393,7 @@ export class EditorView {
     if (!document) return
     this.near = new Near(document)
     this.editor.skins.follow(document.logic.values())
+    this.editor.blocks.follow(document)
     const { beside } = document
     const field = fieldOf(document, beside?.pictures ?? undefined)
     if (beside) beside.pictures = null
@@ -448,6 +450,7 @@ export class EditorView {
     const isCurrent = () => !this.isDisposed && !client.isStopped && this.document === document && this.editor.client.value === client
     this.isMonumentsDirty = true
     this.editor.skins.use(client)
+    const hasBlocks = this.editor.blocks.use(client, (x) => this.editor.prefabs.pathOf(x)).catch(() => {})
     // Doors belong to the files that were open.
     this.walk(false)
     try {
@@ -488,7 +491,10 @@ export class EditorView {
       await this.scene.loadAssets(
         client,
         info,
-        async () => objects.start(),
+        async () => {
+          await hasBlocks
+          return objects.start()
+        },
         async () => null,
         async () => [],
         ({ label, done, total }) => this.events.onLoad(total && done >= total * 0.97 ? '' : label, done, total),
@@ -565,6 +571,7 @@ export class EditorView {
 
   private onItems({ objects, paths, logic }: Change) {
     const skinned = this.editor.skins.change(logic)
+    const restyled = this.editor.blocks.change({ objects, paths, logic, old: [] })
     if (objects.length) {
       this.near?.change(objects)
       this.forget()
@@ -574,7 +581,7 @@ export class EditorView {
       this.isWiresDirty = true
       if (objects.some((x) => isLabelled(x.before as MapObject) || isLabelled(x.after as MapObject))) this.isMonumentsDirty = true
     }
-    if (skinned.length) void this.showSkins(skinned)
+    if (restyled.length || skinned.length) void this.showSkins([...new Set([...restyled, ...skinned])])
     for (const { key, after } of paths) this.scene.paths?.setPath(key, after ? drawnPath(after as MapPathItem) : null)
     if (paths.length) {
       this.isRoutesDirty = true
