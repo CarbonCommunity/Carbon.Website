@@ -35,7 +35,16 @@ function textOf(blob: Blob) {
   })
 }
 
-/** Makes a picture file into one for a sign: a PNG in the size the game has for it, as base64. */
+/** Carbon leaves out pictures that are wider or higher than this. The signs of shops to rent are. */
+const MOST_PIXELS = 1024
+
+/** The size to make a picture in for a sign that has this one in the game, in the same shape. */
+export function sizeFor({ width, height }: { width: number; height: number }) {
+  const part = Math.min(1, MOST_PIXELS / Math.max(width, height))
+  return { width: Math.round(width * part), height: Math.round(height * part) }
+}
+
+/** Makes a picture file into one for a sign: a PNG in this size, as base64. */
 export async function makePicture(file: Blob, { width, height }: { width: number; height: number }, fit: PictureFit): Promise<string> {
   const url = URL.createObjectURL(file)
   try {

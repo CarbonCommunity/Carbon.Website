@@ -71,7 +71,7 @@ function toldOf({ prefab, moved, left }: FoundPrefab) {
   const parts = moved.filter((x) => x.name !== 'Settings of NPCs').map(({ name, count }) => `${count.toLocaleString('en-US')} ${wordFor(name, count)}`)
   const texts = left.map((x) => x.text)
   if (!prefab.land) texts.push('Its land, as the pictures next to the .prefab file weren’t there. Choose all of its files at once, or the ZIP file they came in.')
-  const needsNext = prefab.logic?.some((x) => x.kind === 'npc' || x.kind === 'route' || (x.kind === 'options' && (x.device || x.pictures)))
+  const needsNext = prefab.logic?.some((x) => x.kind === 'npc' || x.kind === 'route' || (x.kind === 'options' && x.device))
   if (needsNext && !HAS_NEXT_CARBON) texts.push('Settings of card readers, timers and NPCs are kept, but only work with the next version of Carbon.')
   return { name: prefab.name, has: [...parts, ...(prefab.land ? ['its land'] : [])].join(', '), left: texts }
 }

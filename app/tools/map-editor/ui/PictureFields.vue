@@ -3,7 +3,7 @@ import { ImagePlus, LoaderCircle, Trash2 } from '@lucide/vue'
 import { computed, inject, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import type { PrefabFacts } from '../../rust-files/catalog'
 import { editorKey } from '../editor'
-import { makePicture, type PictureFit, sourceOf, urlOf } from '../model/pictures'
+import { makePicture, type PictureFit, sizeFor, sourceOf, urlOf } from '../model/pictures'
 
 /** The picture on a sign or frame, or on several of them at once. Shows nothing for anything else. */
 type Size = NonNullable<PrefabFacts['pictures']>
@@ -32,7 +32,7 @@ watch([ids, editor.client, prefabs.isKnown], async ([value]) => {
     const path = prefabs.pathOf(id)
     const pictures = path && (await editor.factsOf(path))?.pictures
     if (!pictures) return
-    found.set(id, pictures)
+    found.set(id, { ...pictures, ...sizeFor(pictures) })
   }
   if (ids.value === value) sizes.value = found
 }, { immediate: true })
@@ -126,7 +126,8 @@ function setFit(value: PictureFit) {
       <button type="button" class="button small" :disabled="isBusy" @click="put(null)"><Trash2 :size="15" /> Remove</button>
     </div>
     <p v-if="problem" class="note" role="alert">{{ problem }}</p>
-    <p class="note">{{ sizes!.size > 1 ? 'Each gets it in its own size.' : `The game shows it at ${first.width} × ${first.height} pixels.` }} Needs a Carbon server, where players can paint over it unless it’s Locked.</p>
+    <p class="note">{{ sizes!.size > 1 ? 'Each gets it in its own size.' : `It’s ${first.width} × ${first.height} pixels on this one.` }} Players can paint over it unless it’s Locked.</p>
+    <p class="note">Needs a Carbon server. The Release, Staging and Edge builds have this, the Production build doesn’t yet.</p>
     <input ref="input" type="file" accept="image/*" hidden @change="takeFile" />
   </section>
 </template>

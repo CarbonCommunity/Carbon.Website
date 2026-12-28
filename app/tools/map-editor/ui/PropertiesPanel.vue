@@ -262,7 +262,7 @@ function saveAs() {
         </template>
       </section>
 
-      <PictureFields v-if="HAS_NEXT_CARBON" />
+      <PictureFields />
 
       <section v-if="isSpawned && one">
         <h3>On a Carbon server</h3>

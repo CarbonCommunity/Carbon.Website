@@ -140,6 +140,20 @@ In the app for Windows, press **Browse** beside the number to choose from the sk
 
 In the browser, the editor only shows skins Steam already has on your computer. Press **Choose folder** below the number once and pick `steamapps\workshop\content\252490`, in the folder Steam installs Rust to.
 
+## Put pictures on signs
+
+Signs and picture frames can have your own pictures on them when the server starts, such as rules, shop names or directions.
+
+1. Place a sign or a frame and select it. Select several to give all of them the same picture.
+2. Under **Picture**, click the empty field and choose a file, or drop one on it. PNG, JPG and WebP work.
+3. Pick how it fits: **Fill** covers the sign and cuts off what sticks out, **Whole** shows all of the picture, and **Stretch** pulls it into the shape of the sign.
+
+You see it on the map right away. Neon signs that go through several pictures have a number for each of them.
+
+The pictures are saved in the map file, in the size the game has for each sign, so nothing has to be uploaded anywhere else. The same picture on many signs of one size is only in there once. Turn on **Locked** if players shouldn't paint over it.
+
+This needs a Carbon server. [Use your own map](/owners/custom-maps#what-carbon-adds) says which builds of Carbon have it.
+
 ## Use it without internet
 
 The editor is also in [Carbon Suite](/tools/#carbon-suite), the app for Windows with all tools of this site. There it works without internet, remembers Rust's folder even in Program Files, and can test a map in the game.
