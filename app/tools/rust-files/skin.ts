@@ -75,9 +75,12 @@ export function readSkinList(text: string): Pick<Skin, 'itemType' | 'groups'> | 
 /** Somebody's own picture, to be put on things the way a skin is. */
 export const pictureSkin = (id: string, picture: Blob): Skin => ({ id, itemType: '', groups: [], files: new Map([[PICTURE_FILE, picture]]), isPicture: true })
 
+/** The layers of a neon sign, which only have the tubes that players painted in them. */
+export const isNeon = (shader: string) => shader.endsWith('/NeonSign')
+
 /** The parts of signs and frames that players paint. Of the layers of a neon sign, the one that shows the first picture. */
 export const isPaintable = ({ name, shader, keywords }: MaterialData) =>
-  /StandardWith(Two)?Decal/.test(shader) || keywords.includes('_DECAL_LAYER1AND2_ON') || (shader.endsWith('/NeonSign') && !name.endsWith('.bottom'))
+  /StandardWith(Two)?Decal/.test(shader) || keywords.includes('_DECAL_LAYER1AND2_ON') || (isNeon(shader) && !name.endsWith('.bottom'))
 
 /** The game's material with a picture on it. */
 export const paint = (material: MaterialData, id: string): MaterialData => ({

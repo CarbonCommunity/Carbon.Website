@@ -1,7 +1,7 @@
 import { FADE_FRAGMENT, FADE_FRAGMENT_DECLS, FADE_VERTEX, FADE_VERTEX_DECLS } from './fade'
 import * as THREE from 'three'
 import { shareTexture } from './gpu-textures'
-import { PAINTED } from '../skin'
+import { isNeon, PAINTED } from '../skin'
 import { SIDE_STEP } from '../unity/builtin-meshes'
 import type { MaterialData, MaterialTexture } from '../unity/material'
 
@@ -81,6 +81,10 @@ export function classifyMaterial(data: MaterialData): MaterialKind {
     return 'decal'
   }
   if (!shader || (SKIP_SHADER.test(shader) && !PAINTABLE_SHADER.test(shader))) {
+    return 'skip'
+  }
+  // Without a picture there are no tubes, only the fence they would be on.
+  if (isNeon(shader) && !data.textures[PAINTED]) {
     return 'skip'
   }
   if (shader.startsWith('Nature/Cliff_LOD')) {
@@ -1495,7 +1499,7 @@ function furFamily(b: Builder) {
 
 /** What somebody painted on a sign, over everything else. Its place is in the second set of UVs, and nothing goes past its edges. */
 function paintedLayer(b: Builder) {
-  const { floats, keywords } = b.data
+  const { floats, keywords, shader } = b.data
   const of = (...names: string[]) => names.find((x) => x in floats) ?? names[0]
   const [glossiness, metallic] = keywords.includes('_DECAL_LAYER1AND2_ON')
     ? [of('_DecalGlossiness2'), of('_DecalMetallic2')]
@@ -1509,7 +1513,9 @@ function paintedLayer(b: Builder) {
     `  s.smoothness = mix(s.smoothness, ${b.float(glossiness, 0)}, cover);`,
     `  s.metallic = mix(s.metallic, ${b.float(metallic, 0)}, cover);`
   )
-  if (keywords.includes('_ALPHAPREMULTIPLY_ON') || keywords.includes('_ALPHABLEND_ON')) {
+  if (isNeon(shader)) {
+    b.line('  s.alpha = cover;')
+  } else if (keywords.includes('_ALPHAPREMULTIPLY_ON') || keywords.includes('_ALPHABLEND_ON')) {
     b.line('  s.alpha = max(s.alpha, cover);')
   }
   b.line('}')
@@ -1925,7 +1931,7 @@ export class MaterialFactory {
     }
     // Settles after the ones above put the textures in place.
     const loaded = Promise.allSettled(loads).then(() => undefined)
-    const castsShadow = kind !== 'decal' && (kind !== 'transparent' || (!/glass|refraction/i.test(`${data.name} ${data.shader}`) && (data.colors._Color?.[3] ?? 1) > 0.9))
+    const castsShadow = kind !== 'decal' && !isNeon(data.shader) && (kind !== 'transparent' || (!/glass|refraction/i.test(`${data.name} ${data.shader}`) && (data.colors._Color?.[3] ?? 1) > 0.9))
     return { material, kind, castsShadow, vertexColors: wind !== null || surface.includes('vRustColor'), tiled: isTiled, loaded }
   }
 
