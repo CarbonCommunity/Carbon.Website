@@ -115,7 +115,7 @@ export function useStage(editor: Editor, { view, workspace, tell, problem }: Pag
   /** From where all of it can be seen. What is drawn is mirrored from the south to the north. */
   async function poseOf({ document, base }: PrefabStage): Promise<Pose> {
     const room = await editor.roomOf([...document.objects.values()])
-    if (room.isEmpty()) room.setFromCenterAndSize(new Vector3(...base), new Vector3(9, 0, 9))
+    if (room.isEmpty()) room.setFromCenterAndSize(new Vector3(...base), new Vector3(20, 0, 20))
     // Tunnels say little about how large a place is from above.
     if (room.max.y > base[1]) room.min.y = Math.max(room.min.y, base[1] - 5)
     const { x, y, z } = room.getCenter(new Vector3())
