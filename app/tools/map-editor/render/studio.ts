@@ -146,7 +146,7 @@ export class Studio {
         }
       }, { immediate: true })
       // Going to other settings shows those instead.
-      watch([() => showcase.tab, () => showcase.brand], this.stop)
+      watch([() => showcase.tab, () => showcase.shared], this.stop)
       watch([tool, () => showcase.frame, () => showcase.look, () => showcase.showsFocus], () => this.setLook(null))
       watch([tool, () => showcase.roll], () => {
         if (!this.isPlaying) scene.setRoll(tool.value === 'showcase' ? showcase.roll : 0)
@@ -185,6 +185,11 @@ export class Studio {
   get here(): CameraView {
     const { camera, controls } = this.scene
     return { position: flipped(camera.position.toArray()), target: flipped(controls.target.toArray()), fov: this.editor.showcase.fov, roll: this.editor.showcase.roll }
+  }
+
+  /** It's still on its way to a shot. */
+  get isGoing() {
+    return this.scene.isOnItsWay
   }
 
   /** The time wind and everything else that moves by itself is at (s). */
@@ -362,12 +367,13 @@ export class Studio {
         const type = pictures.type === 'png' ? 'image/png' : 'image/jpeg'
         const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, type, 0.95))
         if (!blob) throw new Error('The browser couldn’t make a picture of this size.')
-        onMade({ name: `${fileName(brand.name, shot.name)}.${pictures.type}`, blob, width, height, isReduced: camera.isReduced })
+        const folder = data.shotFolders.find((x) => x.id === shot.folder)?.name ?? ''
+        onMade({ name: `${fileName(brand.name, folder, shot.name)}.${pictures.type}`, blob, width, height, isReduced: camera.isReduced })
       }
     })
   }
 
-  async video(data: ShowcaseData, brand: Brand, signal: AbortSignal, onProgress: (progress: FilmProgress, canvas?: HTMLCanvasElement) => void): Promise<MadeFile> {
+  async video(data: ShowcaseData, brand: Brand, signal: AbortSignal, onProgress: (progress: FilmProgress, canvas?: HTMLCanvasElement) => void, name = ''): Promise<MadeFile> {
     const { width, height } = sizeOf(VIDEO_SIZES, data.video.size)
     const { fps, join } = data.video
     const { outro } = data
@@ -422,7 +428,7 @@ export class Studio {
         if (frame % 4 === 0) await breathe()
       }
       const { blob, ending } = await file.finish()
-      return { name: `${fileName(brand.name)}.${ending}`, blob, width, height, isReduced }
+      return { name: `${fileName(brand.name, name)}.${ending}`, blob, width, height, isReduced }
     } catch (ex) {
       await file.cancel().catch(() => {})
       throw ex

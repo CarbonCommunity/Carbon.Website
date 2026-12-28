@@ -3,6 +3,7 @@ import { computed, inject, onUnmounted, ref, shallowRef, useTemplateRef, watch, 
 import { editorKey } from '../editor'
 import { drawMark, drawOutro, drawVignette, loadLetters, logoImage } from '../model/brand'
 import { coveredOf, markOf, PICTURE_SIZES, sizeOf, VIDEO_SIZES } from '../model/showcase'
+import { useShowcaseSync } from './sync-showcase'
 import { useShowcase } from './use-showcase'
 import type { Box } from './workspace'
 
@@ -10,6 +11,7 @@ import type { Box } from './workspace'
 const props = defineProps<{ picture: Box; room: Box }>()
 const { showcase } = inject(editorKey)!
 const { data, logo, name, owner } = useShowcase()
+useShowcaseSync()
 const canvas = useTemplateRef('canvas')
 const GAP = 10
 /** With less room beside its middle than this, the frame goes below the panels. */
@@ -20,9 +22,8 @@ const shown = computed(() => showcase.playing ?? owner.value)
 const look = computed(() => shown.value?.look ?? data.value.look)
 const mark = computed(() => markOf(data.value, shown.value, isVideo.value))
 
-/** The look and the watermark are shown on what was worked on before them. */
-watch(() => showcase.tab, (tab) => { if (tab === 'pictures' || tab === 'video') showcase.isVideo = tab === 'video' }, { immediate: true })
-const isVideo = computed(() => showcase.isVideo || (showcase.tab === 'brand' && showcase.brand === 'outro'))
+const isOutroOpen = computed(() => showcase.tab === 'all' && showcase.shared === 'outro')
+const isVideo = computed(() => showcase.isVideo || isOutroOpen.value)
 const size = computed(() => (isVideo.value ? sizeOf(VIDEO_SIZES, data.value.video.size) : sizeOf(PICTURE_SIZES, data.value.pictures.size)))
 
 /** Around the middle of the map's canvas, as that is where the camera looks. */
@@ -74,7 +75,7 @@ watchEffect(() => {
   const context = target.getContext('2d')!
   const { outro } = data.value
   drawVignette(context, target.width, target.height, look.value.vignette)
-  const isOutro = showcase.outroAt !== null || (showcase.tab === 'brand' && showcase.brand === 'outro' && outro.isOn && !showcase.isPlaying)
+  const isOutro = showcase.outroAt !== null || (isOutroOpen.value && outro.isOn && !showcase.isPlaying)
   if (isOutro) drawOutro(context, target.width, target.height, outro, image.value, name.value, showcase.outroAt ?? 60, 'below')
   else drawMark(context, target.width, target.height, mark.value, image.value, name.value, covered.value)
   if (showcase.dark) {

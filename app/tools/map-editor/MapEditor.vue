@@ -74,6 +74,7 @@ import PrefabsPanel from './ui/PrefabsPanel.vue'
 import QuickPrefab from './ui/QuickPrefab.vue'
 import CompareWindow from './ui/CompareWindow.vue'
 import ShowcaseFrame from './ui/ShowcaseFrame.vue'
+import ShowcaseStrip from './ui/ShowcaseStrip.vue'
 import ShowcaseWindow from './ui/ShowcaseWindow.vue'
 import RulesWindow from './ui/RulesWindow.vue'
 import { showsSelected } from './ui/selected-row'
@@ -187,15 +188,41 @@ function pickTool(id: ToolId) {
   if (id === 'place') openAlong()
   else if (isAlong) workspace.close('prefabs')
   walk(false)
+  // Once more brings the strip back.
+  if (id === 'showcase' && tool.value === id) openStrip()
   tool.value = id
 }
+
+/** The strip with the shots and scenes is there for as long as the Showcase is, in place of the prefabs. */
+let hadPrefabs = false
+function openStrip() {
+  const it = workspace.get('shots')
+  if (workspace.isHidden.value) it.isOpen = true
+  else workspace.open('shots')
+}
+watch(tool, (value, last) => {
+  if (value === 'showcase') {
+    const prefabs = workspace.get('prefabs')
+    hadPrefabs = prefabs.isOpen && prefabs.place === workspace.get('shots').place
+    if (hadPrefabs) prefabs.isOpen = false
+    openStrip()
+  } else {
+    workspace.get('shots').isOpen = false
+    if (last === 'showcase' && hadPrefabs) workspace.get('prefabs').isOpen = true
+  }
+}, { immediate: true })
+watch(() => workspace.isSeen('shots'), (isSeen) => {
+  editor.showcase.hasStrip = isSeen
+  // Out of the menu.
+  if (isSeen) tool.value = 'showcase'
+}, { immediate: true })
 
 // A note is written there.
 watch(() => editor.notes.key, (key) => key !== null && !workspace.isHidden.value && !workspace.isSeen('tool') && workspace.open('tool'))
 // There is nothing to place without the list to pick from.
 watch(tool, (value) => value === 'place' && !place.path && !place.custom && !place.isScatter && openAlong())
 // Phones show one panel at a time, and that one says what the tool can do.
-watch(tool, () => workspace.isNarrow.value && !workspace.isHidden.value && workspace.get('tool').isOpen && workspace.open('tool'))
+watch(tool, () => workspace.isNarrow.value && !workspace.isHidden.value && workspace.get('tool').isOpen && (workspace.open('tool'), tool.value === 'showcase' && openStrip()))
 
 // ---------- The 3D view ----------
 
@@ -1081,8 +1108,9 @@ function toggleMenu() {
         <QuickPrefab :thumbnails="thumbnails" :style="{ left: `${room.x + room.width / 2}px` }" />
         <DockWindow id="objects" title="Hierarchy" hotkey="H" :workspace="workspace"><ObjectsPanel /></DockWindow>
         <DockWindow id="prefabs" title="Prefabs" hotkey="O" :workspace="workspace"><PrefabsPanel :thumbnails="thumbnails" :files="files" @open="showsFiles = true" /></DockWindow>
+        <DockWindow id="shots" title="Shots and scenes" :workspace="workspace"><ShowcaseStrip :is-flat="workspace.get('shots').place === 'bottom' || workspace.isNarrow.value" :has-settings="workspace.isSeen('tool')" @settings="!workspace.isSeen('tool') && workspace.open('tool')" /></DockWindow>
         <DockWindow id="map" title="Map settings" hotkey="Shift M" :workspace="workspace"><MapPanel @check="(workspace.open('check'), check.start())" /></DockWindow>
-        <DockWindow id="tool" :title="current.name" :hotkey="current.key" :workspace="workspace"><template #actions><button type="button" class="show-me" :title="lessonFor(tool) ? 'Show me how, step by step' : 'First steps'" @pointerdown.stop @dblclick.stop @click="guide.start(lessonFor(tool)?.id ?? 'first')"><GraduationCap :size="15" /> Show me</button></template><ContextPanel :tool="current" :thumbnails="thumbnails" @fit="fit" /></DockWindow>
+        <DockWindow id="tool" :title="current.name" :hotkey="current.key" :workspace="workspace"><template #actions><button type="button" class="show-me" :title="lessonFor(tool) ? 'Show me how, step by step' : 'First steps'" @pointerdown.stop @dblclick.stop @click="guide.start(lessonFor(tool)?.id ?? 'first')"><GraduationCap :size="15" /> Show me</button></template><ContextPanel :tool="current" :thumbnails="thumbnails" @fit="fit" @strip="openStrip" /></DockWindow>
         <DockWindow id="graphics" title="Settings" hotkey="," :workspace="workspace"><GraphicsPanel :groups="settings" :stats="editor.stats.value" elsewhere="Ctrl K searches everything else." /></DockWindow>
         <DockWindow id="clothes" title="Clothes" hotkey="C" :workspace="workspace"><ClothingPanel :client="editor.client.value" :state="player" /></DockWindow>
         <DockWindow id="keys" title="Keys" hotkey="?" :workspace="workspace"><KeysPanel :groups="keys" elsewhere="Ctrl K finds commands without one too." /></DockWindow>

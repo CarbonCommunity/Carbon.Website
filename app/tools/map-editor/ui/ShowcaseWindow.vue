@@ -87,7 +87,7 @@ async function run() {
   try {
     if (!studio) throw new Error('The 3D view isn’t there.')
     if (props.job.kind === 'pictures') await studio.pictures(props.job.shots, data.value, brand, stop.signal, tell, add)
-    else add(await studio.video(data.value, brand, stop.signal, tell))
+    else add(await studio.video({ ...data.value, scenes: props.job.scenes }, brand, stop.signal, tell, props.job.name))
   } catch (ex) {
     if (!stop.signal.aborted) problem.value = ex instanceof Error ? ex.message : String(ex)
     // Pictures that are done stay.

@@ -37,7 +37,8 @@ export function useShowcase() {
   })
   const item = computed(() => showcaseIn(items.value))
   const data = computed<ShowcaseData>(() => {
-    if (item.value) return item.value
+    // Somebody with an older page may have made it, and theirs has no folders.
+    if (item.value) return { ...item.value, shotFolders: item.value.shotFolders ?? [], sceneFolders: item.value.sceneFolders ?? [] }
     const { mark, outro } = lastBrand.value ?? newShowcase()
     // The title is about the last map.
     return { ...newShowcase(), mark, outro: { ...outro, title: '' } }
@@ -48,9 +49,8 @@ export function useShowcase() {
 
   /** The shot or scene that is worked on. */
   const current = computed(() => (showcase.isVideo ? data.value.scenes.find((x) => x.id === showcase.scene) : data.value.shots.find((x) => x.id === showcase.shot)) ?? null)
-  /** The one whose look and watermark the panel shows. Null for those of all. */
-  const owner = computed(() => ((showcase.tab === 'look' || showcase.tab === 'brand') && showcase.looksAtAll ? null : current.value))
-  const look = computed(() => owner.value?.look ?? data.value.look)
+  /** The one whose look and watermark the frame shows. Null for those of all. */
+  const owner = computed(() => (showcase.tab === 'all' ? null : current.value))
 
   function remember() {
     lastBrand.value = { mark: data.value.mark, outro: data.value.outro, logo: logo.value }
@@ -84,7 +84,7 @@ export function useShowcase() {
     void keep(QUALITY_KEY, quality).catch(() => {})
   }
 
-  return { data, logo, name, owner, look, set, setLogo, setQuality }
+  return { data, logo, name, owner, set, setLogo, setQuality }
 }
 
 /** The quality this computer was set to, or one that fits it. */

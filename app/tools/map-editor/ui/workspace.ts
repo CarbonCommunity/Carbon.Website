@@ -1,7 +1,7 @@
 import { computed, reactive, ref, watch } from 'vue'
 
 /** Where the editor's panels are. The map fills everything, they lie on top along its edges, unless it is fitted between them. Only their rectangles change, so nothing in them starts over when one is moved. */
-export type WindowId = 'tool' | 'prefabs' | 'objects' | 'map' | 'graphics' | 'clothes' | 'keys' | 'check' | 'reports' | 'share' | 'test' | 'places' | 'models'
+export type WindowId = 'tool' | 'prefabs' | 'shots' | 'objects' | 'map' | 'graphics' | 'clothes' | 'keys' | 'check' | 'reports' | 'share' | 'test' | 'places' | 'models'
 export type Side = 'left' | 'right' | 'bottom'
 
 const SIDES = ['left', 'right', 'bottom'] as const
@@ -39,6 +39,9 @@ const SMALL_STRIP = 53
 /** Phones have the tools along the bottom. */
 const LOW_STRIP = 47
 const EDGE = 48
+const STRIP_HEIGHT = 178
+/** On phones what can be pressed is larger, and takes two lines. */
+const STRIP_SHEET = 214
 /** Higher than any screen: a window that is only as tall as what is in it. */
 const TALLEST = 4000
 const VERSION = 3
@@ -70,7 +73,7 @@ export interface Layout {
 export const EDITOR: Layout = {
   key: 'map-editor-windows',
   main: 'objects',
-  windows: (wide) => [panel('tool', 'right', 0, true), panel('prefabs', 'bottom', 0), panel('objects', 'left', 0), panel('map', 'left', 1), settings(wide), panel('clothes', 'left', 3), panel('keys', 'left', 4), panel('check', 'left', 5), panel('share', 'left', 6), panel('reports', 'left', 7), panel('test', 'left', 8)],
+  windows: (wide) => [panel('tool', 'right', 0, true), panel('prefabs', 'bottom', 0), panel('shots', 'bottom', 1), panel('objects', 'left', 0), panel('map', 'left', 1), settings(wide), panel('clothes', 'left', 3), panel('keys', 'left', 4), panel('check', 'left', 5), panel('share', 'left', 6), panel('reports', 'left', 7), panel('test', 'left', 8)],
 }
 
 /** The 3D map of a server, where there is nothing to change. */
@@ -83,8 +86,8 @@ export const VIEWER: Layout = {
 
 const defaults = (layout: Layout, { innerWidth: wide = 1920 }: { innerWidth?: number } = globalThis) => ({
   isFitted: false,
-  /** The bottom one is as high as this instead. */
-  widths: wide <= SMALL ? { left: 237, right: 283, bottom: 251 } : { left: 273, right: 301, bottom: 251 },
+  /** The bottom one is as high as this instead, and the strip with shots and scenes as high as one row of them. */
+  widths: wide <= SMALL ? { left: 237, right: 283, bottom: 251, strip: STRIP_HEIGHT } : { left: 273, right: 301, bottom: 251, strip: STRIP_HEIGHT },
   windows: layout.windows(wide),
 })
 
@@ -169,14 +172,17 @@ export class Workspace {
     const { value: it } = this.top
     if (!it) return 0
     const most = Math.round(this.room.value.height * 0.5)
-    return it.isCollapsed ? TITLE : FITTING.has(it.id) ? Math.min(most, this.fit(it.id)) : most
+    return it.isCollapsed ? TITLE : it.id === 'shots' ? Math.min(most, STRIP_SHEET) : FITTING.has(it.id) ? Math.min(most, this.fit(it.id)) : most
   })
+
+  /** Which height goes for what is below the map now. */
+  private readonly low = computed(() => (this.sides.value.bottom.length && this.sides.value.bottom.every((x) => x.id === 'shots') ? 'strip' : 'bottom'))
 
   /** How high the panels below the map are. */
   private readonly below = computed(() => {
     const { bottom } = this.sides.value
     if (!bottom.length || this.isNarrow.value) return 0
-    return bottom.every((x) => x.isCollapsed) ? TITLE : Math.min(this.widths.bottom, Math.round(this.room.value.height * 0.7))
+    return bottom.every((x) => x.isCollapsed) ? TITLE : Math.min(this.widths[this.low.value], Math.round(this.room.value.height * 0.7))
   })
   /** The line at the bottom goes from side to side below a drawer. */
   readonly hasDrawer = computed(() => this.below.value > 0)
@@ -365,7 +371,8 @@ export class Workspace {
     this.isHidden.value = this.isWaiting = false
     const start = defaults(this.layout)
     Object.assign(this.state.widths, start.widths)
-    for (const x of start.windows) Object.assign(this.get(x.id), x)
+    // The strip comes and goes with its tool.
+    for (const x of start.windows) Object.assign(this.get(x.id), x, x.id === 'shots' ? { isOpen: this.get(x.id).isOpen } : {})
   }
 
   /** What is at the left goes to the right, and the other way round. */
@@ -472,7 +479,7 @@ export class Workspace {
   resizeSide(side: Side, x: number, y: number) {
     const { value: room } = this.room
     if (side === 'bottom') {
-      this.widths.bottom = Math.round(Math.max(140, Math.min(room.y + room.height - y, room.height * 0.7)))
+      this.widths[this.low.value] = Math.round(Math.max(140, Math.min(room.y + room.height - y, room.height * 0.7)))
       return
     }
     const other = side === 'left' ? 'right' : 'left'

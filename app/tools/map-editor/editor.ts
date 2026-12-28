@@ -58,7 +58,7 @@ type Placeable = Pick<MixItem, 'path' | 'custom' | 'category'>
 export type RenderQuality = 'low' | 'medium' | 'high'
 
 /** Pictures of these views, or the video. */
-export type ShowcaseJob = { kind: 'pictures'; shots: Shot[] } | { kind: 'video' }
+export type ShowcaseJob = { kind: 'pictures'; shots: Shot[] } | { kind: 'video'; scenes: Scene[]; /** Of the folder, if it is only about one. */ name?: string }
 
 /** The menu of the right mouse button, in pixels of the page, and what it was opened on. */
 export interface MapMenu {
@@ -152,17 +152,27 @@ export class Editor {
   /** The shape zones are drawn in, and what they start with. */
   readonly zones = reactive({ shape: 'sphere' as ZoneShape, preset: 'safe' })
   /** The camera for pictures and videos. `frame.part` is how much of the height of the canvas the picture gets, and `size` how large the file will be. */
-  readonly showcase = shallowReactive({ tab: 'pictures' as 'pictures' | 'video' | 'look' | 'brand', shot: null as number | null, scene: null as number | null, fov: FOV.usual, /** How the camera leans to the right (degrees). */ roll: 0, /** The moment at which everything that moves by itself stands still. */ still: null as Still | null, frame: { part: 1 }, size: { width: 1920, height: 1080 }, isPlaying: false,
-    /** Which part of the brand is worked on. */
-    brand: 'mark' as 'mark' | 'outro',
+  readonly showcase = shallowReactive({ /** What the panel shows: what is saved with the shot or scene that is picked, what goes for all of them, or the files. */ tab: 'item' as 'item' | 'all' | 'file', shot: null as number | null, scene: null as number | null, fov: FOV.usual, /** How the camera leans to the right (degrees). */ roll: 0, /** The moment at which everything that moves by itself stands still. */ still: null as Still | null, frame: { part: 1 }, size: { width: 1920, height: 1080 }, isPlaying: false,
+    /** What of all of them is worked on. */
+    shared: 'look' as 'look' | 'mark' | 'outro',
+    /** The keyframe of the scene that was looked at last. */
+    key: 0,
+    /** Picked with the one whose settings are shown, that one too. */
+    marked: new Set<number>() as ReadonlySet<number>,
+    /** The folders that are shut, by map, kind and number. */
+    folded: new Set<string>() as ReadonlySet<string>,
+    /** The camera isn't where the shot or the keyframe has it anymore. */
+    isAway: false,
+    /** Goes up when the small picture of the shot is older than its settings. */
+    stale: 0,
+    /** Whether the strip with all of them can be seen. */
+    hasStrip: false,
     /** How far into the outro what plays is (s), and how black a fade makes it. */
     outroAt: null as number | null, dark: 0,
     /** What blurs the picture and darkens its corners: that of the shot or scene that is worked on, or of the scene that plays. And how many frames a second the video has. */
     look: null as Look | null,
     playing: null as Scene | null,
-    /** The look or watermark for all is worked on, instead of the one of what is picked. */
-    looksAtAll: false,
-    /** A scene was worked on last, and not a shot. */
+    /** The scenes are shown, and not the shots. */
     isVideo: false,
     fps: 60,
     /** Colors what isn't sharp in the view, and how far away it is sharp right now (m). */

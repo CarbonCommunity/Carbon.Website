@@ -9,7 +9,7 @@ const state = workspace.get(props.id)
 const box = computed(() => workspace.boxes.value.get(props.id))
 const isFloating = computed(() => state.place === 'float' || workspace.dragged.value === props.id)
 /** A drawer has no title of its own: its first row says enough, and leaves room for the buttons. */
-const isBare = computed(() => props.id === 'prefabs' && state.place === 'bottom' && !isFloating.value && !state.isCollapsed)
+const isBare = computed(() => (props.id === 'prefabs' || props.id === 'shots') && state.place === 'bottom' && !isFloating.value && !state.isCollapsed)
 
 const inner = useTemplateRef('inner')
 const observer = typeof ResizeObserver === 'undefined' ? null : new ResizeObserver(([{ borderBoxSize: [size] }]) => size.blockSize && workspace.tall.set(props.id, Math.ceil(size.blockSize) + 1))
@@ -264,7 +264,7 @@ h2 small {
 }
 
 /* Those that take all the room there is fill it, the others are as tall as what is in them. */
-.dock-window:is([data-window='objects'], [data-window='places'], [data-window='prefabs'], [data-window='clothes'], [data-window='keys']) .inner {
+.dock-window:is([data-window='objects'], [data-window='places'], [data-window='prefabs'], [data-window='shots'], [data-window='clothes'], [data-window='keys']) .inner {
   height: 100%;
 }
 

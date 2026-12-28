@@ -97,38 +97,54 @@ Notes are saved in the map file, and everyone who edits the map with you sees th
 
 ## Make pictures and a video for a store page
 
-Open **Showcase** on the left, or press Y. The bright frame is what the picture will show. Shots, scenes, the watermark and the outro are saved in the map file, so they are there again when you or somebody else opens it. Servers ignore them.
-
-**Pause wind and motion** makes trees, water, clouds, fire and smoke stand still. Slide **Moment** to pick how they look, over 30 seconds. It is saved with the shot or scene that is picked.
+Open **Showcase** on the left, or press Y. The bright frame is what the picture will show. Your shots and scenes are in the strip along the bottom, and the settings are at the right. Everything is saved in the map file, so it is there again when you or somebody else opens it. Servers ignore it.
 
 **Pictures**
 
-1. Move the camera, set the time of day, the weather, the field of view and the **tilt**, and press **Keep this view**. Do that for every picture you want.
-2. Pick a size, up to 4K, or a square or upright one, and PNG or JPG.
-3. Press **Make the picture**, look at the result and press **Download**. With several, **Download all** puts all of them into your Downloads folder at once.
+1. Move the camera until the frame shows what you want, and press **Keep this view**. Do that for every picture you want.
+2. Click a shot to go back to it and change it. If you move the camera away from it, the panel offers **Set to this view** and **Go back**.
+3. Press **Make the picture**, look at the result and press **Download**. With several, **Download all** puts all of them into your Downloads folder at once. The arrow next to the button makes only the shots you picked, or those of one folder.
 
 **Video**
 
-1. Look at what the scene is about, and pick a move, such as **Fly in** or **Go around**. For your own, pick **My own move**, go to the next view and add it with **+**. The camera goes through all keyframes in one smooth move.
-2. Add more scenes the same way, and put them in order. Each has its own length, time of day and weather. The switch next to a scene leaves it out of the video, and it stays in the map.
-3. Watch it with **Play all**. Then press **Make the video**. You get one MP4 file without sound, with a cut or a fade between the scenes.
+1. Press **Video** in the strip. Look at what the scene is about, press **New scene** and pick a move, such as **Fly in** or **Go around**. For your own, pick **My own move**, go to the next view and add it with **+**. The camera goes through all keyframes in one smooth move.
+2. Add more scenes the same way, and drag them into the order they should play in. The box on a scene leaves it out of the video, and it stays in the map.
+3. Watch it with **Play all**. Then press **Make the video**. You get one MP4 file without sound, with a cut or a fade between the scenes. The arrow next to the button makes a video of one folder.
+
+**Folders**
+
+Press **New folder** to sort your shots, such as one folder for the store page and one for your Discord. Pictures and video each have their own folders. Drag shots into a folder, or pick several with Ctrl or Shift and click, and move them together. Drag a folder by its name to put it somewhere else, click the name to fold it, and double click it to rename it. Deleting a folder keeps its shots, unless you pick **Delete it with its shots**. Scenes in no folder play first, then folder by folder.
+
+A right click on a shot, a scene or a folder shows everything you can do with it.
+
+**Settings of one shot or scene**
+
+The first tab, **This shot** or **This scene**, has everything that is saved with the one you picked: its name and folder, the field of view and the **tilt**, the time of day, the weather, its look and its watermark. Changes there are saved right away and leave the others alone. A scene also has its keyframes and its length there. With nothing picked, the tab says **New shot**, and what you set goes into the next one.
+
+**Pause wind and motion** makes trees, water, clouds, fire and smoke stand still. Slide **Moment** to pick how they look, over 30 seconds.
+
+**Settings for all**
+
+**For all** has the look, the watermark and the outro that all shots and scenes share. To give one of them its own look or watermark, pick it and press **Its own** in its tab. **Same as all** takes that back, and **Use for all** gives it to all of them.
+
+- **Look:** how much **vignette**, **motion blur** and **depth of field** there is, down to 0% for none. Depth of field keeps what is in the middle of the frame sharp, or a distance you set. **Near blur** is for what is closer than that and **Far blur** for what is behind it. It shows around things close to the camera, and fades out in wide views, which would look like miniatures with it. **Show what is sharp** colors what is too close in blue and too far in orange, draws a green line where it is sharpest and says how many metres away that is. The colors are never in your pictures and videos. Motion blur is only in videos.
+- **Watermark:** your name or logo in a corner of the pictures and the video.
+- **Outro:** comes at the end of the video, with a title, a line of text and your logo.
+
+Your next map starts with the same watermark and outro.
 
 **Vertical videos**
 
-For TikTok, YouTube Shorts and Instagram Reels, set **Shape** to **Vertical**. The same scenes work in every shape, so you can make the wide video, switch, and make the vertical one too.
+For TikTok, YouTube Shorts and Instagram Reels, set **Shape** to **Vertical** under **File**. The same scenes work in every shape, so you can make the wide video, switch, and make the vertical one too.
 
 - Look through the scenes again after switching. A vertical picture shows much less to the sides: go farther away, or raise the field of view, and press **Set to this view**.
 - Tall things fill it best, such as monuments, cliffs and towers. **Go around** and **Rise** suit it better than **Pan**.
 - Keep what matters inside the dashed line. The apps cover the rest with names, captions and buttons. The watermark and the outro keep clear of it by themselves. Paid ads can cover more, up to the lower third.
 - Keep it short, with scenes of 2 to 4 seconds, and begin with the best one.
 
-**Look**
+**File**
 
-Set how much **vignette**, **motion blur** and **depth of field** there is, or drag them to 0% for none. **For** says what you change: all shots and scenes, or a single one, which then has its own look. **Same as all** takes that back, and **Use for all** gives its look to all of them. Depth of field keeps what is in the middle of the frame sharp, or a distance you set. **Near blur** is for what is closer than that and **Far blur** for what is behind it. It shows around things close to the camera, and fades out in wide views, which would look like miniatures with it. **Show what is sharp** colors what is too close in blue and too far in orange, draws a green line where it is sharpest and says how many metres away that is. The colors are never in your pictures and videos. Motion blur is only in videos.
-
-**Branding**
-
-Put your name or logo in a corner of the pictures and the video. The outro comes at the end of the video, with a title, a line of text and your logo. Your next map starts with the same ones. A shot or scene can have its own watermark, or none: pick it at **For**, as with the look.
+**File** has the size, up to 4K, and PNG or JPG for pictures, or the shape, the size and the frame rate for the video.
 
 **Quality** is about your computer, not the map. **High** uses the finest models of the game, also far away, with textures as sharp as they show, and a lot of memory. **Low** is for computers with little of it. Trees far away are real models in all of them. If not everything fits into the memory, things far away get a little simpler. In each of them, everything a scene shows is loaded before its first frame, so nothing pops in. Deep in tunnels and bunkers the world above is left out, as nobody can see it, so those are ready much sooner. A video takes longer to make than it plays. Open Rust's folder first, or the pictures only show the land and plain shapes.
 

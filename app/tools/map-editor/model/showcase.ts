@@ -2,6 +2,7 @@ import { weatherOr } from '../../control-panel/map3d/weathers'
 import type { WeatherId } from '../../rust-files/climate'
 import type { Vec3 } from '../format/world-file'
 import { isPicture } from './logic'
+import { type Filed, type Folder, inOrder } from './showcase-folders'
 
 /** Where the camera is and what it looks at, in the map's space, the degrees from the bottom of the picture to its top, and those it leans to the right. */
 export interface CameraView {
@@ -21,8 +22,7 @@ export const STILL = { seconds: 30, step: 0.1 }
 export const stillNow = (now: number): Still => ({ from: Math.round((now - STILL.seconds / 2) * 10) / 10, at: STILL.seconds / 2 })
 
 /** A view that is kept for a picture. */
-export interface Shot extends CameraView {
-  id: number
+export interface Shot extends CameraView, Filed {
   name: string
   hour: number
   /** Clear without one. */
@@ -40,8 +40,7 @@ export interface Keyframe extends CameraView {
 }
 
 /** One camera move of the video, from its first keyframe to its last. */
-export interface Scene {
-  id: number
+export interface Scene extends Filed {
   name: string
   hour: number
   /** Clear without one. */
@@ -100,8 +99,11 @@ export interface Look {
 
 /** Everything for the pictures and the video of a map. There is one in a map, and only the editor reads it. */
 export interface ShowcaseData {
+  /** In the order of their folders, as `inOrder` puts them. The same for the scenes, which are filmed in it. */
   shots: Shot[]
   scenes: Scene[]
+  shotFolders: Folder[]
+  sceneFolders: Folder[]
   pictures: { size: string; type: 'png' | 'jpg' }
   video: { size: string; fps: number; join: Join }
   /** For all shots and scenes that have none of their own. */
@@ -180,6 +182,8 @@ export const SECONDS = { least: 1, most: 30, usual: 5 }
 export const newShowcase = (): ShowcaseData => ({
   shots: [],
   scenes: [],
+  shotFolders: [],
+  sceneFolders: [],
   pictures: { size: '4k', type: 'png' },
   video: { size: 'hd', fps: 60, join: 'cut' },
   look: { vignette: 0.2, motion: 0.3, near: 0.3, far: 0.3, focus: 'middle', distance: 50 },
@@ -207,8 +211,8 @@ export const lengthOf = ({ scenes, outro }: Pick<ShowcaseData, 'scenes' | 'outro
 const round = (value: number, by: number) => Math.round(value * by) / by
 const roundView = <T extends CameraView>(view: T): T => ({ ...view, position: view.position.map((x) => round(x, 1000)) as Vec3, target: view.target.map((x) => round(x, 1000)) as Vec3, fov: round(view.fov, 100), roll: round(view.roll, 100) })
 
-export function showcaseFile({ shots, scenes, pictures, video, look, mark, outro }: Showcase): ShowcaseFile {
-  return { shots: shots.map(roundView), scenes: scenes.map((x) => ({ ...x, keys: x.keys.map(roundView) })), pictures, video, look, mark, outro }
+export function showcaseFile({ shots, scenes, shotFolders, sceneFolders, pictures, video, look, mark, outro }: Showcase): ShowcaseFile {
+  return { shots: shots.map(roundView), scenes: scenes.map((x) => ({ ...x, keys: x.keys.map(roundView) })), shotFolders, sceneFolders, pictures, video, look, mark, outro }
 }
 
 const isPlace = (x: unknown): x is Vec3 => Array.isArray(x) && x.length === 3 && x.every(Number.isFinite)
@@ -231,12 +235,23 @@ export function markOf({ mark }: Pick<ShowcaseData, 'mark'>, item: Shot | Scene 
   return item?.mark ?? ((isVideo ? mark.onVideo : mark.onPictures) ? mark : { ...mark, kind: 'none' })
 }
 
+/** The folders with new numbers, and which of them something is in. */
+function foldersOf(x: unknown) {
+  const all = listOf(x)
+  const folders: Folder[] = all.map((one, i) => ({ id: i + 1, name: text(one.name, 60) || `Folder ${i + 1}` }))
+  const idOf = (folder: unknown) => all.findIndex((one) => one.id === folder && folder !== undefined) + 1
+  return { folders, placeOf: (item: any): { folder?: number } => (idOf(item.folder) ? { folder: idOf(item.folder) } : {}) }
+}
+
 /** Reads what a map file says, which anybody may have written. */
 export function readShowcase(file: unknown): { data: ShowcaseData; logo: string | null } | null {
   if (!file || typeof file !== 'object') return null
   const { shots, scenes, pictures = {}, video = {}, look, mark = {}, outro = {}, logo } = file as Record<string, any>
   const usual = newShowcase()
   const all = lookOf(look, usual.look)
+  // Maps from before had no folders.
+  const ofShots = foldersOf((file as Record<string, any>).shotFolders)
+  const ofScenes = foldersOf((file as Record<string, any>).sceneFolders)
   const ofItsOwn = (x: any) => ({
     ...(weatherOr(x.weather) !== 'clear' ? { weather: weatherOr(x.weather) } : {}),
     ...(Number.isFinite(x.still?.from) && Number.isFinite(x.still?.at) ? { still: { from: number(x.still.from, -1e6, 1e6, 0), at: number(x.still.at, 0, STILL.seconds, 0) } } : {}),
@@ -246,8 +261,10 @@ export function readShowcase(file: unknown): { data: ShowcaseData; logo: string 
   return {
     logo: isPicture(logo) ? logo : null,
     data: {
-      shots: listOf(shots).flatMap((x) => viewOf(x).map((view, i) => ({ ...view, id: i, name: text(x.name, 60), hour: number(x.hour, 0, 24, 11), thumb: thumbOf(x.thumb), ...ofItsOwn(x) }))).map((x, i) => ({ ...x, id: i + 1 })),
-      scenes: listOf(scenes).map((x, i) => ({
+      shotFolders: ofShots.folders,
+      sceneFolders: ofScenes.folders,
+      shots: inOrder(listOf(shots).flatMap((x) => viewOf(x).map((view, i) => ({ ...view, id: i, name: text(x.name, 60), hour: number(x.hour, 0, 24, 11), thumb: thumbOf(x.thumb), ...ofShots.placeOf(x), ...ofItsOwn(x) }))).map((x, i) => ({ ...x, id: i + 1 })), ofShots.folders),
+      scenes: inOrder(listOf(scenes).map((x, i) => ({
         id: i + 1,
         name: text(x.name, 60),
         hour: number(x.hour, 0, 24, 11),
@@ -255,8 +272,9 @@ export function readShowcase(file: unknown): { data: ShowcaseData; logo: string 
         isEased: yesOr(x.isEased, true),
         keys: listOf(x.keys).flatMap((key) => viewOf(key).map((view) => ({ ...view, thumb: thumbOf(key.thumb) }))),
         ...(x.isOff === true ? { isOff: true } : {}),
+        ...ofScenes.placeOf(x),
         ...ofItsOwn(x),
-      })),
+      })), ofScenes.folders),
       pictures: { size: sizeOf(PICTURE_SIZES, pictures?.size ?? usual.pictures.size).id, type: oneOf(pictures?.type, ['png', 'jpg'] as const, 'png') },
       video: { size: sizeOf(VIDEO_SIZES, video?.size).id, fps: oneOf(video?.fps, [30, 60], 60), join: oneOf(video?.join, ['cut', 'fade'] as const, 'cut') },
       look: all,

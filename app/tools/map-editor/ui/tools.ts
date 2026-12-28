@@ -42,6 +42,7 @@ export const TOOLS: Tool[] = [
 export const PANELS: { id: WindowId; name: string; key?: string }[] = [
   { id: 'objects', name: 'Hierarchy', key: 'H' },
   { id: 'prefabs', name: 'Prefabs', key: 'O' },
+  { id: 'shots', name: 'Shots and scenes' },
   { id: 'tool', name: 'Tool and selection', key: 'K' },
   { id: 'clothes', name: 'Clothes', key: 'C' },
   { id: 'check', name: 'Map check' },

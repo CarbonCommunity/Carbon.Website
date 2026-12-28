@@ -30,7 +30,7 @@ const TOOLS: Record<ToolId, string> = {
   logic: 'What only Carbon servers do: ship routes, more Bradleys, wires, loot and shops.',
   measure: 'Click two places to see how far apart and how much higher they are. More clicks go on from there.',
   notes: 'Click a place to pin a note there, for yourself or for others who work on the map.',
-  showcase: 'Move until the frame shows what you want, and keep the view. The shots and scenes are saved in the map.',
+  showcase: 'Move until the frame shows what you want, and press Keep this view below. Click a shot to go back to it and change it.',
 }
 
 /** Small advice that comes when it helps, once or twice, and never while someone is in the middle of something. */

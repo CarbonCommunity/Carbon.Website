@@ -11,7 +11,7 @@ import { showsSelected } from './selected-row'
 
 /** The tool in use and what is selected, in one panel. */
 const props = defineProps<{ tool: { id: ToolId; panel: Component }; thumbnails: Thumbnails | null }>()
-const emit = defineEmits<{ fit: [path: MapPathItem] }>()
+const emit = defineEmits<{ fit: [path: MapPathItem]; strip: [] }>()
 const editor = inject(editorKey)!
 const { selected, nodes, prefabs } = editor
 
@@ -28,7 +28,7 @@ const name = computed(() => {
   <div class="context">
     <HandleBar v-if="isSelecting || nodes.size" />
     <PropertiesPanel v-if="isSelecting" />
-    <KeepAlive><component :is="tool.panel" v-bind="tool.id === 'place' ? { thumbnails } : {}" @fit="(path: MapPathItem) => emit('fit', path)" /></KeepAlive>
+    <KeepAlive><component :is="tool.panel" v-bind="tool.id === 'place' ? { thumbnails } : {}" @fit="(path: MapPathItem) => emit('fit', path)" @strip="emit('strip')" /></KeepAlive>
     <template v-if="!isSelecting && selected.length">
       <div class="also" :class="{ open: showsSelected }">
         <span>Selected</span>
