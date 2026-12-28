@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import '../../layout-designer/fonts/fonts.css'
-import { computed, inject, ref } from 'vue'
+import { computed, inject, ref, useTemplateRef, watch } from 'vue'
 import { editorKey } from '../editor'
 import { anglesOf, sliceAt } from '../model/wheel'
 import GameIcon from './GameIcon.vue'
+import { useWheelMotion } from './wheel-motion'
 
 /** The menu of the building plan and the hammer, drawn like the game's own. All sizes are those it has on a screen 1080 pixels high. */
 const editor = inject(editorKey)!
@@ -22,8 +23,11 @@ const point = (angle: number, far: number) => {
   const a = (angle * Math.PI) / 180
   return `${(Math.sin(a) * far).toFixed(2)} ${(-Math.cos(a) * far).toFixed(2)}`
 }
+const target = computed(() => (wheel.value ? parts.value[wheel.value.picked] : null))
+const sweep = useWheelMotion(target, useTemplateRef<HTMLElement>('disc'))
 const picked = computed(() => {
-  const { from, to } = parts.value[wheel.value!.picked]
+  if (!sweep.value) return ''
+  const { from, to } = sweep.value
   const isWide = to - from > 180 ? 1 : 0
   return `M${point(from, PICKED_OUTER)}A${PICKED_OUTER} ${PICKED_OUTER} 0 ${isWide} 1 ${point(to, PICKED_OUTER)}L${point(to, PICKED_INNER)}A${PICKED_INNER} ${PICKED_INNER} 0 ${isWide} 0 ${point(from, PICKED_INNER)}Z`
 })
@@ -35,6 +39,7 @@ const placed = computed(() => (wheel.value?.slices ?? []).map((x, i) => {
 
 /** Where the mouse was when it opened. Until it moves, what is in the hand stays picked. */
 const start = ref<{ x: number; y: number } | null>(null)
+watch(() => !!wheel.value, () => (start.value = null))
 
 function move(event: PointerEvent) {
   if (!wheel.value || wheel.value.pull) return
@@ -55,8 +60,9 @@ function click(event: MouseEvent) {
 </script>
 
 <template>
-  <div v-if="wheel && slice" class="build-wheel" role="dialog" :aria-label="wheel.kind === 'blocks' ? 'Building blocks' : 'Materials'" @pointermove="move" @click="click" @pointerdown.right="wheel = null" @contextmenu.prevent @wheel.prevent="build.pick((wheel.picked + ($event.deltaY > 0 ? 1 : -1) + wheel.slices.length) % wheel.slices.length)">
-    <div class="wheel">
+  <Transition name="wheel" :duration="{ enter: 100, leave: 50 }"><div v-if="wheel && slice" class="build-wheel" role="dialog" :aria-label="wheel.kind === 'blocks' ? 'Building blocks' : 'Materials'" @pointermove="move" @click="click" @pointerdown.right="wheel = null" @contextmenu.prevent @wheel.prevent="build.pick((wheel.picked + ($event.deltaY > 0 ? 1 : -1) + wheel.slices.length) % wheel.slices.length)">
+    <div class="behind" />
+    <div ref="disc" class="wheel">
       <svg viewBox="-380 -380 760 760" aria-hidden="true">
         <circle class="inside" :r="INNER" />
         <circle class="ring" :r="(OUTER + INNER) / 2" :stroke-width="OUTER - INNER" />
@@ -71,7 +77,7 @@ function click(event: MouseEvent) {
         <ul><li v-for="x in slice.cost" :key="x.item"><b>{{ x.amount.toLocaleString('en-US') }}</b> x {{ x.item }}</li></ul>
       </div>
     </div>
-  </div>
+  </div></Transition>
 </template>
 
 <style scoped>
@@ -86,11 +92,16 @@ function click(event: MouseEvent) {
   place-items: center;
   overflow: hidden;
   container-type: size;
-  background: rgb(24 22 20 / 0.42);
-  backdrop-filter: blur(5px);
   font-family: 'Roboto Condensed', sans-serif;
   user-select: none;
   cursor: default;
+}
+
+.behind {
+  position: absolute;
+  inset: 0;
+  background: rgb(8 7 6 / 0.58);
+  backdrop-filter: blur(5px);
 }
 
 /* Half as high as the map, and --u is a pixel of the game in it. The game's own is larger, but there it's all there is on the screen. */
@@ -100,6 +111,50 @@ function click(event: MouseEvent) {
   position: relative;
   width: calc(var(--u) * 760);
   aspect-ratio: 1;
+}
+
+/* The way the game's own opens and closes, frame by frame from a recording: large and see-through at first, with one bounce, and gone at once. */
+.wheel-enter-active .wheel {
+  animation: open 100ms linear, appear 70ms linear;
+}
+
+.wheel-enter-active .behind {
+  animation: appear-behind 100ms linear;
+}
+
+.wheel-leave-active {
+  pointer-events: none;
+}
+
+.wheel-leave-active .wheel {
+  visibility: hidden;
+}
+
+.wheel-leave-active .behind {
+  animation: appear-behind 50ms linear reverse forwards;
+}
+
+@keyframes open {
+  0% { scale: 1.5; }
+  16% { scale: 1.4; }
+  33% { scale: 1.07; }
+  50% { scale: 1.115; }
+  67% { scale: 1.07; }
+  83% { scale: 1.022; }
+}
+
+@keyframes appear {
+  from { opacity: 0.35; }
+}
+
+@keyframes appear-behind {
+  from { opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .wheel-enter-active .wheel {
+    animation: none;
+  }
 }
 
 svg {
