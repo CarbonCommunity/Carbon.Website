@@ -262,7 +262,7 @@ export class EditorView {
     this.builder = new BuildTool({
       scene: this.scene, editor,
       document: () => this.document,
-      hold: async (look) => (await this.shapes?.hold(look, 1, this.biomeHere).catch(() => null)) ?? null,
+      hold: async (look, over) => (await this.shapes?.hold(look, 1, this.biomeHere, over).catch(() => null)) ?? null,
       ray: () => this.mapRay(this.pointer),
       isOnGround: (spot) => this.isOnGround(spot),
       pick: () => this.pickObject(),

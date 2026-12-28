@@ -75,7 +75,7 @@ export interface BlockLook {
   icon: string
   /** What is drawn, together with its parts (see skin-parts.ts). */
   path: string
-  cost: { item: string; amount: number }[]
+  cost: { item: string; shortName: string; amount: number }[]
 }
 
 /** One of the things the building plan puts down. */
@@ -227,7 +227,8 @@ class BlockFile {
       const icon = await db.resolve(found.file, grade.upgradeMenu?.icon)
       const cost = await Promise.all((grade.baseCost ?? []).map(async ({ itemDef, amount }: any) => {
         const item = await db.resolve(found.file, itemDef)
-        return { item: item ? (await item.file.read(item.info)).displayName?.legacyEnglish ?? '' : '', amount: Math.ceil(amount * multiplier) }
+        const { displayName, shortname = '' } = item ? await item.file.read(item.info) : {}
+        return { item: displayName?.legacyEnglish ?? '', shortName: shortname, amount: Math.ceil(amount * multiplier) }
       }))
       // Some skins still have the text of what they were copied from.
       const isTaken = !called || looks.some((x) => x.name === called)

@@ -2,6 +2,7 @@ import { readAmbience } from './ambience'
 import { COLOR_SETS, type ColorSets, readColorSets } from './building/colors'
 import { type Block, readBlocks } from './building/blocks'
 import { readSkinParts, type SkinParts } from './building/skin-parts'
+import { readUpkeep } from './building/upkeep'
 import { readClimate } from './climate'
 import { readFootsteps } from './footsteps'
 import type { AssetFile, AssetObject, AssetSource, ResolvedAsset } from './asset-source'
@@ -436,6 +437,8 @@ export abstract class AssetLibrary {
     const transform = await found.file.read(found.root)
     const owner = await this.db.resolve(found.file, transform.m_GameObject)
     const facts: PrefabFacts = { scripts: [], entity: null, isEffect: false }
+    let entity: { file: AssetFile; data: any } | null = null
+    let upkeep: any = null
     if (found.root.classID === CLASS_RECTTRANSFORM) {
       facts.interface = 'all'
     } else if ((await this.canvasesIn(found.file)).has(found.root.pathID)) {
@@ -462,7 +465,9 @@ export abstract class AssetLibrary {
         facts.takesLock = !!data.canTakeLock || !!data.isLockable
         facts.opens = 'canHandOpen' in data
         facts.isPickedUp = !!data.pickup?.enabled
+        entity = { file: script.file, data }
       }
+      if (name === 'Upkeep') upkeep = data
       if (Array.isArray(data.inputs) && Array.isArray(data.outputs)) {
         facts.inputs = data.inputs.map(readSocket)
         facts.outputs = data.outputs.map(readSocket)
@@ -476,6 +481,7 @@ export abstract class AssetLibrary {
         facts.pictures = { width, height, count: sources.length }
       }
     }
+    if (entity && upkeep) facts.upkeep = await readUpkeep(this.db, entity.file, upkeep, entity.data)
     return facts
   }
 

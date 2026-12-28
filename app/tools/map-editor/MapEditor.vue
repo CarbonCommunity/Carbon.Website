@@ -1063,6 +1063,7 @@ onBeforeUnmount(() => {
   guide.dispose()
   check.dispose()
   reports.dispose()
+  editor.build.dispose()
   shared.leave()
   shared.stopWatching()
   removeEventListener('beforeunload', onLeave)

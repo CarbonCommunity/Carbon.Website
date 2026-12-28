@@ -150,8 +150,9 @@ export class Shapes {
   /**
    * Copies of a prefab that can be moved around freely, `count` of them drawn in one go. Give them back with `release`.
    * One is moved by the matrix of the object, more of them each by `place`. `biome` (a TerrainBiome bit) says which variant.
+   * With `over` it is drawn with other materials than the map, which whoever asked for them disposes.
    */
-  async hold(path: string, count = 1, biome = TEMPERATE): Promise<HeldShape | null> {
+  async hold(path: string, count = 1, biome = TEMPERATE, over?: (own: THREE.Material) => THREE.Material): Promise<HeldShape | null> {
     const loader = this.loader()
     if (!loader) return null
     const items = inBiome(await this.items(path, count > FINE_COPIES), biome)
@@ -165,7 +166,7 @@ export class Shapes {
     const moving: { mesh: THREE.InstancedMesh; matrix: THREE.Matrix4; mover: number }[] = []
     for (const { item, geometry, materials } of parts) {
       // Instanced even when it's one: the map draws them that way, so their shaders are there already.
-      const part = new THREE.InstancedMesh(geometry, materials, count)
+      const part = new THREE.InstancedMesh(geometry, !over ? materials : Array.isArray(materials) ? materials.map(over) : over(materials), count)
       const matrix = new THREE.Matrix4().fromArray(item.matrix)
       part.setMatrixAt(0, matrix)
       part.matrixAutoUpdate = false

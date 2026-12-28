@@ -9,6 +9,7 @@ import type { MapDocument } from '../model/document'
 import { rotationOf } from '../model/transform'
 import { sliceAt } from '../model/wheel'
 import { BlockGhost } from './block-ghost'
+import type { GuideLook } from './block-guide'
 
 /** Looking at nothing, sockets this far away are still found (m). */
 const SKY = 120
@@ -24,7 +25,7 @@ interface Stage {
   scene: MapScene
   editor: Editor
   document: () => MapDocument | null
-  hold: (look: string) => Promise<HeldShape | null>
+  hold: (look: string, over: GuideLook['over']) => Promise<HeldShape | null>
   /** From the eye through the pointer, in the map's space. */
   ray: () => THREE.Ray
   isOnGround: (spot: Vec3) => boolean
@@ -105,9 +106,8 @@ export class BuildTool {
     if (!spot) return this.ghost.hide()
     const { value: settings } = build.settings
     const name = blocks.lookAt({ key: -1, block, look, position: spot.position, rotation: spot.rotation, color: settings.device?.color ?? 0, hasPaper: [false, false] }, settings)
-    // Its parts are still being read.
-    if (!name) this.last = ''
-    this.ghost.show(name ?? look.path, spot.position, spot.rotation, !build.problem.value)
+    // Without its parts, or with another look, it has to be shown again once they are read.
+    if (!this.ghost.show(name ?? look.path, spot.position, spot.rotation, !build.problem.value) || !name) this.last = ''
   }
 
   /** The left button: puts the block down, or hits one with the hammer. Gives the key of what is new. */

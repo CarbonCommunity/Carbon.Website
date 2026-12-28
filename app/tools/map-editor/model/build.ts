@@ -208,7 +208,18 @@ export class Build {
       document.change('logic', [{ key: document.nextKey(), kind: 'options', object: object.key, ...this.settings.value }])
     })
     this.placed.push(object.key)
+    this.latest = object.key
     return object.key
+  }
+
+  /** The block that was put down or changed last. It may be gone by now. */
+  latest: number | null = null
+
+  /** For another map, where the same numbers are other things. */
+  startOver() {
+    this.latest = null
+    this.placed = []
+    this.wheel.value = null
   }
 
   /** What was put down, the newest at the end. */
@@ -229,7 +240,9 @@ export class Build {
       const { grade, color } = settings.device!
       return [{ ...options, skin: settings.skin, device: { ...options.device, grade, color } }]
     })
-    if (items.length) document.edit(name, () => document.change('logic', items))
+    if (!items.length) return
+    this.latest = items.at(-1)!.object
+    document.edit(name, () => document.change('logic', items))
   }
 
   demolish(document: MapDocument, key: number) {

@@ -7,6 +7,8 @@ import { isFoundation, type Known } from './copypaste/read'
 import { writeBase } from './copypaste/write'
 import { type CustomPrefab, packed } from './custom-prefabs'
 import type { MapDocument } from './document'
+import type { MapObject } from './objects'
+import { type Upkeep, upkeepOf } from './upkeep'
 
 /** How far out of the ground every foundation of a base stands at least (m). */
 const LEAST = 0.1
@@ -62,9 +64,44 @@ export class Bases {
     const { editor } = this
     const document = editor.document.value
     if (!document) return
+    const all = await this.wholeOf(document, editor.selected.value)
+    if (editor.document.value === document) editor.selectOnly(all)
+  }
+
+  /** What the last answer was about, for when the block that was built last is taken away. */
+  private last: { document: MapDocument; keys: Set<number> } | null = null
+
+  /** What the base that is selected costs to keep, or the one that was built on last. Null without one. */
+  async upkeep(): Promise<Upkeep | null> {
+    const { editor } = this
+    const document = editor.document.value
+    if (!document) return null
+    await editor.blocks.load()
+    let objects = [...document.objects.values()]
+    if (!editor.stage.value) {
+      const { built } = editor.blocks
+      const known = this.last?.document === document ? [...this.last.keys] : []
+      const key = [editor.build.latest ?? -1, ...known].find((x) => built.get(x))
+      const from = this.isSelected.value ? editor.selected.value : key === undefined ? [] : [document.objects.get(key)!]
+      const keys = await this.wholeOf(document, from)
+      this.last = { document, keys }
+      objects = objects.filter((x) => keys.has(x.key))
+    }
+    const parts = await Promise.all(objects.map(async ({ key, prefab }) => {
+      const block = editor.blocks.blockOf(prefab)
+      const facts = await editor.factsOf(editor.prefabs.pathOf(prefab) ?? '')
+      const cost = block && editor.blocks.lookIn(block, editor.optionsOf(key)).cost.map((x) => ({ item: x.shortName, amount: x.amount }))
+      return facts?.upkeep ? { upkeep: facts.upkeep, cost } : null
+    }))
+    return upkeepOf(parts.filter((x) => x !== null))
+  }
+
+  /** The keys of all that belongs to the same bases as these. */
+  private async wholeOf(document: MapDocument, from: MapObject[]) {
+    const { editor } = this
     await editor.blocks.load()
     const { built } = editor.blocks
-    const waiting = editor.selected.value.flatMap((x) => built.get(x.key) ?? [...built.near(x.position, BESIDE)])
+    const waiting = from.flatMap((x) => built.get(x.key) ?? [...built.near(x.position, BESIDE)])
     const blocks = new Set(waiting.map((x) => x.key))
     for (let x = waiting.pop(); x; x = waiting.pop()) {
       for (const { to } of built.linksOf(x).flat()) {
@@ -83,7 +120,7 @@ export class Bases {
       last = all.size
       for (const { from, to } of wires) if (all.has(from) !== all.has(to)) all.add(from).add(to)
     }
-    if (editor.document.value === document) editor.selectOnly(all)
+    return all
   }
 
   /** Writes what is selected as a file of CopyPaste, or all of a prefab that is open by itself. */

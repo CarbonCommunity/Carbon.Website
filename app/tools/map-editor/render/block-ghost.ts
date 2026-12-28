@@ -1,24 +1,26 @@
 import * as THREE from 'three'
 import type { HeldShape } from '../../control-panel/map3d/render/shapes'
 import type { Three, Turn } from '../../rust-files/building/space'
+import { frontOf, GuideLook } from './block-guide'
 
 /** So many are kept: next to other blocks one changes its parts again and again. */
 const KEPT = 12
+/** After the water, so that shows through as well. The front goes first. */
+const [FRONT, OWN] = [3, 4]
 
-/** The block that is about to be placed: as it will look, in the blue of the game, or in red where it can't go. */
+/** The block that is about to be placed. */
 export class BlockGhost {
   private readonly held = new Map<string, HeldShape | null>()
   private shown: HeldShape | null = null
   private wanted = ''
-  private readonly good = tintOf('#2f8fe8', 0.34)
-  private readonly bad = tintOf('#e02c14', 0.62)
-  private readonly tints = new Map<HeldShape, THREE.InstancedMesh[]>()
+  private readonly guide = new GuideLook()
 
   constructor(
     private readonly root: THREE.Object3D,
-    private readonly hold: (look: string) => Promise<HeldShape | null>
+    private readonly hold: (look: string, over: GuideLook['over']) => Promise<HeldShape | null>
   ) {}
 
+  /** False while another look is still shown, as this one is being read. */
   show(look: string, position: Three, rotation: Turn, isGood: boolean) {
     this.wanted = look
     const next = this.held.get(look)
@@ -33,11 +35,12 @@ export class BlockGhost {
       this.held.set(look, next)
     }
     const { shown } = this
-    if (!shown) return
+    if (!shown) return false
     shown.object.visible = true
     shown.object.matrix.compose(new THREE.Vector3(...position), new THREE.Quaternion(...rotation), new THREE.Vector3(1, 1, 1))
     shown.object.matrixWorldNeedsUpdate = true
-    for (const mesh of this.tints.get(shown) ?? []) mesh.material = isGood ? this.good : this.bad
+    this.guide.isGood = isGood
+    return shown === next
   }
 
   hide() {
@@ -46,20 +49,17 @@ export class BlockGhost {
 
   private async read(look: string) {
     this.held.set(look, null)
-    const shape = await this.hold(look)
+    const shape = await this.hold(look, this.guide.over)
     if (!this.held.has(look)) return shape?.release()
-    if (!shape) return void this.held.delete(look)
+    // Asked again after a while, not with every picture.
+    if (!shape) return void setTimeout(() => this.held.get(look) === null && this.held.delete(look), 1000)
     this.held.set(look, shape)
-    const parts = shape.object.children.filter((x): x is THREE.InstancedMesh => x instanceof THREE.InstancedMesh)
-    this.tints.set(shape, parts.map((part) => {
-      const mesh = new THREE.InstancedMesh(part.geometry, this.good, 1)
-      mesh.instanceMatrix.copy(part.instanceMatrix)
-      mesh.matrixAutoUpdate = false
-      mesh.frustumCulled = false
-      mesh.renderOrder = 2
-      shape.object.add(mesh)
-      return mesh
-    }))
+    for (const part of partsOf(shape)) {
+      const front = frontOf(part)
+      front.renderOrder = FRONT
+      part.renderOrder = OWN
+      shape.object.add(front)
+    }
     for (const [key, old] of this.held) {
       if (this.held.size <= KEPT) break
       if (old && old !== this.shown && key !== this.wanted) this.drop(key)
@@ -70,9 +70,11 @@ export class BlockGhost {
     const shape = this.held.get(look)
     this.held.delete(look)
     if (!shape) return
-    for (const mesh of this.tints.get(shape) ?? []) mesh.removeFromParent()
-    this.tints.delete(shape)
     if (shape === this.shown) this.shown = null
+    for (const part of partsOf(shape)) {
+      for (const material of [part.material].flat()) material.dispose()
+      if (part.renderOrder === FRONT) part.dispose()
+    }
     shape.release()
   }
 
@@ -83,9 +85,7 @@ export class BlockGhost {
 
   dispose() {
     this.clear()
-    this.good.dispose()
-    this.bad.dispose()
   }
 }
 
-const tintOf = (color: string, opacity: number) => new THREE.MeshBasicMaterial({ color, opacity, transparent: true, depthWrite: false, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1, polygonOffsetUnits: -1 })
+const partsOf = ({ object }: HeldShape) => object.children.filter((x): x is THREE.InstancedMesh => x instanceof THREE.InstancedMesh)

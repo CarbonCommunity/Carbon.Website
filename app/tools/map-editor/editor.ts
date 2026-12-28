@@ -286,6 +286,7 @@ export class Editor {
     this.notes.key = null
     this.route.key = this.logic.key = this.logic.object = this.logic.from = null
     this.route.isDrawing = this.logic.isDrawing = false
+    this.build.startOver()
     this.document.value = document
   }
 

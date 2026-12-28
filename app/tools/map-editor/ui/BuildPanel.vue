@@ -4,6 +4,7 @@ import { editorKey } from '../editor'
 import { HAS_NEXT_CARBON } from '../model/awaited'
 import BuildBases from './BuildBases.vue'
 import BuildColors from './BuildColors.vue'
+import BuildUpkeep from './BuildUpkeep.vue'
 import GameIcon from './GameIcon.vue'
 import RangeField from './RangeField.vue'
 
@@ -37,6 +38,7 @@ const colors = computed(() => blocks.paintOf(look.value?.path))
         <RangeField v-model="state.lift" label="Raised by" :min="-1.5" :max="1.5" :least="-50" :most="50" :step="0.1" unit="m" title="How much higher or lower the first foundation stands (Shift and the wheel)" />
         <label class="check" title="Also where the game would not let you: in other blocks, in rocks, or without anything below"><input v-model="state.isFree" type="checkbox" /> Build anywhere</label>
       </section>
+      <BuildUpkeep />
       <BuildBases />
       <p class="note">{{ HAS_NEXT_CARBON ? 'Servers need Carbon to show materials. Without it every block of a map is twigs.' : 'Until the next version of Carbon, every block of a map is twigs on a server. What is saved for CopyPaste keeps its materials.' }}</p>
     </template>

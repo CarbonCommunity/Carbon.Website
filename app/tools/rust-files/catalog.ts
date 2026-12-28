@@ -1,3 +1,4 @@
+import type { UpkeepFacts } from './building/upkeep'
 import type { PixelFormat } from './unity/texture'
 
 /** What an asset is to someone looking for one. A skin is the icon of a workshop skin. */
@@ -64,6 +65,8 @@ export interface PrefabFacts {
   opens?: boolean
   /** Players can pick it up. */
   isPickedUp?: boolean
+  /** Only what a tool cupboard asks for something to keep. */
+  upkeep?: UpkeepFacts
 }
 
 const PICTURE = /\.(png|tga|psd|jpe?g|tif|bmp|gif|exr)$/
