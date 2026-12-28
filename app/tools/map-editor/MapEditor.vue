@@ -927,7 +927,7 @@ function onKey(event: KeyboardEvent) {
   // Else the browser goes to its menu when Alt comes up again.
   if (event.key === 'Alt') return event.preventDefault()
   if (view?.isFlying || (event.repeat && view?.isHeld(event.code))) return
-  if (onBuildKey(editor, event, isWalking.value && !!prompt.value)) {
+  if (onBuildKey(editor, event, isWalking.value, isWalking.value && !!prompt.value)) {
     event.preventDefault()
     return event.stopImmediatePropagation()
   }
@@ -1139,7 +1139,7 @@ function toggleMenu() {
         <button v-else type="button" class="bring-back" title="Bring the panels back (Tab)" @click="workspace.isHidden.value = false"><PanelsTopLeft :size="16" /> Show panels</button>
         <Compass v-if="!isWalking" ref="compass" :style="{ left: `${workspace.edge.value - 88 - (isViewOpen || isCameraOpen ? 263 : 0)}px`, top: `${workspace.isHidden.value ? 46 : room.y + 9}px` }" @look="(side) => view?.lookTo(side)" />
         <button v-if="!editor.prefabs.isKnown.value" type="button" class="rust" :style="{ left: `${room.x + 10}px`, top: `${room.y + 10}px` }" :disabled="!!step" @click="showsFiles = !showsFiles"><FolderOpen :size="14" /> {{ step || library ? 'Opening Rust’s folder' : 'Show Rust’s models' }}</button>
-        <BuildHand v-if="tool === 'build' && !editor.build.wheel.value" :style="{ left: `${room.x + room.width / 2}px`, top: `${room.y + room.height - 38}px` }" />
+        <BuildHand v-if="tool === 'build' && !editor.build.wheel.value" :is-on-foot="isWalking" :style="{ left: `${room.x + room.width / 2}px`, top: `${room.y + room.height - 38}px` }" />
         <BuildWheel v-if="tool === 'build'" />
         <WalkSight v-if="isWalking && !editor.build.wheel.value" :prompt="prompt" :style="{ left: `${room.x + room.width / 2}px`, top: `${room.y + room.height / 2}px` }" />
         <MapNote ref="mapNote" :style="{ left: `${room.x + room.width / 2}px`, top: `${room.y + 14}px` }" />

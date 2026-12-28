@@ -1,17 +1,23 @@
 <script setup lang="ts">
 import { inject } from 'vue'
 import { editorKey } from '../editor'
+import ItemIcon from '../../rust-files/ItemIcon.vue'
 import GameIcon from './GameIcon.vue'
 
 /** What the Build tool has in its hand, over the lower edge of the map: as the panel may be shut, and isn't there on foot. */
+defineProps<{ isOnFoot: boolean }>()
 const { build } = inject(editorKey)!
 const { state, block, look, problem } = build
 </script>
 
 <template>
   <div v-if="block && look" class="build-hand">
+    <div v-if="isOnFoot" class="belt" role="group" aria-label="What to hold">
+      <button type="button" :aria-pressed="state.mode === 'plan'" aria-label="Building plan" title="Building plan (1, or the wheel)" @click="state.mode = 'plan'"><ItemIcon class="item" short-name="building.planner" /><kbd>1</kbd></button>
+      <button type="button" :aria-pressed="state.mode === 'hammer'" aria-label="Hammer" title="Hammer (2, or the wheel)" @click="state.mode = 'hammer'"><ItemIcon class="item" short-name="hammer" /><kbd>2</kbd></button>
+    </div>
     <GameIcon class="picture" :path="state.mode === 'hammer' ? look.icon || block.icon : block.icon" />
-    <div>
+    <div class="held">
       <strong>{{ state.mode === 'hammer' ? 'Hammer' : block.name }}</strong>
       <span v-if="problem" class="problem">{{ problem }}</span>
       <span v-else-if="state.mode === 'plan'">{{ look.cost.map((x) => `${x.amount} x ${x.item}`).join(', ') }}</span>
@@ -45,7 +51,37 @@ const { state, block, look, problem } = build
   color: #cd412b;
 }
 
-.build-hand div {
+.belt {
+  display: flex;
+  gap: 2px;
+  margin-right: 4px;
+}
+
+.belt button {
+  position: relative;
+  width: 40px;
+  height: 40px;
+  padding: 4px;
+  background: rgb(255 255 255 / 0.05);
+}
+
+.belt button[aria-pressed='true'] {
+  background: rgb(255 255 255 / 0.16);
+  box-shadow: inset 0 -2px #cd412b;
+}
+
+.item {
+  width: 100%;
+  height: 100%;
+}
+
+.belt kbd {
+  position: absolute;
+  top: 1px;
+  left: 1px;
+}
+
+.held {
   display: grid;
   min-width: 132px;
   line-height: 16px;
@@ -56,11 +92,11 @@ strong {
   font-weight: 650;
 }
 
-div > span {
+.held > span {
   color: var(--muted);
 }
 
-div > .problem {
+.held > .problem {
   color: var(--bad);
 }
 

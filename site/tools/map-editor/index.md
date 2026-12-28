@@ -97,15 +97,17 @@ To find them again, look in the **Hierarchy** (H). What you put on the map is at
 
 **Hammer** changes blocks that are there: click one to give it the material you picked, or right click it to turn it or take it away.
 
+While you walk around, press 1 for the building plan and 2 for the hammer, or turn the mouse wheel.
+
 **Upkeep per day** shows what a tool cupboard asks for to keep the base you select, or the one you built on last. It goes by the game's own rules, for up to four players.
 
-### Use bases from CopyPaste
+### Use bases from CopyPaste and Rust
 
-- **Load a CopyPaste base** opens a `.json` file of the CopyPaste plugin. It becomes one of your own prefabs, ready to be placed, with its doors, codes and wires.
+- **Load a copied base** opens a `.json` file of the CopyPaste plugin, or a `.data` file of Rust's own copypaste commands. It becomes one of your own prefabs, ready to be placed, with its doors, codes and wires.
 - **Save for CopyPaste** writes the base you select as such a file. Put it into `carbon/data/copypaste` on your server and type `/paste` with its name.
 - **New base by itself** opens an empty island to build on. What you save there is one of your own prefabs too.
 
-What is in boxes stays in the file for CopyPaste, as a map can't hold it. The materials of blocks on a map need Carbon's edge build for now. On other servers these blocks are twigs.
+A map can't hold what is in boxes. From a CopyPaste file it is kept for saving the base again, from a file of Rust it isn't. Pictures on signs aren't in Rust's files either. The materials of blocks on a map need Carbon's edge build for now. On other servers these blocks are twigs.
 
 ## Edit a map with others
 
