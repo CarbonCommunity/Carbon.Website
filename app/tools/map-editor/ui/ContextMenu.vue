@@ -49,6 +49,7 @@ const items = computed<MenuItem[]>(() => {
     { name: 'Replace with another prefab', isOff: !editor.prefabs.isKnown.value, run: () => (editor.quick.value = { use: 'replace', at: null }) },
     isMany && selected.value.some((x) => x.group === undefined) ? { name: 'Group', key: 'Ctrl G', run: () => editor.group() } : { name: 'Ungroup', key: 'Ctrl Shift G', isOff: !selected.value.some((x) => x.group !== undefined), run: () => editor.ungroup() },
     ...(editor.alone.value ? [{ name: editor.alone.value.isCopy ? 'Edit a copy' : 'Edit prefab', run: () => editor.openAlone(editor.alone.value!.what) }] : []),
+    ...(editor.bases.isSelected.value && !editor.stage.value ? [{ name: 'Select the whole base', run: () => void editor.bases.selectWhole() }] : []),
     { name: 'Break apart', key: 'Ctrl B', isOff: !editor.client.value || selected.value.length > 50, run: () => emit('break') },
     { name: 'Select all like it', key: 'Shift A', starts: true, run: () => editor.selectSame() },
     { name: 'Hide', key: 'Alt H', run: () => editor.hide() },

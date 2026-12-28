@@ -12,6 +12,7 @@ import { prefabId } from '../server/protocol'
 import type { Vec3 } from './format/world-file'
 import { align, type Axis, boundsIn, distribute, lineUp, mirror, type Repeat, shuffle, type Shuffle, stack, stepped, stepsOf } from './model/arrange'
 import { type CarriedLogic, giveLogic, takeLogic } from './model/carried-logic'
+import { Bases } from './model/bases'
 import { Blocks } from './model/blocks'
 import { Build } from './model/build'
 import { addCustomPrefab, type CustomPrefab, customPrefabs, packed } from './model/custom-prefabs'
@@ -92,7 +93,12 @@ export class Editor {
   readonly stage = shallowRef<PrefabStage | null>(null)
   /** Opens one of somebody's own prefabs by itself, or a copy of a monument of the game. Set by the page. */
   openAlone: (what: CustomPrefab | MapObject) => void = () => {}
+  /** Opens an empty island to build a base on. Set by the page. */
+  newBase: () => void = () => {}
+  /** Shows a line over the map for a moment. Set by the page. */
+  tell: (text: string, forMs?: number) => void = () => {}
   readonly prefabs = new Prefabs()
+  readonly bases = new Bases(this)
   readonly blocks = new Blocks()
   readonly skins = new Skins(this.blocks)
   /** What the Build tool has in its hand. */
@@ -354,6 +360,13 @@ export class Editor {
       else if (this.tool.value === 'place') place.mix.splice(at, 1)
     } else if (isSame(place)) Object.assign(place, { path: '', custom: null })
     else this.take(what)
+    this.tool.value = 'place'
+  }
+
+  /** Into the hand, to be put down with the next click. */
+  hold(what: string | CustomPrefab) {
+    this.place.isScatter = false
+    this.take(what)
     this.tool.value = 'place'
   }
 

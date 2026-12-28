@@ -98,7 +98,9 @@ export class Scatter {
       const room = Math.max(LEAST_ROOM, spacing, spacesBySize ? this.editor.reachOf(item) * size * snugOf(item.path) : 0) / 2
       if (this.isTaken(x, z, room)) continue
       this.take(x, z, room)
-      const objects = this.editor.objectsAt([x, height, z], randomTurn ? Math.random() * 360 : turn, size, true, item)
+      const facing = randomTurn ? Math.random() * 360 : turn
+      const isBase = this.editor.bases.isBase(item.custom)
+      const objects = this.editor.objectsAt([x, isBase ? this.editor.bases.heightAt(item.custom!, document, [x, height, z], facing, size) : height, z], facing, size, !isBase, item)
       this.added.push(...objects)
       this.logic.push(...this.editor.logicAt(objects, item, this.logic))
     }

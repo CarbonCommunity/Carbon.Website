@@ -14,7 +14,7 @@ export interface Known {
   /** The path of a prefab of the game. Undefined when there is none, or before the game's files are read. */
   pathOf: (prefab: number) => string | undefined
   /** Whether all of the game's prefabs are known. */
-  isKnown: boolean
+  isKnown: () => boolean
   factsOf: (path: string) => Promise<PrefabFacts | null>
 }
 
@@ -58,7 +58,7 @@ export async function readBase(name: string, entities: PastedEntity[], { pathOf,
 
   function take(entity: PastedEntity, matrix: Matrix4, on?: PasteExtras['on']) {
     const path = entity.prefabname.toLowerCase()
-    if (isKnown && !pathOf(prefabId(path))) return void gone.add(nameOf(path))
+    if (isKnown() && !pathOf(prefabId(path))) return void gone.add(nameOf(path))
     things.push({ entity, matrix, on })
     for (const child of entity.children ?? []) {
       if (!isOwnThing(child)) continue

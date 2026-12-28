@@ -37,10 +37,12 @@ function set(list: CustomPrefab[]) {
 }
 
 export const addCustomPrefab = (prefab: Omit<CustomPrefab, 'id'>) => addCustomPrefabs([prefab])
-/** Whoever opens the same file twice still has it once. */
+/** Whoever opens the same file twice still has it once. Gives them as they are kept. */
 export function addCustomPrefabs(prefabs: Omit<CustomPrefab, 'id'>[]) {
   const kept = customPrefabs.value.filter((x) => !prefabs.some((y) => y.name === x.name && y.objects.length === x.objects.length && JSON.stringify(y.objects) === JSON.stringify(x.objects)))
-  set([...kept, ...prefabs.map((x) => markRaw({ ...x, id: crypto.randomUUID() }))])
+  const added = prefabs.map((x): CustomPrefab => markRaw({ ...x, id: crypto.randomUUID() }))
+  set([...kept, ...added])
+  return added
 }
 /** In the place of the one with its id. Fails when the browser can't keep it. */
 export async function saveCustomPrefab(prefab: CustomPrefab) {
@@ -57,6 +59,9 @@ export function freeName(name: string) {
   const bare = name.replace(/ \(\d+\)$/, '')
   for (let i = 2; ; i++) if (!taken.has(`${bare} (${i})`.toLowerCase())) return `${bare} (${i})`
 }
+
+/** What is set for its objects, by their place in it. */
+export const optionsIn = ({ logic }: Pick<CustomPrefab, 'logic'>) => new Map(logic?.flatMap((x) => (x.kind === 'options' ? [[x.object, x] as const] : [])))
 
 /** What tells pictures of it apart. */
 export const pictureId = ({ id, version }: CustomPrefab) => (version ? `${id}.${version}` : id)

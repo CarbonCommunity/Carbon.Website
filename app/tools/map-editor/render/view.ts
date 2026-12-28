@@ -1092,8 +1092,6 @@ export class EditorView {
     }
   }
 
-  // ---------- Building ----------
-
   private async build() {
     // The last frame may not have been drawn with the pointer where it is now.
     if (this.builder.isPlanning) this.builder.update(this.pickSpot(true), true)
@@ -1379,7 +1377,9 @@ export class EditorView {
     const turn = this.anchor?.facing ?? this.turn + editor.place.turn
     // A monument with land of its own stands upright, as high as in the game.
     if (seat) return { at: [at[0], seatHeight(this.document!, seat, at[0], at[2], turn), at[2]], turn, isOnGround: false, size: seat.stamp ? 1 : this.size }
-    const { path } = editor.place
+    const { path, custom } = editor.place
+    // Its foundations keep it straight, and out of the ground everywhere.
+    if (editor.bases.isBase(custom)) return { at: [at[0], editor.bases.heightAt(custom, this.document!, at, turn, this.size), at[2]], turn, isOnGround: false }
     const box = path && editor.snap.toObjects ? this.shapes?.peek(path)?.box : null
     if (!box) return { at, turn, isOnGround }
     // As it stands next to others, it looks the way they do.
@@ -1550,9 +1550,11 @@ export class EditorView {
     if (!place.custom) void this.shapes!.of(place.path)
     const group = new THREE.Group()
     group.matrixAutoUpdate = false
-    const { shapes, editor: { prefabs } } = this
+    const { shapes, editor: { prefabs, blocks } } = this
     const biome = this.biomeAt([this.scene.controls.target.x, 0, -this.scene.controls.target.z])
-    const crowd = await Crowd.of(parts.map((x) => (place.custom ? prefabs.pathOf(x.prefab) : place.path)), (path, count) => (count > 1 ? shapes!.hold(path, count, biome) : this.hold(path)))
+    const { custom } = place
+    const looks = custom ? await blocks.looksIn(custom) : []
+    const crowd = await Crowd.of(parts.map((x, i) => (custom ? looks[i] ?? prefabs.pathOf(x.prefab) : place.path)), (path, count) => (count > 1 ? shapes!.hold(path, count, biome) : this.hold(path)))
     const release = () => {
       crowd.release()
       group.removeFromParent()

@@ -8,6 +8,7 @@ import type { PaintColor } from '../../rust-files/building/colors'
 import type { SkinParts } from '../../rust-files/building/skin-parts'
 import { withSkin } from '../../rust-files/skin'
 import { prefabId } from '../../server/protocol'
+import { type CustomPrefab, optionsIn } from './custom-prefabs'
 import type { Change, MapDocument } from './document'
 import type { ObjectOptions } from './logic'
 import type { MapObject } from './objects'
@@ -211,6 +212,12 @@ export class Blocks {
     const paths = new Set([...among.values()].map((x) => x.look.path))
     await Promise.all([...paths].map((x) => this.partsOf(x)))
     return all.map((x, i) => (x ? this.composed(x, among, settingsOf(i)) : undefined))
+  }
+
+  /** The same for an own prefab. */
+  looksIn(prefab: Pick<CustomPrefab, 'objects' | 'logic'>) {
+    const settings = optionsIn(prefab)
+    return this.looksOf(prefab.objects, (i) => settings.get(i))
   }
 
   /** The same for one block by itself. */

@@ -327,8 +327,10 @@ const lookAt = (map: MapDocument) => {
 const ISLAND = 384
 const SEEN_AGAIN = 30_000
 let seen: { map: MapDocument; revision: number; at: number } | null = null
-const alone = useStage(editor, { view: () => view, workspace, tell: (text, ms) => mapNote.value?.show(text, ms), problem })
+editor.tell = (text, ms) => mapNote.value?.show(text, ms)
+const alone = useStage(editor, { view: () => view, workspace, tell: editor.tell, problem })
 editor.openAlone = (what) => void alone.open(what)
+editor.newBase = () => void alone.begin('Base')
 const keeping = useKeeping(editor, () => alone.pose, lookAt)
 const { problem: keepProblem, note } = keeping
 const isSaving = ref(false)
