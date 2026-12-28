@@ -1,5 +1,7 @@
-import { readColorSkin } from './building/colors'
+import { type BlockLooks, partsIn, readBlockSkin } from './building/block-look'
+import { colorSkin, readColorSkin } from './building/colors'
 import type { AssetLibrary } from './library'
+import { joined, type Nested } from './nested'
 import { readPicture } from './skin-picture'
 import { isPaintable, paint, type GameSkin, type Skin, type Skinnable, splitSkin, wear, withSkin } from './skin'
 import type { MaterialData } from './unity/material'
@@ -54,6 +56,10 @@ export class SkinReader {
     if (!template || !id) {
       return template
     }
+    const looks = readBlockSkin(id)
+    if (looks) {
+      return this.built(name, looks)
+    }
     if (readColorSkin(id)) {
       return this.dressed(template, async (keys) => new Map((await this.colorable(keys)).map((key) => [key, withSkin(key, id)])))
     }
@@ -71,6 +77,21 @@ export class SkinReader {
     }
     const dress = (item: RenderItem): RenderItem => ({ ...item, materials: item.materials.map((key) => (key && replaced.includes(key) ? withSkin(key, id) : key)) })
     return { ...template, items: template.items.map(dress), shadows: template.shadows.map(dress) }
+  }
+
+  /** A building block with those of its parts that show, in its color and with its wallpaper. */
+  private async built(name: string, { parts: shown, color, papers }: BlockLooks): Promise<TemplateData | null> {
+    const { parts = [], colors } = (await this.library.skinParts(name)) ?? {}
+    const painted = (path: string) => this.prefab(colors && color ? withSkin(path, colorSkin(colors, color)) : path)
+    const read = async (i: number): Promise<Nested | null> => {
+      const { path, matrix, wallpaper } = parts[i] ?? {}
+      if (!path || !matrix) return null
+      const paper = wallpaper === undefined ? null : papers[wallpaper]
+      const template = wallpaper === undefined ? await painted(path) : await this.prefab(paper ? withSkin(path, paper.skin) : path)
+      return template && { template, matrix: paper?.rotation ? turned(matrix, paper.rotation) : matrix }
+    }
+    const [own, ...nested] = await Promise.all([painted(name), ...partsIn(shown).map(read)])
+    return own && joined(own, nested.filter((x) => x !== null))
   }
 
   private async dressed(template: TemplateData, change: (keys: string[]) => Promise<Map<string, string>>): Promise<TemplateData> {
@@ -123,4 +144,15 @@ export class SkinReader {
     const picture = skin?.files.get(file)
     return picture ? readPicture(picture, map, maxSize) : null
   }
+}
+
+/** The same place, turned around its own Y axis by degrees. */
+function turned(m: number[], degrees: number) {
+  const [cos, sin] = [Math.cos((degrees * Math.PI) / 180), Math.sin((degrees * Math.PI) / 180)]
+  const out = [...m]
+  for (let i = 0; i < 3; i++) {
+    out[i] = m[i] * cos - m[8 + i] * sin
+    out[8 + i] = m[i] * sin + m[8 + i] * cos
+  }
+  return out
 }

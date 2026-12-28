@@ -82,6 +82,33 @@
       }
     ]
   },
+  "build": {
+    "version": "2d47d04c",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Pick Build",
+        "key": "A"
+      },
+      {
+        "at": 2.4,
+        "text": "Click to put a foundation down"
+      },
+      {
+        "at": 5,
+        "text": "Open the game’s menu with a right click"
+      },
+      {
+        "at": 7.3,
+        "text": "Change the material with Q and E",
+        "key": "E"
+      },
+      {
+        "at": 8.1,
+        "text": "Build on"
+      }
+    ]
+  },
   "roads": {
     "version": "0bea031a",
     "steps": [

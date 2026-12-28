@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { Box, Clock, Download, FolderOpen, LoaderCircle, Pencil, Search, Star, Trash2, Upload, UserRound, X } from '@lucide/vue'
-import { computed, inject, ref, useTemplateRef, watch } from 'vue'
+import { Box, Clock, Download, FolderOpen, Hammer, LoaderCircle, Pencil, Search, Star, Trash2, Upload, UserRound } from '@lucide/vue'
+import { computed, inject, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import type { Thumbnails } from '../../asset-explorer/thumbnails'
 import type { RustFiles } from '../../rust-files/use-rust-files'
 import { dragPrefab } from './drag-prefab'
+import AddedNotes from './AddedNotes.vue'
 import PrefabGrid from './PrefabGrid.vue'
 import PrefabThumb from './PrefabThumb.vue'
 import { downloadText } from '../../lib/download'
@@ -11,10 +12,8 @@ import { editorKey } from '../editor'
 import { favourites, recent, toggleFavourite } from '../model/favourites'
 import { KINDS, keptKind, keepKind } from '../model/kinds'
 import { itemNames, searchNamed } from '../model/prefabs'
-import { HAS_NEXT_CARBON } from '../model/awaited'
 import { type CustomPrefab, customPrefabs, exportCustomPrefab, readCustomPrefabs, removeCustomPrefab } from '../model/custom-prefabs'
-import { addPrefabFiles, PREFAB_FILES } from '../model/import-prefabs'
-import type { FoundPrefab } from '../model/rustedit-prefab'
+import { type AddedPrefab, addPrefabFiles, PREFAB_FILES } from '../model/import-prefabs'
 
 defineProps<{ thumbnails: Thumbnails | null; files: RustFiles }>()
 const emit = defineEmits<{ open: [] }>()
@@ -59,22 +58,8 @@ function pickKind(index: number) {
 const input = useTemplateRef('input')
 const problem = ref('')
 const isReading = ref(false)
-/** What came along with those of RustEdit, and what didn't. */
-const added = ref<{ name: string; has: string; left: string[] }[]>([])
-
-function wordFor(name: string, count: number) {
-  const word = name === 'Routes of NPCs' ? 'NPC routes' : name.startsWith('NPC') ? name : name.toLowerCase()
-  return count === 1 ? word.replace(/s$/, '').replace('pictures on', 'picture on a') : word
-}
-
-function toldOf({ prefab, moved, left }: FoundPrefab) {
-  const parts = moved.filter((x) => x.name !== 'Settings of NPCs').map(({ name, count }) => `${count.toLocaleString('en-US')} ${wordFor(name, count)}`)
-  const texts = left.map((x) => x.text)
-  if (!prefab.land) texts.push('Its land, as the pictures next to the .prefab file weren’t there. Choose all of its files at once, or the ZIP file they came in.')
-  const needsNext = prefab.logic?.some((x) => x.kind === 'npc' || x.kind === 'route' || (x.kind === 'options' && x.device))
-  if (needsNext && !HAS_NEXT_CARBON) texts.push('Settings of card readers, timers and NPCs are kept, but only work with the next version of Carbon.')
-  return { name: prefab.name, has: [...parts, ...(prefab.land ? ['its land'] : [])].join(', '), left: texts }
-}
+/** What there is to say about those from other tools. */
+const added = shallowRef<AddedPrefab[]>([])
 
 async function addFiles(files: File[]) {
   if (!files.length || isReading.value) return
@@ -83,7 +68,7 @@ async function addFiles(files: File[]) {
   isReading.value = true
   tab.value = 'own'
   try {
-    added.value = (await addPrefabFiles(files, (id) => prefabs.pathOf(id))).map(toldOf)
+    added.value = await addPrefabFiles(files, editor.bases.known)
   } catch (ex) {
     problem.value = (ex as Error).message
   }
@@ -112,6 +97,14 @@ function drop(event: DragEvent) {
 }
 
 const save = (x: CustomPrefab) => downloadText(`${x.name}.json`, exportCustomPrefab(x), 'application/json')
+async function saveBase(x: CustomPrefab) {
+  problem.value = ''
+  try {
+    await editor.bases.download(x)
+  } catch (ex) {
+    problem.value = (ex as Error).message
+  }
+}
 function remove(x: CustomPrefab) {
   if (place.custom?.id === x.id) place.custom = null
   removeCustomPrefab(x.id)
@@ -132,7 +125,7 @@ function remove(x: CustomPrefab) {
       </nav>
       <div class="end">
         <template v-if="tab === 'own'">
-          <button type="button" class="import" title="Prefabs somebody shared, and prefabs and monuments made with RustEdit: ZIP, .asset, or .prefab with all files next to it" :disabled="isReading" @click="input?.click()"><LoaderCircle v-if="isReading" class="spin" :size="13" /><Upload v-else :size="13" /> Import</button>
+          <button type="button" class="import" title="Prefabs somebody shared, bases of the CopyPaste plugin, and prefabs and monuments made with RustEdit: ZIP, .asset, or .prefab with all files next to it" :disabled="isReading" @click="input?.click()"><LoaderCircle v-if="isReading" class="spin" :size="13" /><Upload v-else :size="13" /> Import</button>
           <input ref="input" type="file" :accept="PREFAB_FILES" multiple hidden @change="importFiles" />
         </template>
         <small v-else-if="prefabs.isKnown.value" class="count">{{ found.length.toLocaleString('en-US') }}</small>
@@ -146,16 +139,14 @@ function remove(x: CustomPrefab) {
     </template>
     <template v-else>
       <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
-      <div v-if="added.length" class="added" role="status">
-        <button type="button" class="icon" aria-label="Close" @click="added = []"><X :size="14" /></button>
-        <div v-for="(x, i) in added" :key="i"><strong>{{ x.name }}</strong> <span>{{ x.has }}</span><p v-if="x.left.length">Not everything came along: {{ x.left.join(' ') }}</p></div>
-      </div>
-      <div v-if="!customPrefabs.length && !isReading" class="empty"><p>Select some objects on the map and choose “Save as prefab”. They show up here, ready to be placed on any map.</p><p>Prefabs and monuments made with RustEdit work too. Drop their ZIP file here.</p></div>
+      <AddedNotes v-if="added.length" class="added" :added="added" @close="added = []" />
+      <div v-if="!customPrefabs.length && !isReading" class="empty"><p>Select some objects on the map and choose “Save as prefab”. They show up here, ready to be placed on any map.</p><p>Bases of the CopyPaste plugin work too, and prefabs and monuments made with RustEdit. Drop their files here.</p></div>
       <ul v-else-if="customPrefabs.length" class="own">
         <li v-for="x in ownFound" :key="x.id">
           <button type="button" :aria-pressed="isOwnChosen(x)" @click="editor.choose(x)" @pointerdown="dragPrefab($event, editor, () => editor.take(x))"><span class="picture"><PrefabThumb :custom="x" :thumbnails="thumbnails" :icon="Box" /></span><strong :title="x.name">{{ x.name }}</strong><small>{{ x.objects.length.toLocaleString('en-US') }} {{ x.objects.length === 1 ? 'object' : 'objects' }}{{ x.land ? ', with land' : '' }}</small></button>
           <button type="button" class="icon" :aria-label="`Edit ${x.name}`" title="Edit it by itself" :disabled="editor.stage.value?.saved.value?.id === x.id" @click="editor.openAlone(x)"><Pencil :size="14" /></button>
           <button type="button" class="icon" :aria-label="`Download ${x.name}`" title="Download, to share it" @click="save(x)"><Download :size="14" /></button>
+          <button v-if="editor.bases.has(x)" type="button" class="icon" :aria-label="`Download ${x.name} for CopyPaste`" title="Download it for the CopyPaste plugin" @click="saveBase(x)"><Hammer :size="14" /></button>
           <button type="button" class="icon" :aria-label="`Delete ${x.name}`" title="Delete" @click="remove(x)"><Trash2 :size="14" /></button>
         </li>
       </ul>
@@ -345,26 +336,9 @@ nav .small,
 }
 
 .added {
-  position: relative;
-  display: grid;
   flex: none;
-  gap: 6px;
   max-height: 45%;
   margin: 0 6px 6px;
-  padding: 7px 32px 7px 9px;
-  overflow-y: auto;
-  background: var(--well);
-  color: var(--muted);
-}
-
-.added strong {
-  color: var(--text);
-}
-
-.added .icon {
-  position: absolute;
-  top: 3px;
-  right: 3px;
 }
 
 .empty {

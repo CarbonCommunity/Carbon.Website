@@ -26,6 +26,8 @@ export interface Since {
   changed: number
   drawn: number
   bent: number
+  /** How often the material of the Build tool changed. */
+  looks: number
   undone: boolean
   saved: boolean
 }
@@ -83,12 +85,20 @@ function showing({ workspace }: Scene, id: WindowId, name: string, then: Ask): A
   return workspace.isSeen(id) ? then : { text: `This needs ${name}, which is closed.`, at: `${button('menu-Windows')}, ${button(id === 'prefabs' ? 'panel-prefabs' : 'menu')}`, help: { name: `Open ${name}`, run: () => workspace.open(id) } }
 }
 
+/** The Build tool first, and then this block. */
+const building = (x: Scene, path: string, name: string, then: Ask): Ask => {
+  const { state } = x.editor.build
+  return using(x, 'build', 'Build', 'A', state.path === path && state.mode === 'plan' ? then : { text: `Take the ${name}.`, help: { name: `Take the ${name}`, run: () => x.editor.build.take(path) } })
+}
+
 /** Drawing first, when it was stopped halfway. */
 const drawing = (x: Scene, isDrawing: boolean, then: Ask): Ask => (isDrawing ? then : showing(x, 'tool', 'the tool’s panel', { text: 'Drawing was stopped. Press the green button to start again.', at: inWindow('tool', '.button.primary') }))
 
 const isHolding = ({ editor }: Scene) => !!editor.place.path || !!editor.place.custom
 const hasObjects = ({ editor }: Scene) => !!editor.document.value?.objects.size
 const LAYER = inWindow('tool', '[aria-label="What to paint"]')
+const FOUNDATION = 'assets/prefabs/building core/foundation/foundation.prefab'
+const WALL = /\/wall[./]/
 
 export const LESSONS: Lesson[] = [
   {
@@ -188,6 +198,20 @@ export const LESSONS: Lesson[] = [
         },
         done: ({ since, editor }) => (editor.place.isScatter ? since.added / 5 : 0),
       },
+    ],
+  },
+  {
+    id: 'build',
+    name: 'Building bases',
+    about: 'The building plan and the hammer, as in the game.',
+    tool: 'build',
+    steps: [
+      { title: 'Open Rust’s models', fits: (x) => !x.hasFiles, ask: (x) => ({ text: 'The building blocks come from the folder Rust is installed in.', help: { name: 'Open Rust’s folder', run: x.openFiles } }), done: (x) => yes(x.hasFiles) },
+      { title: 'Put a foundation down', fits: (x) => x.hasFiles, ask: (x) => building(x, FOUNDATION, 'foundation', { text: 'Click on flat ground. Shift and the wheel raise it before you do.', act: { mouse: 'left' } }), done: ({ since }) => yes(since.added) },
+      { title: 'Pick a wall from the menu', fits: (x) => x.hasFiles, ask: (x) => using(x, 'build', 'Build', 'A', x.editor.build.wheel.value ? { text: 'Move onto the wall and click.', act: { mouse: 'left' } } : { text: 'A right click on the map opens the menu of all blocks.', act: { mouse: 'right' } }), done: ({ editor }) => yes(WALL.test(editor.build.state.path)) },
+      { title: 'Change what it is made of', fits: (x) => x.hasFiles, ask: (x) => using(x, 'build', 'Build', 'A', { text: 'Q and E go through all materials and skins, also while the menu is open.', act: { keys: ['Q', 'E'] } }), done: ({ since }) => yes(since.looks) },
+      { title: 'Build on the foundation', fits: (x) => x.hasFiles, ask: (x) => using(x, 'build', 'Build', 'A', { text: 'Point at an edge of the foundation. Once the wall stands there, click.', act: { mouse: 'left' } }), done: ({ since }) => yes(since.added) },
+      { title: 'Take the hammer', fits: (x) => x.hasFiles, ask: (x) => (x.editor.build.state.mode === 'hammer' ? { text: 'Click a block to change it into the material you picked. A right click on one can also turn it or take it away.', act: { mouse: 'left' } } : showing(x, 'tool', 'the tool’s panel', { text: 'Pick Hammer.', at: inWindow('tool', '[aria-label="What to hold"]') })), done: ({ since, editor }) => yes(editor.build.state.mode === 'hammer' && (since.changed || since.bent)) },
     ],
   },
   {

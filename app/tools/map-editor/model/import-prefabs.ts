@@ -1,9 +1,12 @@
 import { itemByName, itemsState, loadItems } from '../../layout-designer/state/items'
 import { isZip, readZip } from '../format/zip'
 import { addNamed } from './carried-logic'
-import { addCustomPrefabs, importCustomPrefab } from './custom-prefabs'
+import { type PastedEntity, parsePaste } from './copypaste/file'
+import { type Known, readBase } from './copypaste/read'
+import { addCustomPrefabs, type CustomPrefab, importCustomPrefab } from './custom-prefabs'
 import type { MapDocument } from './document'
-import { type FoundPrefab, type GivenFile, isListFile, isRustEditFile, listsAsLogic, type PathOf, readLists, readPrefabs } from './rustedit-prefab'
+import type { MoveReport } from './rustedit-convert'
+import { type GivenFile, isListFile, isRustEditFile, listsAsLogic, readLists, readPrefabs } from './rustedit-prefab'
 
 /** What RustEdit's files name items with has to be known first. */
 export async function hasItems() {
@@ -37,18 +40,53 @@ async function openAll(files: File[]): Promise<GivenFile[]> {
 const OWN = /\.json$/i
 export const PREFAB_FILES = '.json,.zip,.asset,.prefab,.heights,.splat0,.splat1,.biome,.topology,.alpha,.lprof,.vprof'
 
-/** Prefabs from files: those saved here, and those of both kinds of RustEdit. The answer is what there is to say about the latter. */
-export async function addPrefabFiles(files: File[], pathOf: PathOf): Promise<FoundPrefab[]> {
+/** What there is to say about a prefab of another tool. */
+export interface AddedPrefab extends MoveReport {
+  prefab: CustomPrefab
+  /** It is a base from CopyPaste. */
+  isBase?: boolean
+}
+
+function wordFor(name: string, count: number) {
+  const word = name === 'Routes of NPCs' ? 'NPC routes' : name.startsWith('NPC') ? name : name.toLowerCase()
+  return count === 1 ? word.replace(/s$/, '').replace('pictures on', 'picture on a') : word
+}
+
+/** What came along, in words. */
+export const cameWith = ({ prefab, moved }: AddedPrefab) => [...moved.filter((x) => x.count && x.name !== 'Settings of NPCs').map(({ name, count }) => `${count.toLocaleString('en-US')} ${wordFor(name, count)}`), ...(prefab.land ? ['its land'] : [])].join(', ')
+
+/** Prefabs from files: those saved here, bases of CopyPaste, and those of both kinds of RustEdit. The answer is what there is to say about the latter two. */
+export async function addPrefabFiles(files: File[], known: Known): Promise<AddedPrefab[]> {
   const all = await openAll(files)
   const saved = all.filter((x) => OWN.test(x.path))
   const others = all.filter((x) => isRustEditFile(x.path))
   if (others.length && others.every((x) => isListFile(x.path)) && !saved.length) throw new Error('These are only lists of loot or shops. Add them under Logic, in Loot or Shops.')
   if (!saved.length && !others.length) throw new Error('There is no prefab in it. Prefabs saved here end in .json, and those of RustEdit in .prefab or .asset.')
-  for (const x of saved) importCustomPrefab(new TextDecoder().decode(await x.bytes()))
-  if (!others.length) return []
-  const found = await readPrefabs(all, await needItems(), pathOf)
-  addCustomPrefabs(found.map((x) => x.prefab))
-  return found
+  const bases: AddedPrefab[] = []
+  for (const x of saved) {
+    const text = new TextDecoder().decode(await x.bytes())
+    const file = parsePaste(text)
+    if (file) bases.push(await addBase(nameOf(x.path), file.entities, known))
+    else importCustomPrefab(text)
+  }
+  if (!others.length) return bases
+  const found = await readPrefabs(all, await needItems(), known.pathOf)
+  const added = addCustomPrefabs(found.map((x) => x.prefab))
+  return [...bases, ...found.map((x, i) => ({ ...x, prefab: added[i] }))]
+}
+
+const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(OWN, '').slice(0, 60) || 'Base'
+const many = (count: number) => count.toLocaleString('en-US')
+
+async function addBase(name: string, entities: PastedEntity[], known: Known): Promise<AddedPrefab> {
+  if (!known.isKnown()) throw new Error('Open Rust’s folder first. Its files say what is in a base.')
+  const { prefab, blocks, others, wires, filled, gone } = await readBase(name, entities, known)
+  const [added] = addCustomPrefabs([prefab])
+  const left = [
+    ...(filled ? [`What is in ${filled === 1 ? 'one of its containers' : `${many(filled)} of its containers`} is only kept for saving it for CopyPaste again. On a map they start out empty.`] : []),
+    ...(gone.length ? [`Not in the game any more: ${gone.join(', ')}.`] : []),
+  ]
+  return { prefab: added, isBase: true, moved: [{ name: 'Building blocks', count: blocks, keys: [] }, { name: 'Things', count: others, keys: [] }, { name: 'Wires', count: wires, keys: [] }], left: left.map((text) => ({ text, keys: [] })) }
 }
 
 /** Loot or shops from files, put into the map. */

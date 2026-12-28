@@ -87,6 +87,26 @@ A prefab that was saved with its land brings it along when you move or turn it o
 
 To find them again, look in the **Hierarchy** (H). What you put on the map is at the top, apart from what the map came with: monuments with a name of your own, your prefabs, and everything else you placed. Click a line to go there.
 
+## Build bases
+
+**Build** (A) works like the building plan and the hammer in the game. It needs Rust's folder open.
+
+1. Right click the map to open the round menu, and click a block. While you walk around (G), hold the right button instead. A click takes the block, and letting go changes nothing.
+2. Press Q and E to go through all materials and skins. R turns the block.
+3. Click to put it down. The preview is blue where the block fits, and red where the game wouldn't let you, with the reason beside it. Shift and the wheel raise or lower the first foundation.
+
+**Hammer** changes blocks that are there: click one to give it the material you picked, or right click it to turn it or take it away.
+
+**Upkeep per day** shows what a tool cupboard asks for to keep the base you select, or the one you built on last. It goes by the game's own rules, for up to four players.
+
+### Use bases from CopyPaste
+
+- **Load a CopyPaste base** opens a `.json` file of the CopyPaste plugin. It becomes one of your own prefabs, ready to be placed, with its doors, codes and wires.
+- **Save for CopyPaste** writes the base you select as such a file. Put it into `carbon/data/copypaste` on your server and type `/paste` with its name.
+- **New base by itself** opens an empty island to build on. What you save there is one of your own prefabs too.
+
+What is in boxes stays in the file for CopyPaste, as a map can't hold it. The materials of blocks on a map need Carbon's edge build for now. On other servers these blocks are twigs.
+
 ## Edit a map with others
 
 1. Open your map and pick **Share** at the top.

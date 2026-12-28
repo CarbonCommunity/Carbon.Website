@@ -326,6 +326,11 @@ export class AssetClient {
     return this.request(this.textures, { type: 'skinParts', path })
   }
 
+  /** What the building plan puts down. */
+  blocks() {
+    return this.request(this.textures, { type: 'blocks' })
+  }
+
   /** The colors that things can be painted in. */
   colorSets() {
     return this.request(this.textures, { type: 'colorSets' })

@@ -68,8 +68,8 @@ export class Thumbnails {
   }
 
   /** The same for something made of prefabs. What has this id never changes. */
-  askBuilt(id: string, parts: () => PrefabPart[], isNext = false) {
-    return this.add(`own|${id}`, 'built', () => this.built(parts()), isNext)
+  askBuilt(id: string, parts: () => PrefabPart[] | Promise<PrefabPart[]>, isNext = false) {
+    return this.add(`own|${id}`, 'built', async () => this.built(await parts()), isNext)
   }
 
   private add(key: string, lane: Lane | null, run: Job['run'], isNext: boolean): { url: Promise<string | null>; cancel: () => void } {

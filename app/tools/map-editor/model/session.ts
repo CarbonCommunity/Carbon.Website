@@ -46,12 +46,14 @@ export function saveSession(session: Session) {
 }
 
 /** What isn't about one map. Tools that were in the middle of something start over. */
-const settingsOf = ({ gizmo, snap, brush, limits, sculpt, paint, view, place, route, logic, zones, stamp, notes }: Editor) => {
+const settingsOf = ({ gizmo, snap, brush, limits, sculpt, paint, view, place, route, logic, zones, stamp, notes, build }: Editor) => {
   const { path: _, custom: __, mix, ...rest } = place
   const placing = { ...rest, mix: mix.filter((x) => !x.custom) }
   const { kind, reach, shape, ground, topology } = route
   const { picked, seed, radius, height, turn, mode, fade, isFlipped, standsOnSea, base, isFilled, paints, varies } = stamp
-  return { gizmo: gizmo.value, stamp: { picked, seed, radius, height, turn, mode, fade, isFlipped, standsOnSea, base, isFilled, paints, varies }, snap, brush, limits, sculpt, paint, view, place: placing, route: { kind, reach, shape, ground, topology }, logic: { tab: logic.tab, color: logic.color }, zones, notes: { color: notes.color } }
+  // A block starts out straight and as high as usual.
+  const { path: _path, lift: _lift, turns: _turns, ...building } = build.state
+  return { build: building, gizmo: gizmo.value, stamp: { picked, seed, radius, height, turn, mode, fade, isFlipped, standsOnSea, base, isFilled, paints, varies }, snap, brush, limits, sculpt, paint, view, place: placing, route: { kind, reach, shape, ground, topology }, logic: { tab: logic.tab, color: logic.color }, zones, notes: { color: notes.color } }
 }
 
 /** The routes that can be picked, in the order the map file has them. */
@@ -98,13 +100,13 @@ function loadTools(): ToolSettings {
   return session?.version || !settings.view ? settings : { ...settings, view: { ...settings.view, zones: false } }
 }
 
-function setTools(editor: Editor, { gizmo, ...groups }: ToolSettings) {
+function setTools(editor: Editor, { gizmo, build, ...groups }: ToolSettings) {
   // These were switches before they had more to pick from.
   const { isLocal } = (groups.snap ?? {}) as { isLocal?: boolean }
   if (isLocal) editor.snap.space = 'local'
   if (gizmo === 'move' || gizmo === 'turn' || gizmo === 'scale') editor.gizmo.value = gizmo
-  for (const [name, values] of Object.entries(groups)) {
-    const group = editor[name as 'snap'] as unknown as Record<string, unknown> | undefined
+  for (const [name, values] of Object.entries({ ...groups, build })) {
+    const group = (name === 'build' ? editor.build.state : editor[name as 'snap']) as unknown as Record<string, unknown> | undefined
     // Settings can have other names and kinds in a later version.
     for (const [key, value] of Object.entries(values ?? {})) if (group && typeof group[key] === typeof value) group[key] = value
   }

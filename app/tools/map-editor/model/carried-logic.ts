@@ -1,5 +1,6 @@
 import { Matrix4, Vector3 } from 'three'
 import type { Vec3 } from '../format/world-file'
+import type { PasteExtras } from './copypaste/file'
 import { type Connection, type DeviceSettings, isPicture, type LogicItem, type LootProfile, type NpcProfile, type NpcRoute, type ObjectOptions, type Shop, WIRE_COLORS } from './logic'
 import type { MapObject } from './objects'
 import { matrixOf } from './transform'
@@ -101,6 +102,8 @@ export const addNamed = (logic: CarriedLogic, known: Iterable<LogicItem>, nextKe
 
 const moved = (points: Vec3[], by: Matrix4) => points.map((x) => new Vector3(...x).applyMatrix4(by).toArray())
 
+const isPaste = (x: any): x is PasteExtras => typeof x?.of === 'string' && !!x.data && typeof x.data === 'object' && !Array.isArray(x.data)
+
 /** From a file somebody made: only what makes sense for this many objects. */
 export function readLogic(value: unknown, count: number): CarriedLogic {
   if (!Array.isArray(value)) return []
@@ -119,7 +122,7 @@ export function readLogic(value: unknown, count: number): CarriedLogic {
     if (x?.kind === 'wire' && isObject(x.from) && isObject(x.to) && isSocket(x.output) && isSocket(x.input)) {
       logic.push({ kind: 'wire', from: x.from, output: x.output, to: x.to, input: x.input, color: WIRE_COLORS.includes(x.color) ? x.color : 'Gray', points: Array.isArray(x.points) ? x.points.filter(isPoint) : [] })
     } else if (x?.kind === 'options' && isObject(x.object)) {
-      logic.push({ kind: 'options', object: x.object, isInvincible: flag(x.isInvincible), isLocked: flag(x.isLocked), isOn: flag(x.isOn), isPowered: flag(x.isPowered), code: text(x.code), skin: text(x.skin), pictures: pictures(x.pictures), respawnMinutes: amount(x.respawnMinutes), loot: text(x.loot), shop: text(x.shop), device: device(x.device), health: amount(x.health) || undefined, npc: text(x.npc), route: text(x.route) })
+      logic.push({ kind: 'options', object: x.object, isInvincible: flag(x.isInvincible), isLocked: flag(x.isLocked), isOn: flag(x.isOn), isPowered: flag(x.isPowered), code: text(x.code), skin: text(x.skin), pictures: pictures(x.pictures), respawnMinutes: amount(x.respawnMinutes), loot: text(x.loot), shop: text(x.shop), device: device(x.device), health: amount(x.health) || undefined, npc: text(x.npc), route: text(x.route), paste: isPaste(x.paste) ? x.paste : undefined })
     } else if (isNamed(x ?? { kind: '' }) && typeof x.name === 'string' && x.name) {
       const { name } = x
       if (x.kind === 'loot') {

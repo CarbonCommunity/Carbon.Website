@@ -12,6 +12,9 @@ import { prefabId } from '../server/protocol'
 import type { Vec3 } from './format/world-file'
 import { align, type Axis, boundsIn, distribute, lineUp, mirror, type Repeat, shuffle, type Shuffle, stack, stepped, stepsOf } from './model/arrange'
 import { type CarriedLogic, giveLogic, takeLogic } from './model/carried-logic'
+import { Bases } from './model/bases'
+import { Blocks } from './model/blocks'
+import { Build } from './model/build'
 import { addCustomPrefab, type CustomPrefab, customPrefabs, packed } from './model/custom-prefabs'
 import type { MapDocument } from './model/document'
 import type { LogicItem, ObjectOptions, WireColor } from './model/logic'
@@ -41,7 +44,7 @@ import { spawnedIn, type SpawnedPart } from './model/spawned'
 import { footingOf } from './check/footing'
 import { MONUMENT, type MonumentSeat } from './terrain/monument-seat'
 
-export type ToolId = 'select' | 'place' | 'sculpt' | 'paint' | 'paths' | 'logic' | 'measure' | 'notes' | 'showcase'
+export type ToolId = 'select' | 'place' | 'sculpt' | 'paint' | 'paths' | 'logic' | 'measure' | 'notes' | 'showcase' | 'build'
 export type LogicTab = 'cargo' | 'bradley' | 'wires' | 'loot' | 'shops' | 'npcs' | 'zones' | 'rules'
 
 export interface Spot {
@@ -90,8 +93,16 @@ export class Editor {
   readonly stage = shallowRef<PrefabStage | null>(null)
   /** Opens one of somebody's own prefabs by itself, or a copy of a monument of the game. Set by the page. */
   openAlone: (what: CustomPrefab | MapObject) => void = () => {}
+  /** Opens an empty island to build a base on. Set by the page. */
+  newBase: () => void = () => {}
+  /** Shows a line over the map for a moment. Set by the page. */
+  tell: (text: string, forMs?: number) => void = () => {}
   readonly prefabs = new Prefabs()
-  readonly skins = new Skins()
+  readonly bases = new Bases(this)
+  readonly blocks = new Blocks()
+  readonly skins = new Skins(this.blocks)
+  /** What the Build tool has in its hand. */
+  readonly build = new Build(this.blocks)
   readonly client = shallowRef<AssetClient | null>(null)
   readonly tool = ref<ToolId>('select')
   /** For menus, keys and the search. Any part of the editor can add its own. */
@@ -275,6 +286,7 @@ export class Editor {
     this.notes.key = null
     this.route.key = this.logic.key = this.logic.object = this.logic.from = null
     this.route.isDrawing = this.logic.isDrawing = false
+    this.build.startOver()
     this.document.value = document
   }
 
@@ -349,6 +361,13 @@ export class Editor {
       else if (this.tool.value === 'place') place.mix.splice(at, 1)
     } else if (isSame(place)) Object.assign(place, { path: '', custom: null })
     else this.take(what)
+    this.tool.value = 'place'
+  }
+
+  /** Into the hand, to be put down with the next click. */
+  hold(what: string | CustomPrefab) {
+    this.place.isScatter = false
+    this.take(what)
     this.tool.value = 'place'
   }
 

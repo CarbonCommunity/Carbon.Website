@@ -3,6 +3,7 @@ import type { AssetClient } from '../../rust-files/client'
 import { loadHandle, storeHandle, supportsDirectoryPicker } from '../../rust-files/folder'
 import { isWindows, needsPlainPicker, setPlainPicker } from '../../rust-files/plain-picker'
 import { filesOf, pictureSkin, readSkinList, type Skin, withSkin } from '../../rust-files/skin'
+import type { Blocks } from './blocks'
 import { desktopApp } from './desktop'
 import type { LogicItem } from './logic'
 import { blobOf, pictureId } from './pictures'
@@ -110,7 +111,7 @@ export class Skins {
   /** Set by the view: these look different now. */
   onChange: (keys: number[]) => unknown = () => {}
 
-  constructor() {
+  constructor(private readonly blocks: Blocks) {
     void this.wake()
   }
 
@@ -233,6 +234,8 @@ export class Skins {
   }
 
   private look(id: string) {
+    // Numbers this small are the game's own, as building blocks have. Steam has none of them.
+    if (id.length < 6) return null
     return this.read.value && !this.asked.has(id) ? this.wait([id], this.fetch(id)) : null
   }
 
@@ -310,6 +313,8 @@ export class Skins {
   lookOf(object: number, path: string): string
   lookOf(object: number, path: string | undefined): string | undefined
   lookOf(object: number, path: string | undefined) {
+    const block = path && this.blocks.lookOf(object)
+    if (block) return block
     const id = this.worn.get(object)
     return path && id && this.known.get(id) ? withSkin(path, id) : path
   }

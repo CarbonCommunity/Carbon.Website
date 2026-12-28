@@ -1,6 +1,8 @@
 import { readAmbience } from './ambience'
 import { COLOR_SETS, type ColorSets, readColorSets } from './building/colors'
+import { type Block, readBlocks } from './building/blocks'
 import { readSkinParts, type SkinParts } from './building/skin-parts'
+import { readUpkeep } from './building/upkeep'
 import { readClimate } from './climate'
 import { readFootsteps } from './footsteps'
 import type { AssetFile, AssetObject, AssetSource, ResolvedAsset } from './asset-source'
@@ -10,6 +12,7 @@ import { type AssetKey, assetKey } from './unity/asset-database'
 import { backwards, endsOpen, type DoorData, type DoorMove, pickDoorClips, readDoorEffects, readSlidingDoor } from './door'
 import { type EffectData, type EffectSound, readEffect, readEmitters } from './effect'
 import type { FontData } from './font'
+import { joined, type Nested } from './nested'
 import { CLASS_RECTTRANSFORM, findCanvases, type InterfaceData, InterfaceReader, type InterfaceSprite } from './interface'
 import type { Skin, Skinnable } from './skin'
 import type { ClipData } from './unity/clip'
@@ -228,52 +231,13 @@ export abstract class AssetLibrary {
     if (!template || template.refs.length === 0 || depth >= 2) {
       return template
     }
-    const items = [...template.items]
-    const shadows = [...template.shadows]
-    const colliders = [...template.colliders]
-    const volumes = [...template.volumes]
-    const lights = [...template.lights]
-    const movers = [...(template.movers ?? [])]
-    // Each extraction numbers its LOD chains from 0: move nested ones past what is already here.
-    let chainBase = [...items, ...shadows].reduce((m, i) => Math.max(m, i.lodChain ?? -1), -1) + 1
-    for (const ref of template.refs) {
-      const path = await this.prefabOfGuid(ref.guid, lower)
-      const nested = path && path !== lower ? await this.prefab(path, withSkinned, depth + 1) : null
-      if (!nested) {
-        continue
-      }
-      const base = chainBase
-      const moverBase = movers.length
-      const shifted = (mover: number) => (mover >= 0 ? mover + moverBase : -1)
-      const movedBy = (mover: number | undefined) => (mover === undefined ? {} : { mover: shifted(mover) })
-      movers.push(...(nested.movers ?? []).map((x) => ({ ...x, parent: shifted(x.parent), above: multiply(ref.matrix, x.above) })))
-      chainBase += [...nested.items, ...nested.shadows].reduce((m, i) => Math.max(m, i.lodChain ?? -1), -1) + 1
-      for (const item of [...nested.items, ...nested.shadows]) {
-        // Clips are about the prefab's own objects.
-        ;(item.isShadowOnly ? shadows : items).push({
-          ...item,
-          ...movedBy(item.mover),
-          ...(item.skin ? { skin: { ...item.skin, bones: item.skin.bones.map((x) => multiply(ref.matrix, x)), movers: item.skin.movers.map(shifted) } } : {}),
-          node: undefined,
-          boneNodes: undefined,
-          lodChain: item.lodChain >= 0 ? item.lodChain + base : -1,
-          matrix: multiply(ref.matrix, item.matrix),
-          ...(item.bones ? { bones: item.bones.map((x) => multiply(ref.matrix, x)) } : {}),
-          lodCenter: transformPoint(ref.matrix, item.lodCenter),
-          biomeCenter: transformPoint(ref.matrix, item.biomeCenter),
-        })
-      }
-      for (const collider of nested.colliders) {
-        colliders.push({ ...collider, matrix: multiply(ref.matrix, collider.matrix) })
-      }
-      for (const volume of nested.volumes) {
-        volumes.push({ ...volume, matrix: multiply(ref.matrix, volume.matrix) })
-      }
-      for (const light of nested.lights) {
-        lights.push({ ...light, ...movedBy(light.mover), matrix: multiply(ref.matrix, light.matrix) })
-      }
+    const nested: Nested[] = []
+    for (const { guid, matrix } of template.refs) {
+      const path = await this.prefabOfGuid(guid, lower)
+      const found = path && path !== lower ? await this.prefab(path, withSkinned, depth + 1) : null
+      if (found) nested.push({ template: found, matrix })
     }
-    return { name: template.name, items, shadows, refs: [], colliders, volumes, lights, nodes: template.nodes, ...(movers.length ? { movers } : {}), ...(template.emitters ? { emitters: template.emitters } : {}) }
+    return joined(template, nested)
   }
 
   /** Every item that can have skins. */
@@ -334,6 +298,12 @@ export abstract class AssetLibrary {
   async skinParts(path: string): Promise<SkinParts | null> {
     const found = await this.prefabRoot(path.toLowerCase())
     return found && readSkinParts(this.db, found.file, found.root, (guid) => this.prefabNamed(guid))
+  }
+
+  /** What the building plan puts down. */
+  async blocks(): Promise<Block[]> {
+    const { prefab: prefabs } = (await this.catalog()).paths
+    return readBlocks({ db: this.db, prefabRoot: (path) => this.prefabRoot(path), pathOfGuid: (guid) => this.prefabNamed(guid), pathOf: (found) => this.pathOf(found), prefabs })
   }
 
   private colors: Promise<ColorSets> | null = null
@@ -467,6 +437,8 @@ export abstract class AssetLibrary {
     const transform = await found.file.read(found.root)
     const owner = await this.db.resolve(found.file, transform.m_GameObject)
     const facts: PrefabFacts = { scripts: [], entity: null, isEffect: false }
+    let entity: { file: AssetFile; data: any } | null = null
+    let upkeep: any = null
     if (found.root.classID === CLASS_RECTTRANSFORM) {
       facts.interface = 'all'
     } else if ((await this.canvasesIn(found.file)).has(found.root.pathID)) {
@@ -493,7 +465,9 @@ export abstract class AssetLibrary {
         facts.takesLock = !!data.canTakeLock || !!data.isLockable
         facts.opens = 'canHandOpen' in data
         facts.isPickedUp = !!data.pickup?.enabled
+        entity = { file: script.file, data }
       }
+      if (name === 'Upkeep') upkeep = data
       if (Array.isArray(data.inputs) && Array.isArray(data.outputs)) {
         facts.inputs = data.inputs.map(readSocket)
         facts.outputs = data.outputs.map(readSocket)
@@ -507,6 +481,7 @@ export abstract class AssetLibrary {
         facts.pictures = { width, height, count: sources.length }
       }
     }
+    if (entity && upkeep) facts.upkeep = await readUpkeep(this.db, entity.file, upkeep, entity.data)
     return facts
   }
 
@@ -762,20 +737,6 @@ export function pictureOf(found: FoundTexture | null): Picture | null {
   const { format, width, height, mips, fullWidth, fullHeight } = found.texture
   // Of an array of pictures only the first.
   return { pixels: mips[0].subarray(0, mipByteSize(format, width, height)), format, width, height, fullWidth, fullHeight, border: found.border }
-}
-
-function multiply(a: number[], b: number[]): number[] {
-  const out = new Array<number>(16)
-  for (let c = 0; c < 4; c++) {
-    for (let r = 0; r < 4; r++) {
-      out[c * 4 + r] = a[r] * b[c * 4] + a[4 + r] * b[c * 4 + 1] + a[8 + r] * b[c * 4 + 2] + a[12 + r] * b[c * 4 + 3]
-    }
-  }
-  return out
-}
-
-function transformPoint(m: number[], p: [number, number, number]): [number, number, number] {
-  return [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]]
 }
 
 export type { MaterialData, MeshData, TemplateData, TextureData }

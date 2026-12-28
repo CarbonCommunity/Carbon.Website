@@ -2,6 +2,7 @@ import type { Vec3 } from '../format/world-file'
 import { type Showcase, type ShowcaseFile, type ShowcaseLogo, readShowcase, showcaseFile } from './showcase'
 import { type MapNote, type NoteFile, noteFile, readNotes } from './notes'
 import { runsOf } from './runs'
+import type { PasteExtras } from './copypaste/file'
 import { type MapZone, type ZoneFile, zoneFile, zoneItem } from './zones'
 
 /**
@@ -72,8 +73,12 @@ export interface DeviceSettings {
   /** Which floor an elevator is, 0 is the lowest. */
   floor?: number
   isTop?: boolean
-  /** 0 is twigs, 4 is armored. */
+  /** 0 is twigs, 4 is armored. The skin of a building block is the one of its options. */
   grade?: number
+  /** What a building block is painted in, by the number the game has for it. */
+  color?: number
+  /** Wallpaper on the soft side of a building block, and on the hard one. */
+  papers?: ({ skin: string; rotation: number } | null)[]
 }
 
 /** How something a server spawns behaves. Only what isn't left to the game is set. */
@@ -106,6 +111,8 @@ export interface ObjectOptions {
   npc?: string
   /** The name of the route an NPC walks. */
   route?: string
+  /** What else a base of CopyPaste has for it, for writing one again. */
+  paste?: PasteExtras
 }
 
 /** What holds for everything placed on the map. The minutes are how long it takes to come back, 0 is never. */
@@ -211,7 +218,7 @@ export interface LogicFile {
   cargo?: Vec3[]
   bradley?: { name: string; loop: boolean; respawnMinutes: number; nodes: Vec3[] }[]
   connections?: { from: ObjectRef; output: number; to: ObjectRef; input: number; color: string; points: Vec3[] }[]
-  entities?: { entity: ObjectRef; invincible?: boolean; locked?: boolean; on?: boolean; powered?: boolean; code?: string; skin?: string; pictures?: number[]; respawnMinutes?: number; loot?: string; shop?: string; device?: DeviceSettings; health?: number; npc?: string; route?: string }[]
+  entities?: { entity: ObjectRef; invincible?: boolean; locked?: boolean; on?: boolean; powered?: boolean; code?: string; skin?: string; pictures?: number[]; respawnMinutes?: number; loot?: string; shop?: string; device?: DeviceSettings; health?: number; npc?: string; route?: string; paste?: PasteExtras }[]
   /** Each only once, however many signs have it. Entities have their places in here, -1 where they have none. */
   pictures?: string[]
   rules?: MapRules
@@ -328,8 +335,8 @@ export function logicFile(items: Iterable<LogicItem>, objects: Placed[], paths: 
       logo = item.picture
     } else {
       const entity = ref(item.object)
-      const { isInvincible, isLocked, isOn, isPowered, code, skin, pictures, respawnMinutes, loot, shop, device, health, npc, route } = item
-      const options = { invincible: isInvincible, locked: isLocked, on: isOn, powered: isPowered, code: code || undefined, skin: skin || undefined, pictures: entity && pictures?.some(Boolean) ? placesOf(pictures) : undefined, respawnMinutes, loot, shop, device, health, npc, route }
+      const { isInvincible, isLocked, isOn, isPowered, code, skin, pictures, respawnMinutes, loot, shop, device, health, npc, route, paste } = item
+      const options = { invincible: isInvincible, locked: isLocked, on: isOn, powered: isPowered, code: code || undefined, skin: skin || undefined, pictures: entity && pictures?.some(Boolean) ? placesOf(pictures) : undefined, respawnMinutes, loot, shop, device, health, npc, route, paste }
       if (entity && (device || options.pictures)) needs(ZONES_VERSION)
       if (entity && (health !== undefined || npc || route)) needs(NPCS_VERSION)
       if (entity && Object.values(options).some((x) => x !== undefined)) (file.entities ??= []).push({ entity, ...options })
@@ -368,7 +375,7 @@ export function logicItems(file: LogicFile, keys: number[], nextKey: () => numbe
   }
   for (const x of file.entities ?? []) {
     const object = keys[x.entity.index]
-    if (object !== undefined) items.push({ key: nextKey(), kind: 'options', object, isInvincible: x.invincible, isLocked: x.locked, isOn: x.on, isPowered: x.powered, code: x.code, skin: x.skin, pictures: picturesAt(x.pictures, file.pictures), respawnMinutes: x.respawnMinutes, loot: x.loot, shop: x.shop, device: x.device, health: x.health, npc: x.npc, route: x.route })
+    if (object !== undefined) items.push({ key: nextKey(), kind: 'options', object, isInvincible: x.invincible, isLocked: x.locked, isOn: x.on, isPowered: x.powered, code: x.code, skin: x.skin, pictures: picturesAt(x.pictures, file.pictures), respawnMinutes: x.respawnMinutes, loot: x.loot, shop: x.shop, device: x.device, health: x.health, npc: x.npc, route: x.route, paste: x.paste })
   }
   if (file.rules) items.push({ ...RULES, ...file.rules, key: nextKey(), kind: 'rules' })
   for (const x of file.loot ?? []) items.push({ ...x, key: nextKey(), kind: 'loot' })

@@ -180,7 +180,7 @@ async function read() {
       if (isRules) planFromFile(await file.text())
       else own.push(file)
     }
-    if (own.length) await addPrefabFiles(own, (id) => editor.prefabs.pathOf(id))
+    if (own.length) await addPrefabFiles(own, editor.bases.known)
   } catch (ex) {
     problem.value = (ex as Error).message
   }

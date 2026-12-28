@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRightLeft, BookOpen, Boxes, ClipboardPaste, Copy, CopyPlus, Crosshair, Download, Eye, EyeOff, FolderCog, FolderOpen, Footprints, Gamepad2, GraduationCap, Group, History, Keyboard, Lock, LockOpen, Map as MapIcon, MapPinned, Maximize, Mountain, PackageSearch, PanelsTopLeft, Pencil, Play, Redo2, Replace, ReplaceAll, RotateCcw, Save, SaveAll, ScanEye, Scissors, Search, Server, SlidersHorizontal, SquareDashed, Trash2, Undo2, Ungroup, Unlink, Users } from '@lucide/vue'
+import { ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRightLeft, BookOpen, Boxes, ClipboardPaste, Copy, CopyPlus, Crosshair, Download, Eye, EyeOff, FolderCog, FolderOpen, Footprints, Gamepad2, GraduationCap, Group, Hammer, History, Keyboard, Lock, LockOpen, Map as MapIcon, MapPinned, Maximize, Mountain, PackageSearch, PanelsTopLeft, Pencil, Play, Redo2, Replace, ReplaceAll, RotateCcw, Save, SaveAll, ScanEye, Scissors, Search, Server, SlidersHorizontal, SquareDashed, SquareDashedMousePointer, Trash2, Undo2, Ungroup, Unlink, Users } from '@lucide/vue'
 import { type Component, computed, type ComputedRef, type Ref } from 'vue'
 import type { Editor } from '../editor'
 import type { Guide } from '../guide/guide'
@@ -88,6 +88,7 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
         { name: 'Save', key: 'Ctrl S', icon: Save, isOff: act.isSaving.value, words: 'export download write file', run: () => act.save() },
         { name: 'Save as', key: 'Ctrl Shift S', icon: SaveAll, isOff: act.isSaving.value, run: () => act.save(true) },
         { name: 'Earlier versions', icon: History, words: 'history backup restore older recover', run: act.openVersions },
+        ...(act.hasFiles.value ? [{ name: 'Build a base by itself', icon: Hammer, words: 'new building copypaste empty island', run: () => editor.newBase() }] : []),
         { name: 'Edit it with others', icon: Users, words: 'share join invite link multiplayer together collaborate', run: () => workspace.open('share') },
         { name: 'Import or export heights', icon: Mountain, words: 'height map heightmap png raw terrain', run: () => workspace.open('map') },
         { name: 'Map settings', key: 'Shift M', icon: MapIcon, words: 'name size', run: () => workspace.open('map') },
@@ -115,6 +116,10 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
         { name: 'Drop to the ground', key: 'End', icon: ArrowDownToLine, isOff: !has, run: () => editor.drop() },
         { name: 'Replace', icon: Replace, isOff: !has || !editor.prefabs.isKnown.value, words: 'with another prefab swap', run: () => act.findPrefab('replace') },
         ...(alone ? [{ name: alone.isCopy ? 'Edit a copy' : 'Edit prefab', icon: Pencil, words: 'open alone isolate prefab mode change monument', run: () => editor.openAlone(alone.what) }] : []),
+        ...(editor.bases.isSelected.value ? [
+          ...(stage ? [] : [{ name: 'Select the whole base', icon: SquareDashedMousePointer, words: 'building all connected blocks', run: () => void editor.bases.selectWhole() }]),
+          { name: 'Save for CopyPaste', icon: Download, words: 'base export plugin building json', run: () => void editor.bases.save().catch((ex) => editor.tell(ex.message, 5000)) },
+        ] : []),
         { name: 'Break apart', key: 'Ctrl B', icon: Unlink, isOff: !has || !editor.client.value, run: act.breakApart },
         { name: 'Delete', key: 'Del', icon: Trash2, isOff: !has, run: () => editor.remove() },
         { name: 'Select all like it', key: 'Shift A', icon: Boxes, isOff: !has, starts: true, run: () => editor.selectSame() },

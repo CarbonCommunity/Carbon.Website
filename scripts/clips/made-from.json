@@ -60,6 +60,22 @@
     "ui/panels.css": "e24d059f55",
     "scene": "009c34445d"
   },
+  "build": {
+    "ui/BuildPanel.vue": "eb1ca0c2c4",
+    "ui/BuildWheel.vue": "ca0551ef0f",
+    "ui/BuildHand.vue": "8c68871852",
+    "ui/ToolStrip.vue": "fdad5d31a9",
+    "ui/TopBar.vue": "1031952d53",
+    "ui/tools.ts": "8c73c066bc",
+    "ui/DockWindow.vue": "ea7f1e4396",
+    "../../styles/tokens.css": "634d463eea",
+    "../../styles/base.css": "58991d6d95",
+    "../../styles/depth.css": "f9fd6acabc",
+    "map-editor.css": "db3f882378",
+    "ui/bars.css": "9d910a64ed",
+    "ui/panels.css": "e24d059f55",
+    "scene": "cf7550ea5a"
+  },
   "roads": {
     "ui/PathsPanel.vue": "a90ee9f9ab",
     "ui/ToolStrip.vue": "32eb45c3f4",

@@ -13,7 +13,7 @@ import { type MonumentSeat, seatOf } from '../terrain/monument-seat'
 import type { WindowId, Workspace } from './workspace'
 
 /** Roads, notes and pictures belong to a map. A prefab has no place for them. */
-const TOOLS_THERE: ReadonlySet<ToolId> = new Set(['select', 'place', 'sculpt', 'paint', 'logic', 'measure'])
+const TOOLS_THERE: ReadonlySet<ToolId> = new Set(['select', 'place', 'build', 'sculpt', 'paint', 'logic', 'measure'])
 const TABS_THERE: ReadonlySet<LogicTab> = new Set(['wires', 'loot', 'shops', 'npcs'])
 /** What these show is about the map. */
 const NOT_THERE: ReadonlySet<WindowId> = new Set(['check', 'reports', 'share', 'test', 'shots'])
@@ -115,6 +115,7 @@ export function useStage(editor: Editor, { view, workspace, tell, problem }: Pag
   /** From where all of it can be seen. What is drawn is mirrored from the south to the north. */
   async function poseOf({ document, base }: PrefabStage): Promise<Pose> {
     const room = await editor.roomOf([...document.objects.values()])
+    if (room.isEmpty()) room.setFromCenterAndSize(new Vector3(...base), new Vector3(20, 0, 20))
     // Tunnels say little about how large a place is from above.
     if (room.max.y > base[1]) room.min.y = Math.max(room.min.y, base[1] - 5)
     const { x, y, z } = room.getCenter(new Vector3())
@@ -154,6 +155,16 @@ export function useStage(editor: Editor, { view, workspace, tell, problem }: Pag
       if (!from || map.value !== from) return
       await enter(new PrefabStage({ name: freeName(name), objects, land: seat.stamp ?? undefined }, null, (x) => editor.prefabs.shown(x), seat.prefab?.swims), { name, object: what, seat, lost: plan.lost })
       tell(`This is a copy of ${name}. Saving makes it one of your own prefabs`, 5200)
+    })
+  }
+
+  /** An empty island, to build something of one's own on. */
+  async function begin(name: string) {
+    if (busy.value || !(await mayGo())) return
+    await attempt('Opening it', async () => {
+      await readCustomPrefabs()
+      await enter(new PrefabStage({ name: freeName(name), objects: [] }, null, (x) => editor.prefabs.shown(x)), null)
+      editor.tool.value = 'build'
     })
   }
 
@@ -246,7 +257,7 @@ export function useStage(editor: Editor, { view, workspace, tell, problem }: Pag
     })
   }
 
-  return { busy, asks, copied, replaces, count, open, save, leave, /** Where the camera of the map is, also while that waits. */ get pose() { return stage.value ? left?.pose ?? null : view()?.pose ?? null } }
+  return { busy, asks, copied, replaces, count, open, begin, save, leave, /** Where the camera of the map is, also while that waits. */ get pose() { return stage.value ? left?.pose ?? null : view()?.pose ?? null } }
 }
 
 export type StageKeeper = ReturnType<typeof useStage>

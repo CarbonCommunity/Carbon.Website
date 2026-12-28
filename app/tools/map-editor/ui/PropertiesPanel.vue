@@ -4,6 +4,8 @@ import { computed, inject, ref, shallowRef, watch } from 'vue'
 import { editorKey } from '../editor'
 import type { Vec3 } from '../format/world-file'
 import type { PrefabFacts } from '../../rust-files/catalog'
+import { isBlockPath } from '../model/blocks'
+import { hasSwitch } from '../model/entity-kinds'
 import type { NpcProfile } from '../model/logic'
 import { readableName } from '../model/prefabs'
 import { WHOLE_MAP } from '../model/ranges'
@@ -12,6 +14,7 @@ import { MONUMENT, type MonumentSeat, seatOf } from '../terrain/monument-seat'
 import { shapeLand } from '../check/footing'
 import { HAS_NEXT_CARBON } from '../model/awaited'
 import ArrangeFields from './ArrangeFields.vue'
+import BlockFields from './BlockFields.vue'
 import LandFields from './LandFields.vue'
 import GoodsFields from './GoodsFields.vue'
 import PictureFields from './PictureFields.vue'
@@ -124,9 +127,10 @@ const fields = computed(() => {
     locked: isPickedUp || inputs.length > 0 || outputs.length > 0 || !!pictures || set?.isLocked !== undefined,
     powered: inputs.some((x) => x.type === ELECTRIC || x.type === ANY) || set?.isPowered !== undefined,
     opens: !!opens,
-    starts: opens || isA(HAS_SWITCH) || set?.isOn !== undefined,
+    starts: opens || hasSwitch(facts.value) || set?.isOn !== undefined,
     code: takesLock || !!set?.code,
-    skin: !!skinTypes.value?.length || !!set?.skin,
+    // Those of building blocks come with their material.
+    skin: !isBlockPath(path.value) && (!!skinTypes.value?.length || !!set?.skin),
     wires: inputs.length > 0 || outputs.length > 0,
   }
 })
@@ -134,8 +138,6 @@ const [ELECTRIC, ANY] = [0, 3]
 const ENDLESS = 900000
 /** What has no health, but can be taken or used up. */
 const COMES_BACK = /Collectible|Resource|^Ore|Tree|Bush|JunkPile|Pickup|Growable|DiveSite|Vehicle|Car$|Boat|copter|Horse|Barrel/
-/** What burns, shines or plays from the start when it is on, or doesn't. */
-const HAS_SWITCH = /Oven|^Stove$|LightSource|Lantern|Candle|^ElectricSwitch$|^EngineSwitch$|Generator$|BoomBox|^FlagTogglePhotoFrame$|FogMachine|StrobeLight|^Recycler$/
 const isShop = computed(() => !!facts.value?.scripts.some((x) => SHOPS.test(x)))
 const holds = computed(() => !isShop.value && !!facts.value?.scripts.some((x) => CONTAINERS.test(x)))
 
@@ -225,6 +227,8 @@ function saveAs() {
           <input class="field" :value="category" :placeholder="category ? '' : 'mixed'" maxlength="60" @change="editor.update('Change category', () => ({ category: ($event.target as HTMLInputElement).value.trim() || 'Decor' }))" />
         </label>
       </section>
+
+      <BlockFields v-if="editor.bases.isSelected.value && editor.client.value" :objects="selected" />
 
       <section>
         <div v-if="selected.length > 1 || isGroup" class="pairs">

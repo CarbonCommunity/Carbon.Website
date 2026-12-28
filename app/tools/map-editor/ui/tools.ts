@@ -1,8 +1,9 @@
-import { Brush, Cable, Clapperboard, MousePointer2, Package, Route, Ruler, Shovel, StickyNote } from '@lucide/vue'
+import { Brush, Cable, Clapperboard, Hammer, MousePointer2, Package, Route, Ruler, Shovel, StickyNote } from '@lucide/vue'
 import type { Component } from 'vue'
 import type { ToolId } from '../editor'
 import { HAS_NEXT_CARBON } from '../model/awaited'
 import { desktopApp } from '../model/desktop'
+import BuildPanel from './BuildPanel.vue'
 import LogicPanel from './LogicPanel.vue'
 import MeasurePanel from './MeasurePanel.vue'
 import NotesPanel from './NotesPanel.vue'
@@ -29,6 +30,7 @@ export interface Tool {
 export const TOOLS: Tool[] = [
   { id: 'select', name: 'Select', key: 'V', about: 'Select, move, turn and scale things', icon: MousePointer2, panel: SelectPanel },
   { id: 'place', name: 'Place', key: 'P', about: 'Put prefabs on the map', icon: Package, panel: PlacePanel },
+  { id: 'build', name: 'Build', key: 'A', about: 'Build bases out of the game’s building blocks', words: 'building plan hammer base foundation wall floor roof copypaste grade skin stone metal armored', icon: Hammer, panel: BuildPanel },
   { id: 'sculpt', name: 'Shape', key: 'T', about: 'Raise, lower and smooth the land', icon: Shovel, panel: SculptPanel },
   { id: 'paint', name: 'Paint', key: 'B', about: 'Paint ground, biomes, topology and water', icon: Brush, panel: PaintPanel },
   { id: 'paths', name: 'Roads', key: 'L', about: 'Draw roads, rivers and train tracks', icon: Route, panel: PathsPanel },
