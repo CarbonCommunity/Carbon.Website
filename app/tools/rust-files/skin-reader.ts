@@ -1,5 +1,6 @@
 import { type BlockLooks, partsIn, readBlockSkin } from './building/block-look'
 import { colorSkin, readColorSkin } from './building/colors'
+import { dimmed, plainMaterial, withoutGlow } from './entity-state'
 import type { AssetLibrary } from './library'
 import { joined, type Nested } from './nested'
 import { readPicture } from './skin-picture'
@@ -75,7 +76,7 @@ export class SkinReader {
     if (!template || !replaced) {
       return template
     }
-    const dress = (item: RenderItem): RenderItem => ({ ...item, materials: item.materials.map((key) => (key && replaced.includes(key) ? withSkin(key, id) : key)) })
+    const dress = (item: RenderItem): RenderItem => ({ ...item, materials: item.materials.map((key) => (key && replaced.includes(plainMaterial(key)) ? withSkin(key, id) : key)) })
     return { ...template, items: template.items.map(dress), shadows: template.shadows.map(dress) }
   }
 
@@ -95,8 +96,13 @@ export class SkinReader {
   }
 
   private async dressed(template: TemplateData, change: (keys: string[]) => Promise<Map<string, string>>): Promise<TemplateData> {
+    // A skin that is a material of its own takes the place of one that doesn't glow as well.
+    const dark = (key: string) => {
+      const own = plainMaterial(key) === key ? undefined : changed.get(plainMaterial(key))
+      return own && withoutGlow(own)
+    }
     const changed = await change([...new Set([...template.items, ...template.shadows].flatMap((x) => x.materials))].filter((x) => x !== null))
-    const dress = (item: RenderItem): RenderItem => ({ ...item, materials: item.materials.map((key) => (key && changed.get(key)) ?? key) })
+    const dress = (item: RenderItem): RenderItem => ({ ...item, materials: item.materials.map((key) => (key && (changed.get(key) ?? dark(key))) ?? key) })
     return { ...template, items: template.items.map(dress), shadows: template.shadows.map(dress) }
   }
 
@@ -126,8 +132,10 @@ export class SkinReader {
     if (material && skin && skin.isPicture) {
       return paint(material, id)
     }
-    const group = skin && skin.groups[(await this.skinnables()).get(skin.itemType)?.materials.indexOf(name) ?? -1]
-    return material && group ? wear(material, group, id) : material
+    const group = skin && skin.groups[(await this.skinnables()).get(skin.itemType)?.materials.indexOf(plainMaterial(name)) ?? -1]
+    if (!material || !group) return material
+    const worn = wear(material, group, id)
+    return plainMaterial(name) === name ? worn : dimmed(worn)
   }
 
   async texture(key: string, maxSize: number): Promise<TextureData | null> {

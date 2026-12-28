@@ -1,6 +1,6 @@
 import type { AssetFile, AssetSource } from '../asset-source'
 import { type AssetKey, assetKey } from './asset-database'
-import type { ClipData, ClipTrack } from './clip'
+import { type ClipData, type ClipTrack, crc32 } from './clip'
 import type { PPtr } from './serialized-file'
 
 type Triple = [number, number, number]
@@ -99,8 +99,25 @@ function isMoving({ values }: Pick<ClipTrack, 'values'>, samples: number) {
 /** What an animator does by itself, by the hash of the path below it. */
 export type Playing = Map<number, Motion & { kind: 'clip' }>
 
+/** Where an animator ends up by what it was told. It would go through what is in between, which is over in a moment. */
+function stateAfter(machine: any, told: Map<string, number>): number {
+  const values = new Map([...told].map(([name, value]) => [crc32(name), value]))
+  const holds = ({ data }: any) => {
+    const [value, than] = [values.get(Number(data.m_EventID)), Number(data.m_EventThreshold)]
+    if (value === undefined) return false
+    return [!!value, !value, value > than, value < than, false, value === than, value !== than][Number(data.m_ConditionMode) - 1] ?? false
+  }
+  let at = Number(machine.m_DefaultState)
+  for (let step = 0; step < 4; step++) {
+    const next = (machine.m_StateConstantArray?.[at]?.data?.m_TransitionConstantArray ?? []).find((x: any) => x.data.m_ConditionConstantArray?.length && x.data.m_ConditionConstantArray.every(holds))
+    if (!next) break
+    at = Number(next.data.m_DestinationState)
+  }
+  return at
+}
+
 /** The animations an animator goes through as long as nobody tells it anything. Null when it stands still then. */
-export async function readPlaying(db: AssetSource, file: AssetFile, animator: any, clipOf: (key: AssetKey) => Promise<ClipData | null>): Promise<Playing | null> {
+export async function readPlaying(db: AssetSource, file: AssetFile, animator: any, clipOf: (key: AssetKey) => Promise<ClipData | null>, told?: Map<string, number>): Promise<Playing | null> {
   if (!isEnabled(animator)) return null
   let found = await db.resolve(file, animator.m_Controller)
   let data = found && (await found.file.read(found.info))
@@ -122,7 +139,7 @@ export async function readPlaying(db: AssetSource, file: AssetFile, animator: an
     // Those above the first only count as much as they weigh. Added ones are the shaking of something that runs.
     if (i > 0 && (!layer.m_DefaultWeight || Number(layer['(int&)m_LayerBlendingMode']))) continue
     const machine = controller.m_StateMachineArray?.[layer.m_StateMachineIndex]?.data
-    const state = machine?.m_StateConstantArray?.[machine.m_DefaultState]?.data
+    const state = machine?.m_StateConstantArray?.[told ? stateAfter(machine, told) : machine.m_DefaultState]?.data
     if (!state) continue
     const parameter = values.find((x) => x.m_ID === state.m_SpeedParamID)
     const speed = Number(state.m_Speed) * (state.m_SpeedParamID && parameter ? Number(floats[parameter.m_Index] ?? 1) : 1)

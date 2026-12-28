@@ -1,6 +1,8 @@
 import * as THREE from 'three'
 import type { MovingShadows } from '../render/moving-shadows'
+import type { MovingEffect } from '../render/effect-layer'
 import type { HeldShape, Shapes } from '../render/shapes'
+import { splitState } from '../../../rust-files/entity-state'
 import type { Piece } from './block-parts'
 import { type LiveBoxes, matrixOf } from './boxes'
 import { boxAt, colorOf, isUnseen, lieDown, reachOf } from './kinds'
@@ -23,6 +25,8 @@ interface Mover {
   entity: LiveEntity
   /** One for each model it is made of. Without the game's files there are none. */
   seats: Seat[]
+  /** What it was made of before, which shows until there is all of that. */
+  before: Seat[]
   at: THREE.Matrix4
   reach: number
   /** The moment it was last drawn at. Null when it has to be put somewhere anew. */
@@ -69,7 +73,7 @@ export class LiveMovers {
   /** Something close enough to be looked at changed its place in the last frame. */
   isMoving = false
   /** Dangerous things without a model: fire, which is only particles in the game. */
-  readonly burning = new Map<number, THREE.Vector3>()
+  readonly burning = new Map<number, { at: THREE.Vector3; path: string }>()
 
   constructor(
     private readonly root: THREE.Object3D,
@@ -100,8 +104,11 @@ export class LiveMovers {
       if (known.isShown) this.onShown(entity.id)
       return
     }
-    if (known) this.drop(entity.id)
-    const mover: Mover = { entity, seats: [], at: new THREE.Matrix4(), reach: reachOf(entity.shown) * entity.scale, drawn: null, isShown: false, shadow: null }
+    // Only what shows can stand in for the next.
+    const before = known ? (known.isShown ? known.seats : known.before).filter((x) => x.slot >= 0) : []
+    if (known) this.letGo(entity.id, known, new Set(before))
+    const mover: Mover = { entity, seats: [], before, at: known?.at ?? new THREE.Matrix4(), reach: reachOf(entity.shown) * entity.scale, drawn: null, isShown: false, shadow: null }
+    for (const seat of before) seat.mover = mover
     this.all.set(entity.id, mover)
     for (const piece of pieces) {
       const seat: Seat = { mover, piece, pool: this.poolOf(piece.path), slot: -1 }
@@ -113,12 +120,19 @@ export class LiveMovers {
 
   drop(id: number) {
     const mover = this.all.get(id)
-    if (!mover) return
+    if (mover) this.letGo(id, mover)
+  }
+
+  private letGo(id: number, mover: Mover, kept?: Set<Seat>) {
     this.all.delete(id)
     this.boxes.delete(id)
     this.burning.delete(id)
     this.dropShadow(mover)
-    for (const seat of mover.seats) {
+    this.empty([...mover.seats, ...mover.before].filter((x) => !kept?.has(x)))
+  }
+
+  private empty(seats: Seat[]) {
+    for (const seat of seats) {
       const { pool, slot } = seat
       pool.members.delete(seat)
       if (slot >= 0) {
@@ -183,11 +197,12 @@ export class LiveMovers {
     const seen = new Set<Pool>()
     for (const [id, mover] of this.all) {
       if (mover.drawn === null || mover.drawn < this.poses.movedAt(id)) this.place(id, mover, time, camera)
-      if (mover.seats.every((x) => x.slot < 0 || seen.has(x.pool))) continue
+      const seats = mover.before.length ? mover.before : mover.seats
+      if (seats.every((x) => x.slot < 0 || seen.has(x.pool))) continue
       const { elements: m } = mover.at
       // The camera's space has z the other way.
       sphere.set(position.set(m[12], m[13], -m[14]), mover.reach + 3)
-      if (this.frustum.intersectsSphere(sphere)) for (const { pool, slot } of mover.seats) if (slot >= 0) seen.add(pool)
+      if (this.frustum.intersectsSphere(sphere)) for (const { pool, slot } of seats) if (slot >= 0) seen.add(pool)
     }
     const now = performance.now()
     for (const [path, pool] of this.pools) {
@@ -209,13 +224,19 @@ export class LiveMovers {
     lieDown(entity.shown, position, rotation)
     matrixOf({ position, rotation }, entity.scale, mover.at)
     const { kind } = entity.look
-    if (seats.length && isMissing && kind === 'danger') this.burning.set(id, position.clone())
+    if (seats.length && isMissing && kind === 'danger') this.burning.set(id, { at: position.clone(), path: seats[0].piece.path })
     else if (isMissing) {
-      if ((!seats.length || !isUnseen(entity)) && boxAt(entity.shown, mover.at, box)) this.boxes.set(id, box, colorOf(kind))
+      // In a state in which it shows nothing there is nothing to see.
+      if ((!seats.length || (!isUnseen(entity) && splitState(seats[0].piece.path).flags === null)) && boxAt(entity.shown, mover.at, box)) this.boxes.set(id, box, colorOf(kind))
     } else {
       // Its models are still being read.
-      if (seats.some((x) => x.slot < 0 && !x.pool.isMissing)) return
-      for (const { pool, slot, piece } of seats) if (slot >= 0) pool.shape!.place(slot, piece.at ? part.multiplyMatrices(mover.at, piece.at) : mover.at)
+      const isReady = !seats.some((x) => x.slot < 0 && !x.pool.isMissing)
+      for (const { pool, slot, piece } of isReady ? seats : mover.before) if (slot >= 0) pool.shape!.place(slot, piece.at ? part.multiplyMatrices(mover.at, piece.at) : mover.at)
+      if (!isReady) return
+    }
+    if (mover.before.length) {
+      this.empty(mover.before)
+      mover.before = []
     }
     mover.drawn = time
     this.isMoving ||= Math.hypot(position.x - camera.position.x, position.y - camera.position.y, -position.z - camera.position.z) < NEAR
@@ -223,6 +244,11 @@ export class LiveMovers {
     if (mover.isShown) return
     mover.isShown = true
     this.onShown(id)
+  }
+
+  /** Those that show, for whoever draws what particles they have. Building blocks have none. */
+  *emitting(): Iterable<MovingEffect> {
+    for (const [id, { seats, at, isShown }] of this.all) if (isShown && seats.length && !seats[0].piece.at) yield { key: String(id), path: seats[0].piece.path, matrix: at }
   }
 
   private chooseShadows(now: number, camera: THREE.PerspectiveCamera) {

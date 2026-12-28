@@ -326,6 +326,11 @@ export class AssetClient {
     return this.request(this.textures, { type: 'skinParts', path })
   }
 
+  /** What the state of an entity changes about its prefab. Null when that always looks the same. */
+  entityLooks(path: string) {
+    return this.request(this.textures, { type: 'entityLooks', path })
+  }
+
   /** What the building plan puts down. */
   blocks() {
     return this.request(this.textures, { type: 'blocks' })

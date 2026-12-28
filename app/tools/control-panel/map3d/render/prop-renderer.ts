@@ -476,7 +476,16 @@ interface OwnerRecord extends Owner {
   waiting: number
   /** When any of it was in sight last. */
   seen: number
+  /** The list that is being made is without it. It draws until that is done. */
+  isLeaving: boolean
   isGone: boolean
+}
+
+/** What goes once something else shows instead. */
+interface Replacement {
+  gone: Set<number>
+  by: number[]
+  resolve: () => void
 }
 
 const tmpMatrix = new THREE.Matrix4()
@@ -548,6 +557,9 @@ export class PropRenderer {
   private inReach = createReach()
   private nextReach = createReach()
   private picking: Generator<void, void> | null = null
+  private replacements: Replacement[] = []
+  /** Those that the list that is being made takes care of. */
+  private replacing: Replacement[] = []
 
   constructor(
     private settings: PropSettings,
@@ -729,7 +741,7 @@ export class PropRenderer {
   }
 
   private own(owner: Owner): OwnerRecord {
-    const record: OwnerRecord = { ...owner, x: 0, y: 0, z: 0, radius: -1, reach: 0, minBand: Infinity, maxBand: 0, maxCull: 0, segments: [], cards: null, isBuried: true, statics: [], staticCells: new Map(), whole: null, waiting: 0, seen: 0, isGone: false }
+    const record: OwnerRecord = { ...owner, x: 0, y: 0, z: 0, radius: -1, reach: 0, minBand: Infinity, maxBand: 0, maxCull: 0, segments: [], cards: null, isBuried: true, statics: [], staticCells: new Map(), whole: null, waiting: 0, seen: 0, isLeaving: false, isGone: false }
     this.owners.set(owner.id, record)
     this.table.add(record)
     return record
@@ -1051,6 +1063,37 @@ export class PropRenderer {
     return cell
   }
 
+  /**
+   * Takes these owners out in the same frame in which the ones that take their place first draw, or there would be nothing for a moment.
+   * Those have to be revealed already. Resolves once that is done.
+   */
+  replaceOwners(gone: Set<number>, by: number[]) {
+    return new Promise<void>((resolve) => {
+      this.replacements.push({ gone, by, resolve })
+      this.dirty = true
+    })
+  }
+
+  /** The list that is about to be made has what takes over, so it can do without what was there before. */
+  private beginReplacing() {
+    this.replacing = this.replacements.filter(({ by }) => by.every((id) => !this.owners.get(id)?.waiting))
+    for (const { gone } of this.replacing) {
+      for (const id of gone) {
+        const record = this.owners.get(id)
+        if (record) record.isLeaving = true
+      }
+    }
+  }
+
+  private finishReplacing() {
+    if (!this.replacing.length) return
+    const done = new Set(this.replacing)
+    this.replacing = []
+    this.replacements = this.replacements.filter((x) => !done.has(x))
+    this.removeOwners(new Set([...done].flatMap((x) => [...x.gone])))
+    for (const { resolve } of done) resolve()
+  }
+
   /** Takes out everything these owners added: their instances, and their merged meshes. */
   removeOwners(owners: Set<number>) {
     let count = 0
@@ -1339,6 +1382,7 @@ export class PropRenderer {
     const last = this.inReach
     this.inReach = this.nextReach
     this.nextReach = last
+    this.finishReplacing()
     return true
   }
 
@@ -1360,6 +1404,7 @@ export class PropRenderer {
     this.wide.multiply(camera.matrixWorldInverse).multiply(this.group.matrixWorld)
     this.wideFrustum.setFromProjectionMatrix(this.wide, THREE.WebGLCoordinateSystem, camera.reversedDepth)
     this.dirty = false
+    this.beginReplacing()
     this.frame++
     this.readPlanes(this.wideFrustum, slack)
     const isBelow = this.isUnderground(cx, cy + 1, cz, 0)
@@ -1398,7 +1443,7 @@ export class PropRenderer {
       const seen = this.inView(x, y, z, radius)
       if (seen === 0) continue
       const o = list[i]
-      if (o.isGone) continue
+      if (o.isGone || o.isLeaving) continue
       const near = this.away(x, y, z, cx, cy, cz) - radius
       const last = o.maxBand * stretch
       if (near > Math.min(maxDistance, o.reach * detailFactor, o.maxCull * cullScale + slack) || this.bandDistance(o, near, cx, cy, cz) > last + fadeLength(last) + slack || (o.isBuried && !isBelow && near > BURIED_RANGE)) {
@@ -1816,6 +1861,8 @@ export class PropRenderer {
     this.castingStatics = []
     this.lastStatics = []
     this.uploadQueue = []
+    for (const { resolve } of this.replacements) resolve()
+    this.replacements = this.replacing = []
     this.draws.clear()
     this.pool.dispose()
     this.depthFirst.dispose()

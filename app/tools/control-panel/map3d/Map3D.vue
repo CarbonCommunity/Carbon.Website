@@ -103,6 +103,7 @@ async function draw() {
   if (isGone || !canvas.value) return
   try {
     const drawn = new MapScene(canvas.value, viewerSettings(settings), openMemory())
+    drawn.hasMotion = true
     drawn.setMarkersEnabled(settings.labels)
     drawn.onWalkChange = (walking) => (isWalking.value = walking)
     drawn.onNoclipChange = (isOn) => (isNoclip.value = isOn)
@@ -122,6 +123,7 @@ async function draw() {
     }
     tools.setSettings(shownSettings())
     tools.setFlySettings(flySettings(settings))
+    tools.setMotion(settings.motion)
     drawn.onContextLost = () => {
       stop(true)
       graphics.value = 'lost'
@@ -170,6 +172,7 @@ watch(
 )
 const shownSettings = () => ({ grid: settings.grid, contours: settings.contours, zones: settings.zones, zoneRange: settings.zoneRange >= FAR_ZONES ? Infinity : settings.zoneRange })
 watch(shownSettings, (shows) => tools?.setSettings(shows))
+watch(() => settings.motion, (isOn) => tools?.setMotion(isOn))
 watch(() => flySettings(settings), (flying) => tools?.setFlySettings(flying))
 watch(settings, saveSettings)
 watch(
@@ -280,8 +283,9 @@ function goTo(monument: Monument) {
 
 const hasModels = computed(() => !!bundles.files.library.value)
 /** The same as in the Map Editor, but for what only a map that is being made has. Shift S and Shift D fly here. */
-const views = computed<View<'live' | 'grid' | 'contours' | 'labels' | 'zones'>[]>(() => [
+const views = computed<View<'live' | 'motion' | 'grid' | 'contours' | 'labels' | 'zones'>[]>(() => [
   { id: 'live', name: 'Live', key: 'Shift L', about: isAllowed('map_entities') ? 'Players, animals, vehicles, bases and loot around the camera, and what happens to them right now' : 'Your account doesn’t have the map_entities permission', isOff: !isAllowed('map_entities') },
+  { id: 'motion', name: 'Effects and movement', key: 'Shift F', about: hasModels.value ? 'Fire, smoke and sparks, and what moves by itself: windmills, fans, pump jacks, lanterns and warning lights' : 'These are in Rust’s files. Open its folder under Models to see them', isOff: !hasModels.value },
   { id: 'grid', name: 'Map squares', about: 'The squares of the map in the game, A0 and so on' },
   { id: 'contours', name: 'Height lines', key: 'Shift H', about: 'Lines along places of the same height' },
   { id: 'labels', name: 'Monument names', key: 'Shift N', about: 'The names of monuments, over the map' },
@@ -434,7 +438,8 @@ function onKey(event: KeyboardEvent) {
   else if (event.code === 'Tab' && !event.shiftKey && isOnMap) isHidden.value = !isHidden.value
   else if (event.code === 'KeyG' && scene.value) toggleWalk()
   else if (event.code === 'KeyM') toggleMap()
-  else if (event.code === 'KeyF' || (event.key === 'F11' && root.value?.contains(target))) toggleFull()
+  // On foot Shift is held to run.
+  else if ((event.code === 'KeyF' && (!event.shiftKey || isWalking.value)) || (event.key === 'F11' && root.value?.contains(target))) toggleFull()
   else if (event.code === 'Escape' && popup.value) popup.value = null
   else if (event.code === 'Escape' && isCovering.value) isCovering.value = false
   // Everything else moves who walks.

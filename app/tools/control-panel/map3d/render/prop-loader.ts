@@ -141,6 +141,8 @@ const MATERIAL_GRACE = 5000
 
 /** What was replaced goes after this long (ms), even when the new content isn't there yet. */
 const REPLACE_TIME = 4000
+/** Nothing waits longer than this for the picture to show it (ms): there may be none while the page is hidden. */
+const SWAP_TIME = 1000
 /** Times a prefab that couldn't be read gets its turn again before it counts as having nothing to draw. */
 const READ_TURNS = 6
 /** Nobody waits longer than this for a prefab to get its materials (ms). */
@@ -988,6 +990,11 @@ export class PropLoader implements PathResources {
     return !!group && (group.missing || (!!group.template && group.template.items.length + group.template.refs.length + group.template.lights.length === 0))
   }
 
+  /** Whether something of a prefab is in the way of people, as far as is known. */
+  isSolid(path: string, isLive = false) {
+    return !!(isLive ? this.live : this.byPath).get(path)?.template?.colliders.length
+  }
+
   /** The same, or it only has lights besides. */
   isBare(path: string) {
     const group = this.byPath.get(path)
@@ -1042,7 +1049,7 @@ export class PropLoader implements PathResources {
       }
       seeds.push(seed)
     }
-    const drop = () => {
+    const drop = (by: Chunk[] = []) => {
       const gone = new Set(old)
       // What was still being read may have turned into its parts since.
       for (const home of cells.keys()) {
@@ -1052,7 +1059,7 @@ export class PropLoader implements PathResources {
           if (list) one.homes.set(home, list.filter((x) => !gone.has(x)))
         }
       }
-      this.retire(gone)
+      const swapped = this.retire(gone, by)
       this.solids = this.solids.filter((x) => !gone.has(x.seed))
       this.lights.removeOf(gone)
       this.motion?.removeOf(gone)
@@ -1061,6 +1068,7 @@ export class PropLoader implements PathResources {
         this.emittingVersion++
       }
       this.volumes.removeOf(gone)
+      return swapped
     }
     if (group.missing || seeds.length === 0) {
       drop()
@@ -1084,20 +1092,25 @@ export class PropLoader implements PathResources {
     }
     const until = performance.now() + REPLACE_TIME
     const isWaiting = (chunk: Chunk) => !chunk.isDropped && chunk.state !== 'gone' && !chunk.ready && this.inRange(chunk, this.camera)
-    while (!this.cancelled && performance.now() < until && (group.template ? seeds.flatMap((x) => group.homes.get(x.home) ?? []) : added).some(isWaiting)) {
+    const current = () => (group.template ? seeds.flatMap((x) => group.homes.get(x.home) ?? []) : added)
+    while (!this.cancelled && performance.now() < until && current().some(isWaiting)) {
       await new Promise((resolve) => setTimeout(resolve, 30))
     }
     if (!this.cancelled) {
-      drop()
+      const before = new Set(old)
+      const by = current().filter((x) => x.ready && !before.has(x) && !(x.from && before.has(x.from)))
+      await Promise.race([drop(by), new Promise((resolve) => setTimeout(resolve, SWAP_TIME))])
     }
   }
 
-  private retire(gone: Set<Chunk>) {
+  /** Those that `by` takes the place of are drawn until that is. */
+  private retire(gone: Set<Chunk>, by: Chunk[] = []) {
     for (const chunk of gone) chunk.isDropped = true
     // All in one go: taking anything out looks through everything there is.
-    this.unload(new Set([...gone].filter((x) => x.state === 'loaded' && x.ready)))
+    const swapped = this.unload(new Set([...gone].filter((x) => x.state === 'loaded' && x.ready)), by)
     for (const chunk of gone) if (chunk.state === 'pending') chunk.state = 'gone'
     this.planDirty = true
+    return swapped
   }
 
   private createGroup(path: string | null, isLive = false): StreamGroup {
@@ -1719,7 +1732,7 @@ export class PropLoader implements PathResources {
     }
   }
 
-  private unload(gone: Set<Chunk>) {
+  private unload(gone: Set<Chunk>, by: Chunk[] = []): Promise<void> | undefined {
     let write = 0
     for (const chunk of this.loaded) {
       if (chunk.state === 'loaded' && !gone.has(chunk)) {
@@ -1730,7 +1743,9 @@ export class PropLoader implements PathResources {
     if (gone.size === 0) {
       return
     }
-    this.props.removeOwners(new Set([...gone].map((chunk) => chunk.id)))
+    const ids = new Set([...gone].map((chunk) => chunk.id))
+    const swapped = by.length ? this.props.replaceOwners(ids, by.map((chunk) => chunk.id)) : undefined
+    if (!swapped) this.props.removeOwners(ids)
     for (const chunk of gone) {
       this.releaseMaterials(chunk.materialKeys)
       this.releaseMeshes(chunk.meshKeys)
@@ -1742,6 +1757,7 @@ export class PropLoader implements PathResources {
     }
     this.stats.unloaded += gone.size
     this.updateStats()
+    return swapped
   }
 
   /** Nothing in range left: wake whoever waits for that, and start the next round's count from zero. */

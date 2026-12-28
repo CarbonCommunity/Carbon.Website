@@ -86,5 +86,8 @@ export class Track {
 
 export const distanceOf = ({ position: a }: LivePlace, { position: b }: LivePlace) => Math.hypot(a.x - b.x, a.y - b.y, a.z - b.z)
 
-/** More than what gets lost on the way (m, and radians). */
-export const isElsewhere = (a: LivePlace, b: LivePlace) => distanceOf(a, b) > 0.004 || Math.abs(a.rotation.reduce((sum, x, i) => sum + x * b.rotation[i], 0)) < 0.99999
+/** How alike two rotations are, 1 for the same. They come as small numbers, so they are a little shorter than 1 and even the same one twice wouldn't give 1. */
+const likeness = ({ rotation: a }: LivePlace, { rotation: b }: LivePlace) => Math.abs(a.reduce((sum, x, i) => sum + x * b[i], 0)) / (Math.hypot(...a) * Math.hypot(...b) || 1)
+
+/** More than what gets lost on the way (m, and about half a degree). */
+export const isElsewhere = (a: LivePlace, b: LivePlace) => distanceOf(a, b) > 0.004 || likeness(a, b) < 0.99999

@@ -18,6 +18,8 @@ export interface MapSettings extends Omit<ViewerSettings, 'fog'>, WalkSettings, 
   zones: boolean
   /** What happens on the server around the camera, as it happens. */
   live: boolean
+  /** Fires burn, smoke rises, and windmills and other things turn. */
+  motion: boolean
   /** How far away those are drawn (m). */
   zoneRange: number
   followServerTime: boolean
@@ -53,7 +55,7 @@ export const walkingDefaults = (): WalkSettings => ({ headMotion: asksForCalm() 
 /** The saved settings, or defaults that fit the device. Phones start on Low. */
 export function loadSettings(): MapSettings {
   const quality = QUALITY[matchMedia('(pointer: coarse)').matches ? 0 : 2].values
-  const settings: MapSettings = { ...quality, frameGoal: 120, gameDistances: true, environmentVolumes: true, fog: true, labels: true, grid: false, contours: false, zones: false, live: true, zoneRange: 600, followServerTime: true, hour: 12, weather: 'clear', ...walkingDefaults(), ...FLYING }
+  const settings: MapSettings = { ...quality, frameGoal: 120, gameDistances: true, environmentVolumes: true, fog: true, labels: true, grid: false, contours: false, zones: false, live: true, motion: !asksForCalm(), zoneRange: 600, followServerTime: true, hour: 12, weather: 'clear', ...walkingDefaults(), ...FLYING }
   let saved: Record<string, unknown> = {}
   try {
     saved = JSON.parse(localStorage.getItem(KEY) ?? '{}') ?? {}

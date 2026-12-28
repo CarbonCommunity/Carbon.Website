@@ -259,6 +259,8 @@
   "Each of these amounts to full control of the server. Only give them to people you trust with all of it.": "其中每一项都等于完全控制服务器。只授予你完全信任的人。",
   "Earlier command": "上一条命令",
   "East": "东",
+  "Effects": "特效",
+  "Effects and movement": "特效和动态",
   "Electricity and pipes": "电力和管道",
   "Empty": "空",
   "Empty, {position}": "空，{position}",
@@ -309,6 +311,7 @@
   "Finding the clothes": "正在查找衣物",
   "Finding the model": "正在查找模型",
   "Finds who asked for memory by walking the call stack. Slower": "通过遍历调用栈找出是谁申请了内存。速度较慢",
+  "Fire, smoke and sparks, and what moves by itself: windmills, fans, pump jacks, lanterns and warning lights": "火、烟和火花，以及自己会动的东西：风车、风扇、抽油机、灯笼和警示灯",
   "Firework pattern": "烟花图案",
   "Firework patterns": "烟花图案",
   "Floating city": "漂浮城市",
@@ -940,6 +943,7 @@
   "Set the message of the day": "设置每日消息",
   "Settings": "设置",
   "Shift 1 to 9": "Shift 1 到 9",
+  "Shift F": "Shift F",
   "Shop name": "商店名称",
   "Shop names": "商店名称",
   "Short name": "短名称",
@@ -1164,6 +1168,7 @@
   "There is nothing left of this sculpture": "这个雕塑已经什么都不剩了",
   "There is nothing to look for here": "这里没有可以查找的内容",
   "There is nothing to rename here": "这里没有可以重命名的内容",
+  "These are in Rust’s files. Open its folder under Models to see them": "这些在 Rust 的文件里。在“模型”下打开 Rust 的文件夹就能看到",
   "These are the first {MAX_FOUND} of {found}. Type more of the name.": "这是 {found} 个中的前 {MAX_FOUND} 个。请输入更完整的名字。",
   "These channels are hidden": "这些频道已隐藏",
   "They can’t join this server again until you run unban with their Steam ID.": "在你用他们的 Steam ID 运行 unban 之前，他们无法再加入这个服务器。",
@@ -1439,6 +1444,7 @@
   "sunny fair aurora": "晴天 晴朗 太阳 极光 sunny fair aurora",
   "the folder of the plugins": "插件文件夹",
   "the server’s folder": "服务器文件夹",
+  "there": "该处",
   "through the relay": "通过中继",
   "thunder lightning snow blizzard": "打雷 闪电 下雪 暴风雪 thunder lightning snow blizzard",
   "tilted": "已倾斜",
@@ -1576,6 +1582,5 @@
   "{viewers} people watch.": "{viewers} 人正在观看。",
   "{who} still has {permission}. It probably comes from a parent group, so take it there.": "{who} 仍然拥有 {permission}。它可能来自父组，请在父组里收回。",
   "{x}{text} characters. Some Carbon versions cut off after {SAFE_LENGTH}.": "{x}{text} 个字符。某些 Carbon 版本会截断 {SAFE_LENGTH} 个字符之后的内容。",
-  "“{name}” can’t be a name in C#": "“{name}”不能用作 C# 中的名称",
-  "there": "该处"
+  "“{name}” can’t be a name in C#": "“{name}”不能用作 C# 中的名称"
 }

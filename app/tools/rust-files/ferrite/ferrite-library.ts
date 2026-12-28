@@ -383,7 +383,7 @@ export class FerriteLibrary extends AssetLibrary {
     return plain >= 0 ? shapeCable(decodePlainMesh(await this.pack.read(plain))) : null
   }
 
-  async material(key: AssetKey): Promise<MaterialData | null> {
+  protected async storedMaterial(key: AssetKey): Promise<MaterialData | null> {
     const { guid, id } = splitKey(key)
     const entry = await this.pack.findDerived(guid, id, Kind.RenderMaterial, 'fmtl')
     return entry >= 0 ? decodeMaterial(await this.pack.read(entry)) : null

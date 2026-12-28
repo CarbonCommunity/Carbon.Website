@@ -2,15 +2,20 @@ import { computed, onScopeDispose, ref, shallowRef, watch, type ShallowRef } fro
 import type { ServerConnection } from '../../../server/types'
 import type { MapScene } from '../render/map-scene'
 import type { MapSettings } from '../settings'
-import { MapDataClient, type MapWorldInfo, NoAnswerError, PROTOCOL_VERSION, TerrainMapKind } from './map-data'
+import { MapDataClient, type MapTime, type MapWorldInfo, NoAnswerError, PROTOCOL_VERSION, TerrainMapKind } from './map-data'
 import { skyAt } from './places'
+import { ServerClock } from './server-clock'
 
 /** What the account may ask for. Anything not listed counts as allowed. */
 export type MapPermissions = Partial<Record<'map_view' | 'map_terrain' | 'map_data' | 'map_entities' | 'entities_view', boolean>>
 
 export type WorldStep = 'world' | 'heights' | 'ground' | 'ready'
 
-const TIME_INTERVAL = 20_000
+/** The server is asked for its time this often, and this soon when it isn't known yet how fast that goes (ms). */
+const TIME_INTERVAL = 10_000
+const TIME_SOON = 3000
+/** The sun goes on this often in between (ms). */
+const TIME_STEP = 1000
 
 /** Loads the server's terrain into the scene, and keeps the sky at the server's time. */
 export function useWorld(connection: () => ServerConnection, permissions: () => MapPermissions | undefined, scene: ShallowRef<MapScene | null>, settings: MapSettings) {
@@ -27,6 +32,10 @@ export function useWorld(connection: () => ServerConnection, permissions: () => 
   const isOnline = computed(() => connection().state.value.status === 'online')
   const hour = computed(() => (settings.followServerTime && serverHour.value !== null ? serverHour.value : settings.hour))
 
+  let clock = new ServerClock()
+  let soon: ReturnType<typeof setTimeout> | undefined
+  let shownHour = NaN
+  let shownOn: MapScene | null = null
   let run = 0
 
   async function load() {
@@ -40,6 +49,7 @@ export function useWorld(connection: () => ServerConnection, permissions: () => 
     client.value = data
     world.value = null
     serverHour.value = null
+    clock = new ServerClock()
     error.value = ''
     hasWholeMap.value = true
     isOutdated.value = false
@@ -59,7 +69,7 @@ export function useWorld(connection: () => ServerConnection, permissions: () => 
       const field = new TerrainField(info, height)
       target.setWorld(info, field)
       world.value = info
-      serverHour.value = info.time?.hour ?? null
+      if (info.time) takeTime(info.time)
       applySky()
 
       step.value = 'ground'
@@ -101,6 +111,24 @@ export function useWorld(connection: () => ServerConnection, permissions: () => 
     if (!data || !world.value || !hasWholeMap.value || !settings.followServerTime || !isOnline.value || document.hidden) return
     const time = await data.time().catch(() => null)
     if (!time || data !== client.value || !settings.followServerTime) return
+    takeTime(time)
+    showTime()
+  }
+
+  function takeTime(time: MapTime) {
+    clearTimeout(soon)
+    if (clock.take(time, performance.now())) soon = setTimeout(followTime, TIME_SOON)
+    serverHour.value = time.hour
+  }
+
+  /** The time goes on between two answers, as fast as it does on the server. */
+  function showTime() {
+    const time = clock.now(performance.now())
+    if (!time || !world.value || !settings.followServerTime || document.hidden) return
+    // Where it stands still there is nothing to do.
+    if (time.hour === shownHour && scene.value === shownOn) return
+    shownHour = time.hour
+    shownOn = scene.value
     serverHour.value = time.hour
     scene.value?.setTime(time.sunDirection, time.moonDirection, time.hour)
   }
@@ -137,14 +165,20 @@ export function useWorld(connection: () => ServerConnection, permissions: () => 
     }
   )
   watch([() => settings.followServerTime, () => settings.hour], () => {
+    shownHour = NaN
     applySky()
+    showTime()
     followTime()
   })
 
-  const timer = setInterval(followTime, TIME_INTERVAL)
+  const timers = [setInterval(followTime, TIME_INTERVAL), setInterval(showTime, TIME_STEP)]
+  // Nobody asked while the page was hidden.
+  document.addEventListener('visibilitychange', followTime)
   onScopeDispose(() => {
     run++
-    clearInterval(timer)
+    for (const timer of timers) clearInterval(timer)
+    clearTimeout(soon)
+    document.removeEventListener('visibilitychange', followTime)
     client.value?.dispose()
   })
 
