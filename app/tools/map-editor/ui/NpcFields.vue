@@ -101,8 +101,8 @@ function look(x: NpcRoute) {
         <button v-if="open.weapon" type="button" class="icon" aria-label="Leave it its own weapon" title="Its own weapon" @click="change('Change weapon', { weapon: 0, weaponSkin: undefined })"><X :size="14" /></button>
       </div>
       <p v-if="!open.weapon" class="note">It has its own until you pick one.</p>
-      <RangeField :model-value="open.damage" label="Damage" title="How many times as much as it has in the game" :min="0" :max="5" :step="0.1" unit="×" @update:model-value="(damage) => change('Change weapon', { damage }, 'damage')" />
-      <RangeField :model-value="open.spread" label="Aim spread" title="Less hits more often" :min="0.1" :max="5" :step="0.1" unit="×" @update:model-value="(spread) => change('Change weapon', { spread }, 'spread')" />
+      <RangeField :model-value="open.damage" label="Damage" title="How many times as much as it has in the game" :min="0" :max="5" :most="1000" :step="0.1" unit="×" @update:model-value="(damage) => change('Change weapon', { damage }, 'damage')" />
+      <RangeField :model-value="open.spread" label="Aim spread" title="Less hits more often" :min="0.1" :max="5" :least="0" :most="1000" :step="0.1" unit="×" @update:model-value="(spread) => change('Change weapon', { spread }, 'spread')" />
     </section>
     <section v-if="open">
       <h3>Outfit</h3>

@@ -4,6 +4,7 @@ import type { Editor } from '../editor'
 import type { Vec3 } from '../format/world-file'
 import type { MapDocument } from '../model/document'
 import { BIOMES, GROUNDS, TOPOLOGIES } from '../model/layers'
+import { held } from '../model/ranges'
 import type { Brush, Limits } from '../terrain/brush'
 import { type Area, carryObjects, heightBefore } from '../terrain/carry'
 import { moveCoast } from '../terrain/coast'
@@ -55,7 +56,8 @@ export interface BrushHost {
   isFree: () => boolean
 }
 
-const heightFor = (radius: number, steep: number) => Math.round(Math.min(500, Math.max(1, radius * steep)) * 10) / 10
+/** `now` is the height before, which can be more than it gets here when it was typed. */
+const heightFor = (radius: number, steep: number, now: number) => Math.round(held(radius * steep, now, 1, 500) * 10) / 10
 
 /** Shaping and painting the land with the pointer. */
 export class BrushTool {
@@ -219,7 +221,7 @@ export class BrushTool {
     const dz = spot[2] - work.from[2]
     stamp.radius = Math.round(Math.min(MOST_STAMP, Math.max(4, Math.hypot(dx, dz))))
     // Else a small mountain would be a needle.
-    stamp.height = heightFor(stamp.radius, work.steep)
+    stamp.height = heightFor(stamp.radius, work.steep, stamp.height)
     stamp.turn = Math.round((Math.atan2(dz, dx) * 180) / Math.PI + 360) % 360
   }
 
@@ -498,14 +500,14 @@ export class BrushTool {
     const exact = radius < 10 ? Math.round(radius * 2) / 2 : Math.round(radius)
     if (this.isStamp) {
       const steep = stamp.height / stamp.radius
-      stamp.radius = Math.min(MOST_STAMP, Math.max(4, exact))
-      stamp.height = heightFor(stamp.radius, steep)
-    } else brush.radius = Math.min(MOST_SIZE, Math.max(1, exact))
+      stamp.radius = held(exact, stamp.radius, 4, MOST_STAMP)
+      stamp.height = heightFor(stamp.radius, steep, stamp.height)
+    } else brush.radius = held(exact, brush.radius, 1, MOST_SIZE)
   }
 
   private setAmount(amount: number) {
     const { brush, stamp } = this.editor
-    if (this.isStamp) stamp.height = Math.min(500, Math.max(1, Math.round(amount)))
+    if (this.isStamp) stamp.height = held(Math.round(amount), stamp.height, 1, 500)
     else brush.strength = Math.min(1, Math.max(0.01, Math.round(amount * 100) / 100))
   }
 

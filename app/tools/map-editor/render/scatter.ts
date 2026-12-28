@@ -6,10 +6,12 @@ import { kindOf } from '../model/kinds'
 import type { LogicItem } from '../model/logic'
 import type { Near } from '../model/near'
 import type { MapObject } from '../model/objects'
+import { LEAST_ROOM } from '../model/ranges'
 import { sample, weightAt } from '../terrain/brush'
 
 /** The map takes in what was put down this often (ms). Every time costs, however little it is. */
 const EVERY = 70
+/** Metres. With more room between things the cells are larger, so there are always only a few to look at. */
 const CELL = 16
 /** How much of their width things keep free. The crowns of trees grow into each other, as in the game's own forests. */
 const SNUG = 0.8
@@ -34,6 +36,7 @@ export class Scatter {
     document.begin(isErasing ? 'Erase' : 'Scatter')
     if (isErasing) return
     this.taken.clear()
+    this.cell = Math.max(CELL, this.editor.place.spacing)
     this.widest = 0
     this.near = near
     this.ids = this.idsOf()
@@ -41,6 +44,7 @@ export class Scatter {
     for (const { path } of this.mix()) noteUsed(path)
   }
 
+  private cell = CELL
   private near: Near | null = null
   private ids = new Set<number>()
   private readonly seen = new Set<string>()
@@ -91,7 +95,7 @@ export class Scatter {
       let at = Math.random() * total
       const item = mix.find((one) => (at -= one.weight) < 0) ?? mix[0]
       const size = Math.round((minScale + Math.random() * Math.max(0, maxScale - minScale)) * 1000) / 1000
-      const room = Math.max(0.3, spacing, spacesBySize ? this.editor.reachOf(item) * size * snugOf(item.path) : 0) / 2
+      const room = Math.max(LEAST_ROOM, spacing, spacesBySize ? this.editor.reachOf(item) * size * snugOf(item.path) : 0) / 2
       if (this.isTaken(x, z, room)) continue
       this.take(x, z, room)
       const objects = this.editor.objectsAt([x, height, z], randomTurn ? Math.random() * 360 : turn, size, true, item)
@@ -123,7 +127,7 @@ export class Scatter {
   }
 
   private cellOf(x: number, z: number) {
-    return `${Math.floor(x / CELL)},${Math.floor(z / CELL)}`
+    return `${Math.floor(x / this.cell)},${Math.floor(z / this.cell)}`
   }
 
   /** The same kind of thing that was there before keeps its distance too. */
@@ -131,24 +135,25 @@ export class Scatter {
     const cell = this.cellOf(x, z)
     if (this.seen.has(cell)) return
     this.seen.add(cell)
-    const { editor } = this
+    const { editor, cell: wide } = this
     const { spacing, spacesBySize } = editor.place
-    const middle = (v: number) => (Math.floor(v / CELL) + 0.5) * CELL
-    for (const object of this.near?.around(middle(x), middle(z), CELL * 0.71) ?? []) {
+    const middle = (v: number) => (Math.floor(v / wide) + 0.5) * wide
+    for (const object of this.near?.around(middle(x), middle(z), wide * 0.71) ?? []) {
       const { prefab, position } = object
       if (!this.ids.has(prefab) || this.cellOf(position[0], position[2]) !== cell) continue
       const path = editor.prefabs.pathOf(prefab) ?? ''
-      const wide = spacesBySize ? editor.reachOf({ path, custom: null, category: '' }) * Math.abs(editor.prefabs.shown(object).scale[0]) * snugOf(path) : 0
-      this.take(position[0], position[2], Math.max(0.3, spacing, wide) / 2)
+      const own = spacesBySize ? editor.reachOf({ path, custom: null, category: '' }) * Math.abs(editor.prefabs.shown(object).scale[0]) * snugOf(path) : 0
+      this.take(position[0], position[2], Math.max(LEAST_ROOM, spacing, own) / 2)
     }
   }
 
   private isTaken(x: number, z: number, room: number) {
-    const reach = Math.ceil((room + this.widest) / CELL)
+    const { cell } = this
+    const reach = Math.ceil((room + this.widest) / cell)
     for (let i = -reach; i <= reach; i++) {
       for (let j = -reach; j <= reach; j++) {
-        this.learn(x + i * CELL, z + j * CELL)
-        for (const [px, pz, own] of this.taken.get(this.cellOf(x + i * CELL, z + j * CELL)) ?? []) if (Math.hypot(px - x, pz - z) < room + own) return true
+        this.learn(x + i * cell, z + j * cell)
+        for (const [px, pz, own] of this.taken.get(this.cellOf(x + i * cell, z + j * cell)) ?? []) if (Math.hypot(px - x, pz - z) < room + own) return true
       }
     }
     return false

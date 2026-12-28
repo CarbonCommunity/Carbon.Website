@@ -301,7 +301,7 @@ export class Studio {
     this.isPlaying = showcase.isPlaying = false
     showcase.outroAt = null
     showcase.dark = 0
-    showcase.fov = Math.min(FOV.most, Math.max(FOV.least, showcase.fov))
+    showcase.fov = Math.min(FOV.typed.most, Math.max(FOV.typed.least, showcase.fov))
     showcase.roll = Math.round(showcase.roll)
     const isShown = this.editor.tool.value === 'showcase'
     this.scene.setLens(isShown ? this.widened(showcase.fov) : null)

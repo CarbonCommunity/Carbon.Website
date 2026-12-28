@@ -2,6 +2,7 @@
 import { Check, Circle, Copy, Crosshair, Pencil, Pentagon, Square, Trash2, X } from '@lucide/vue'
 import { type Component, computed, inject, nextTick, useTemplateRef, watch } from 'vue'
 import { editorKey } from '../editor'
+import { FAR, MOST_MINUTES } from '../model/ranges'
 import { changeZone, duplicateZone, pickedZone, removeZone, renameZone } from '../model/zone-actions'
 import { doesNothing, isCrossed, type MapZone, outlineOf, reshaped, ZONE_NPCS, ZONE_PRESETS, ZONE_RULES, type ZoneNpcs, type ZoneRule, type ZoneShape, zonesIn, zoneText } from '../model/zones'
 import RangeField from './RangeField.vue'
@@ -102,17 +103,17 @@ function setNpcs(by: Partial<ZoneNpcs>, series = '') {
           </span>
         </label>
         <template v-if="zone.shape === 'sphere'">
-          <RangeField :model-value="zone.radius" label="Radius" :min="1" :max="500" unit="m" @update:model-value="(radius) => reshape({ radius }, 'radius')" />
-          <RangeField :model-value="tenth(zone.position[1] - ground)" label="Over the ground" :min="-100" :max="300" unit="m" @update:model-value="(y) => reshape({ position: [zone!.position[0], ground + y, zone!.position[2]] }, 'height')" />
+          <RangeField :model-value="zone.radius" label="Radius" :min="1" :max="500" :most="FAR" unit="m" @update:model-value="(radius) => reshape({ radius }, 'radius')" />
+          <RangeField :model-value="tenth(zone.position[1] - ground)" label="Over the ground" :min="-100" :max="300" :least="-FAR" :most="FAR" unit="m" @update:model-value="(y) => reshape({ position: [zone!.position[0], ground + y, zone!.position[2]] }, 'height')" />
         </template>
         <template v-else>
           <template v-if="zone.shape === 'box'">
-            <RangeField :model-value="zone.size[0]" label="Width" :min="1" :max="1000" unit="m" @update:model-value="(x) => reshape({ size: [x, zone!.size[1]] }, 'width')" />
-            <RangeField :model-value="zone.size[1]" label="Depth" :min="1" :max="1000" unit="m" @update:model-value="(x) => reshape({ size: [zone!.size[0], x] }, 'depth')" />
-            <RangeField :model-value="zone.turn" label="Turned by" :min="0" :max="359" unit="°" @update:model-value="(turn) => reshape({ turn }, 'turn')" />
+            <RangeField :model-value="zone.size[0]" label="Width" :min="1" :max="1000" :most="FAR" unit="m" @update:model-value="(x) => reshape({ size: [x, zone!.size[1]] }, 'width')" />
+            <RangeField :model-value="zone.size[1]" label="Depth" :min="1" :max="1000" :most="FAR" unit="m" @update:model-value="(x) => reshape({ size: [zone!.size[0], x] }, 'depth')" />
+            <RangeField :model-value="zone.turn" label="Turned by" :min="0" :max="359" :least="-360" :most="360" unit="°" @update:model-value="(turn) => reshape({ turn }, 'turn')" />
           </template>
-          <RangeField :model-value="tenth(zone.top - ground)" label="Up to" :min="-100" :max="300" unit="m" @update:model-value="(x) => change({ top: Math.max(zone!.bottom + 1, tenth(ground + x)) }, 'top')" />
-          <RangeField :model-value="tenth(ground - zone.bottom)" label="Down to" :min="-300" :max="200" unit="m" @update:model-value="(x) => change({ bottom: Math.min(zone!.top - 1, tenth(ground - x)) }, 'bottom')" />
+          <RangeField :model-value="tenth(zone.top - ground)" label="Up to" :min="-100" :max="300" :least="-FAR" :most="FAR" unit="m" @update:model-value="(x) => change({ top: Math.max(zone!.bottom + 1, tenth(ground + x)) }, 'top')" />
+          <RangeField :model-value="tenth(ground - zone.bottom)" label="Down to" :min="-300" :max="200" :least="-FAR" :most="FAR" unit="m" @update:model-value="(x) => change({ bottom: Math.min(zone!.top - 1, tenth(ground - x)) }, 'bottom')" />
           <p class="note">From the ground in the middle, {{ tenth(ground) }} m high.</p>
         </template>
         <p v-if="zone.shape === 'outline' && isCrossed(outlineOf(zone))" class="note problem">Its sides cross each other, so parts of it count as outside.</p>
@@ -130,10 +131,10 @@ function setNpcs(by: Partial<ZoneNpcs>, series = '') {
 
       <section>
         <h3>Air</h3>
-        <RangeField :model-value="zone.radiation" label="Radiation" :min="0" :max="100" title="Before clothes help. 10 needs a little, 25 a good set, 50 a hazmat suit." @update:model-value="(radiation) => change({ radiation }, 'radiation')" />
+        <RangeField :model-value="zone.radiation" label="Radiation" :min="0" :max="100" :most="10000" title="Before clothes help. 10 needs a little, 25 a good set, 50 a hazmat suit." @update:model-value="(radiation) => change({ radiation }, 'radiation')" />
         <RangeField :model-value="zone.comfort" label="Comfort" :min="0" :max="1" :step="0.01" :scale="100" unit="%" @update:model-value="(comfort) => change({ comfort }, 'comfort')" />
         <label class="check" title="In place of the weather"><input type="checkbox" :checked="zone.temperature !== null" @change="change({ temperature: isOn($event) ? 21 : null })" /> Fixed temperature</label>
-        <RangeField v-if="zone.temperature !== null" :model-value="zone.temperature" label="Temperature" :min="-50" :max="80" unit="°C" @update:model-value="(temperature) => change({ temperature }, 'temperature')" />
+        <RangeField v-if="zone.temperature !== null" :model-value="zone.temperature" label="Temperature" :min="-50" :max="80" :least="-273" :most="1000" unit="°C" @update:model-value="(temperature) => change({ temperature }, 'temperature')" />
       </section>
 
       <section>
@@ -161,7 +162,7 @@ function setNpcs(by: Partial<ZoneNpcs>, series = '') {
           </select>
         </label>
         <template v-if="zone.target">
-          <RangeField :model-value="zone.targetSeconds" label="After staying" :min="0" :max="60" unit="s" @update:model-value="(targetSeconds) => change({ targetSeconds }, 'seconds')" />
+          <RangeField :model-value="zone.targetSeconds" label="After staying" :min="0" :max="60" :most="86400" unit="s" @update:model-value="(targetSeconds) => change({ targetSeconds }, 'seconds')" />
           <p class="note">They arrive in its middle, and only go back after they stepped out of it once.</p>
         </template>
         <p v-else-if="!others.length" class="note">Draw a second zone to send them to.</p>
@@ -177,8 +178,8 @@ function setNpcs(by: Partial<ZoneNpcs>, series = '') {
           </select>
         </label>
         <template v-if="zone.npcs">
-          <RangeField :model-value="zone.npcs.count" label="How many" :min="1" :max="20" @update:model-value="(count) => setNpcs({ count }, 'npc-count')" />
-          <RangeField :model-value="zone.npcs.respawnMinutes" label="New one after" :min="0" :max="240" unit="min" @update:model-value="(respawnMinutes) => setNpcs({ respawnMinutes }, 'npc-minutes')" />
+          <RangeField :model-value="zone.npcs.count" label="How many" :min="1" :max="20" :most="200" is-whole @update:model-value="(count) => setNpcs({ count }, 'npc-count')" />
+          <RangeField :model-value="zone.npcs.respawnMinutes" label="New one after" :min="0" :max="240" :most="MOST_MINUTES" unit="min" @update:model-value="(respawnMinutes) => setNpcs({ respawnMinutes }, 'npc-minutes')" />
           <p class="note">{{ zone.npcs.respawnMinutes ? 'Counted from when one died. They appear on the ground, out of the way of players.' : 'At 0 they come once, when the server starts.' }}</p>
         </template>
       </section>

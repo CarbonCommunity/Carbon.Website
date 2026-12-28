@@ -1,4 +1,5 @@
 import type { Vector3 } from 'three'
+import { held } from '../../../map-editor/model/ranges'
 
 /** How the camera flies. */
 export interface FlySettings {
@@ -57,7 +58,7 @@ export class FlyMotion {
     const notches = deltaMode ? Math.sign(deltaY) : Math.min(1, Math.max(-1, deltaY / 100))
     const speed = this.settings.flySpeed * Math.exp(-notches * NOTCH)
     // The settings show it, so no more digits than people would type.
-    this.settings.flySpeed = Math.min(FLY_SPEEDS.max, Math.max(FLY_SPEEDS.min, Number(speed.toFixed(speed < 20 ? 1 : 0))))
+    this.settings.flySpeed = held(Number(speed.toFixed(speed < 20 ? 1 : 0)), this.settings.flySpeed, FLY_SPEEDS.min, FLY_SPEEDS.max)
   }
 
   /** `way` is where the keys point, of any length, and becomes how far to go now. */

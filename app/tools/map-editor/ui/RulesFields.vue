@@ -4,6 +4,7 @@ import { computed, inject } from 'vue'
 import { prefabId } from '../../server/protocol'
 import { editorKey } from '../editor'
 import { type MapRules, RULES } from '../model/logic'
+import { MOST_MINUTES } from '../model/ranges'
 import RangeField from './RangeField.vue'
 
 const SPAWN_POINT = 'assets/bundled/prefabs/modding/volumes_and_triggers/spawn_point.prefab'
@@ -48,7 +49,7 @@ function show() {
   <div class="fields rules">
     <section>
       <h3>Comes back after</h3>
-      <RangeField v-for="x in TIMES" :key="x.id" :model-value="rules[x.id]" :label="x.name" :min="0" :max="120" unit="min" @update:model-value="(value) => set({ [x.id]: value }, `rules-${x.id}`)" />
+      <RangeField v-for="x in TIMES" :key="x.id" :model-value="rules[x.id]" :label="x.name" :min="0" :max="120" :most="MOST_MINUTES" unit="min" @update:model-value="(value) => set({ [x.id]: value }, `rules-${x.id}`)" />
       <p class="note">Counted from when it was looted, destroyed or taken. At 0 it’s gone for good. What Rust itself spawns keeps its own times.</p>
     </section>
     <section>

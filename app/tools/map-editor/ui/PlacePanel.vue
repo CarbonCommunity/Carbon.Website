@@ -5,6 +5,7 @@ import type { Thumbnails } from '../../asset-explorer/thumbnails'
 import { editorKey, type MixItem } from '../editor'
 import { BIOMES, GROUNDS } from '../model/layers'
 import { readableName } from '../model/prefabs'
+import { FAR, LEAST_ROOM, SCALES } from '../model/ranges'
 import BrushFields from './BrushFields.vue'
 import LandFields from './LandFields.vue'
 import PrefabThumb from './PrefabThumb.vue'
@@ -46,7 +47,7 @@ const flip = (key: 'grounds' | 'biomes', index: number) => (place[key] ^= 1 << i
       <p v-if="!place.mix.length" class="note">Click some under Prefabs to scatter them together.</p>
       <ul v-else class="mix">
         <li v-for="(x, i) in place.mix" :key="x.custom?.id ?? x.path" :title="x.path">
-          <RangeField :model-value="x.weight" :label="nameOf(x)" :min="1" :max="10" @update:model-value="weigh(i, $event)" />
+          <RangeField :model-value="x.weight" :label="nameOf(x)" :min="1" :max="10" :least="0.01" :most="1000" @update:model-value="weigh(i, $event)" />
           <small>{{ Math.round((x.weight / total) * 100) }} %</small>
           <button type="button" class="tiny" :aria-label="`Leave out ${nameOf(x)}`" title="Leave it out" @click="place.mix.splice(i, 1)"><X :size="12" /></button>
         </li>
@@ -57,7 +58,7 @@ const flip = (key: 'grounds' | 'biomes', index: number) => (place[key] ^= 1 << i
       </BrushFields>
       <section>
         <RangeField v-model="place.density" label="How fast" :min="0.01" :max="1" :step="0.01" :scale="100" unit="%" />
-        <RangeField v-model="place.spacing" label="Least distance" :min="0.5" :max="80" :step="0.5" unit="m" />
+        <RangeField v-model="place.spacing" label="Least distance" :min="0.5" :max="80" :least="LEAST_ROOM" :most="FAR" :step="0.5" unit="m" />
         <label class="check" title="Large things keep a larger distance"><input v-model="place.spacesBySize" type="checkbox" /> Room by size</label>
         <div class="named only"><span>Only on</span><div class="chips" role="group" aria-label="Grounds to scatter on">
           <button v-for="x in GROUNDS" :key="x.name" type="button" :aria-pressed="!!(place.grounds & (1 << x.index))" @click="flip('grounds', x.index)"><i :style="{ background: x.color }" />{{ x.name }}</button>
@@ -68,10 +69,10 @@ const flip = (key: 'grounds' | 'biomes', index: number) => (place[key] ^= 1 << i
       </section>
     </template>
     <section>
-      <RangeField v-model="place.turn" label="Turn" :min="0" :max="360" :step="5" unit="°" title="Turns what you are about to place (R)" />
-      <RangeField v-model="place.offset" label="Above ground" :min="-10" :max="10" :step="0.1" unit="m" />
-      <RangeField v-if="!isShaping" v-model="place.minScale" label="Smallest" :min="0.1" :max="5" :step="0.05" unit="×" />
-      <RangeField v-if="!isShaping" v-model="place.maxScale" label="Largest" :min="0.1" :max="5" :step="0.05" unit="×" />
+      <RangeField v-model="place.turn" label="Turn" :min="0" :max="360" :least="-360" :step="5" unit="°" title="Turns what you are about to place (R)" />
+      <RangeField v-model="place.offset" label="Above ground" :min="-10" :max="10" :least="-FAR" :most="FAR" :step="0.1" unit="m" />
+      <RangeField v-if="!isShaping" v-model="place.minScale" label="Smallest" :min="0.1" :max="5" :least="SCALES.least" :most="SCALES.most" :step="0.05" unit="×" />
+      <RangeField v-if="!isShaping" v-model="place.maxScale" label="Largest" :min="0.1" :max="5" :least="SCALES.least" :most="SCALES.most" :step="0.05" unit="×" />
     </section>
     <section>
       <label class="check"><input v-model="place.randomTurn" type="checkbox" /> Turn at random</label>
@@ -80,7 +81,7 @@ const flip = (key: 'grounds' | 'biomes', index: number) => (place[key] ^= 1 << i
       <template v-if="!place.isScatter">
         <label class="check" title="Sides meet the sides of what is next to it, so walls and foundations fit together (J)"><input v-model="snap.toObjects" type="checkbox" /> Snap to objects <kbd>J</kbd></label>
         <label class="check" title="Goes from one place to the next in even steps (N)"><input v-model="snap.isOn" type="checkbox" /> Snap to steps <kbd>N</kbd></label>
-        <RangeField v-if="snap.isOn" v-model="snap.move" label="Move by" :min="0.25" :max="20" :step="0.25" unit="m" />
+        <RangeField v-if="snap.isOn" v-model="snap.move" label="Move by" :min="0.25" :max="20" :least="0.01" :most="FAR" :step="0.25" unit="m" />
       </template>
     </section>
   </div>

@@ -2,6 +2,7 @@
 import { Axis3d, CircleDot, Crosshair, Globe, Grid3x3, Magnet, Move3d, Rotate3d, Scale3d } from '@lucide/vue'
 import { computed, inject } from 'vue'
 import { editorKey } from '../editor'
+import { FAR } from '../model/ranges'
 import PickMenu from './PickMenu.vue'
 import RangeField from './RangeField.vue'
 
@@ -45,8 +46,8 @@ function pick(id: (typeof HANDLES)[number]['id']) {
       <PickMenu v-model="snap.space" label="Which way the handles point" :items="spaces" />
     </div>
     <div v-if="snap.isOn || snap.space === 'grid'" class="by">
-      <RangeField v-model="snap.move" :label="snap.space === 'grid' ? 'Grid' : 'Move by'" :min="0.25" :max="20" :step="0.25" unit="m" />
-      <RangeField v-if="snap.isOn" v-model="snap.turn" label="Turn by" :min="1" :max="90" unit="°" />
+      <RangeField v-model="snap.move" :label="snap.space === 'grid' ? 'Grid' : 'Move by'" :min="0.25" :max="20" :least="0.01" :most="FAR" :step="0.25" unit="m" />
+      <RangeField v-if="snap.isOn" v-model="snap.turn" label="Turn by" :min="1" :max="90" :least="0.1" :most="360" unit="°" />
     </div>
   </div>
 </template>

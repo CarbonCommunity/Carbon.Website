@@ -1,6 +1,8 @@
 <script setup lang="ts">
 import { inject } from 'vue'
 import { editorKey } from '../editor'
+import { FLOOR } from '../model/grids'
+import { WHOLE_MAP } from '../model/ranges'
 import { type Falloff, weightAt } from '../terrain/brush'
 import RangeField from './RangeField.vue'
 
@@ -32,7 +34,7 @@ const limitTo = ([minHeight, maxHeight, minSlope, maxSlope]: (typeof PLACES)[num
 
 <template>
   <section>
-    <RangeField v-model="brush.radius" label="Size" :min="1" :max="400" unit="m" title="Shift and the wheel, [ and ], or hold S and move sideways" />
+    <RangeField v-model="brush.radius" label="Size" :min="1" :max="400" :most="WHOLE_MAP" unit="m" title="Shift and the wheel, [ and ], or hold S and move sideways" />
     <RangeField v-if="!isHard" v-model="brush.strength" label="Strength" :min="0.01" :max="1" :step="0.01" :scale="100" unit="%" title="Ctrl and the wheel, or hold S and move up and down" />
     <template v-if="!isFull">
       <div class="named"><span>Falloff</span><div class="segments" role="group" aria-label="How the brush fades to its edge">
@@ -58,8 +60,8 @@ const limitTo = ([minHeight, maxHeight, minSlope, maxSlope]: (typeof PLACES)[num
       <label class="check" title="Only at some heights and slopes"><input v-model="limits.isOn" type="checkbox" /> Limit where</label>
       <template v-if="limits.isOn">
         <div class="segments places" role="group" aria-label="Where the brush works"><button v-for="x in PLACES" :key="x.name" type="button" :aria-pressed="isAt(x.at)" :title="x.about" @click="limitTo(x.at)">{{ x.name }}</button></div>
-        <RangeField v-model="limits.minHeight" label="From height" :min="-100" :max="500" unit="m" />
-        <RangeField v-model="limits.maxHeight" label="To height" :min="-100" :max="500" unit="m" />
+        <RangeField v-model="limits.minHeight" label="From height" :min="-100" :max="500" :least="FLOOR" unit="m" />
+        <RangeField v-model="limits.maxHeight" label="To height" :min="-100" :max="500" :least="FLOOR" unit="m" />
         <RangeField v-model="limits.minSlope" label="From slope" :min="0" :max="90" unit="°" />
         <RangeField v-model="limits.maxSlope" label="To slope" :min="0" :max="90" unit="°" />
         <RangeField v-model="limits.fade" label="Soft ends" :min="0" :max="1" :step="0.05" :scale="100" unit="%" title="It fades out past these heights and slopes, up to 20 m and 15°" />

@@ -7,6 +7,8 @@ import { rain } from './rain'
 
 /** Points of the height grid that the way up to the next terrace takes at least. */
 const WALL = 6
+/** Places to each side of the brush in which the sea is looked for at most. */
+const MOST_AROUND = 450
 
 export type SculptMode = 'raise' | 'lower' | 'smooth' | 'sharpen' | 'flatten' | 'height' | 'noise' | 'terrace' | 'shore' | 'erode' | 'rain'
 
@@ -386,8 +388,10 @@ export class SculptStroke {
   private shore({ rect, width, weights, first, last }: Footprint, push: number) {
     const { heights, res } = this.land
     const { beach } = this.settings
-    const step = Math.max(1, Math.ceil((rect.x1 - rect.x0) / 160))
-    const { far: lengths, x0, z0, width: across } = this.seaside(rect, step, beach * 2.2)
+    const reach = beach * 2.2
+    // Larger steps for wide beaches too, or looking for the sea that far away would take ages.
+    const step = Math.max(1, Math.ceil((rect.x1 - rect.x0) / 160), Math.ceil(reach / (this.land.size / (res - 1)) / MOST_AROUND))
+    const { far: lengths, x0, z0, width: across } = this.seaside(rect, step, reach)
     const noise = noiseTile()
     const mask = NOISE_TILE - 1
     for (let z = rect.z0, row = 0; z <= rect.z1; z++, row++) {

@@ -2,7 +2,7 @@
 import { Clapperboard, Copy, Play, Plus, RefreshCw, RotateCcw, Trash2 } from '@lucide/vue'
 import { computed, inject } from 'vue'
 import { editorKey } from '../editor'
-import { FOV, type Look, markOf, PICTURE_SIZES, ROLL, SECONDS, shapeOf, SHAPES, type ShowcaseData, sizeIn, sizeOf, STILL, type Still, stillNow, VIDEO_SIZES, type Watermark } from '../model/showcase'
+import { FOV, type Look, markOf, OUTRO_SECONDS, PICTURE_SIZES, ROLL, SECONDS, shapeOf, SHAPES, type ShowcaseData, sizeIn, sizeOf, STILL, type Still, stillNow, VIDEO_SIZES, type Watermark } from '../model/showcase'
 import RangeField from './RangeField.vue'
 import ShowcaseLook from './ShowcaseLook.vue'
 import ShowcaseMark from './ShowcaseMark.vue'
@@ -113,14 +113,14 @@ const setSize = (size: string) => set('Change size', { video: { ...data.value.vi
           <button type="button" class="button" :disabled="!scene.keys.length" @click="play([scene])"><Play /> Play</button>
           <button type="button" class="button" :disabled="scene.keys.length < 2" title="Delete the keyframe that is picked" @click="removeKey"><Trash2 /> Delete keyframe</button>
         </div>
-        <RangeField :model-value="scene.seconds" label="Length" :min="SECONDS.least" :max="SECONDS.most" :step="0.5" unit="s" @update:model-value="(value) => change({ seconds: value }, 'seconds')" />
+        <RangeField :model-value="scene.seconds" label="Length" :min="SECONDS.least" :max="SECONDS.most" v-bind="SECONDS.typed" :step="0.5" unit="s" @update:model-value="(value) => change({ seconds: value }, 'seconds')" />
         <label class="check"><input type="checkbox" :checked="scene.isEased" @change="change({ isEased: isOn($event) })" /> Start and stop softly</label>
       </section>
 
       <section>
         <h3>{{ scene && showcase.isVideo ? `Camera at keyframe ${showcase.key + 1}` : 'Camera' }}</h3>
-        <RangeField :model-value="showcase.fov" label="Field of view" :min="FOV.least" :max="FOV.most" unit="°" @update:model-value="(value) => setLens({ fov: value })" />
-        <RangeField :model-value="showcase.roll" label="Tilt" :min="ROLL.least" :max="ROLL.most" unit="°" @update:model-value="(value) => setLens({ roll: value })" />
+        <RangeField :model-value="showcase.fov" label="Field of view" :min="FOV.least" :max="FOV.most" v-bind="FOV.typed" unit="°" @update:model-value="(value) => setLens({ fov: value })" />
+        <RangeField :model-value="showcase.roll" label="Tilt" :min="ROLL.least" :max="ROLL.most" v-bind="ROLL.typed" unit="°" @update:model-value="(value) => setLens({ roll: value })" />
       </section>
 
       <section>
@@ -167,7 +167,7 @@ const setSize = (size: string) => set('Change size', { video: { ...data.value.vi
           <label class="named">Title <input class="field" type="text" maxlength="200" :placeholder="name" :value="data.outro.title" @input="setOutro({ title: textOf($event) }, 'outro-title')" /></label>
           <label class="named">Below it <input class="field" type="text" maxlength="200" placeholder="Where to get it" :value="data.outro.line" @input="setOutro({ line: textOf($event) }, 'outro-line')" /></label>
           <label v-if="logo" class="check"><input type="checkbox" :checked="data.outro.hasLogo" @change="setOutro({ hasLogo: isOn($event) })" /> With the logo</label>
-          <RangeField :model-value="data.outro.seconds" label="Length" :min="1" :max="15" :step="0.5" unit="s" @update:model-value="(value) => setOutro({ seconds: value }, 'outro-seconds')" />
+          <RangeField :model-value="data.outro.seconds" label="Length" :min="OUTRO_SECONDS.least" :max="OUTRO_SECONDS.most" v-bind="OUTRO_SECONDS.typed" :step="0.5" unit="s" @update:model-value="(value) => setOutro({ seconds: value }, 'outro-seconds')" />
           <div class="named"><span>Behind it</span><div class="segments" role="group" aria-label="Behind it"><button type="button" :aria-pressed="data.outro.isOverScene" title="The end of the last scene, darker" @click="setOutro({ isOverScene: true })">The map</button><button type="button" :aria-pressed="!data.outro.isOverScene" @click="setOutro({ isOverScene: false })">Color</button></div></div>
           <label class="named">Text color <input class="field color" type="color" :value="data.outro.color" @input="setOutro({ color: textOf($event) }, 'outro-color')" /></label>
           <label class="named">Background <input class="field color" type="color" :value="data.outro.background" @input="setOutro({ background: textOf($event) }, 'outro-background')" /></label>

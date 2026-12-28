@@ -19,7 +19,7 @@ const { showcase } = inject(editorKey)!
     <RangeField :model-value="look.far" label="Far blur" title="For what is behind the sharp part" :min="0" :max="1" :step="0.05" :scale="100" unit="%" @update:model-value="(value) => emit('change', { far: value }, 'far')" />
     <template v-if="look.near || look.far">
       <div class="named"><span>Sharp</span><div class="segments" role="group" aria-label="What is sharp"><button type="button" title="What is in the middle of the frame. In a video it follows softly" :aria-pressed="look.focus === 'middle'" @click="emit('change', { focus: 'middle' }, 'focus')">The middle</button><button type="button" title="Always the same distance from the camera" :aria-pressed="look.focus === 'distance'" @click="emit('change', { focus: 'distance' }, 'focus')">A distance</button></div></div>
-      <RangeField v-if="look.focus === 'distance'" :model-value="look.distance" label="Distance" :min="DISTANCE.least" :max="DISTANCE.most" unit="m" @update:model-value="(value) => emit('change', { distance: value }, 'distance')" />
+      <RangeField v-if="look.focus === 'distance'" :model-value="look.distance" label="Distance" :min="DISTANCE.least" :max="DISTANCE.most" v-bind="DISTANCE.typed" unit="m" @update:model-value="(value) => emit('change', { distance: value }, 'distance')" />
     </template>
     <label class="check"><input v-model="showcase.showsFocus" type="checkbox" /> Show what is sharp</label>
     <p v-if="showcase.showsFocus" class="note legend"><i class="sharp" />Sharpest <i class="near" />Too close <i class="far" />Too far</p>

@@ -2,6 +2,7 @@ import { weatherOr } from '../../control-panel/map3d/weathers'
 import type { WeatherId } from '../../rust-files/climate'
 import type { Vec3 } from '../format/world-file'
 import { isPicture } from './logic'
+import { FAR } from './ranges'
 import { type Filed, type Folder, inOrder } from './showcase-folders'
 
 /** Where the camera is and what it looks at, in the map's space, the degrees from the bottom of the picture to its top, and those it leans to the right. */
@@ -174,10 +175,13 @@ export const coveredOf = (size: { width: number; height: number }) => (shapeOf(s
 export const sizeOf = (sizes: PictureSize[], id: string) => sizes.find((x) => x.id === id) ?? sizes[0]
 
 export const CORNERS: Corner[] = ['top left', 'top right', 'bottom left', 'bottom right', 'middle']
-export const DISTANCE = { least: 1, most: 1000 }
-export const ROLL = { least: -90, most: 90 }
-export const FOV = { least: 10, most: 100, usual: 50 }
-export const SECONDS = { least: 1, most: 30, usual: 5 }
+/** The ends of their sliders. More than that can be typed, and is as good in a file. */
+export const DISTANCE = { least: 1, most: 1000, typed: { least: 1, most: FAR } }
+export const ROLL = { least: -90, most: 90, typed: { least: -180, most: 180 } }
+export const FOV = { least: 10, most: 100, usual: 50, typed: { least: 1, most: 150 } }
+export const SECONDS = { least: 1, most: 30, usual: 5, typed: { least: 0.5, most: 600 } }
+export const OUTRO_SECONDS = { least: 1, most: 15, typed: { least: 0.5, most: 600 } }
+export const MARK_SIZE = { least: 0.01, most: 0.5, typed: { least: 0.01, most: 1 } }
 
 export const newShowcase = (): ShowcaseData => ({
   shots: [],
@@ -223,11 +227,11 @@ const thumbOf = (x: unknown) => (typeof x === 'string' && /^data:image\/jpeg;bas
 const oneOf = <T>(x: unknown, all: readonly T[], otherwise: T) => (all.includes(x as T) ? (x as T) : otherwise)
 const colorOf = (x: unknown, otherwise: string) => (typeof x === 'string' && /^#[\da-f]{6}$/i.test(x) ? x : otherwise)
 const yesOr = (x: unknown, otherwise: boolean) => (typeof x === 'boolean' ? x : otherwise)
-const viewOf = (x: any): CameraView[] => (isPlace(x.position) && isPlace(x.target) ? [{ position: x.position, target: x.target, fov: number(x.fov, FOV.least, FOV.most, FOV.usual), roll: number(x.roll, ROLL.least, ROLL.most, 0) }] : [])
+const viewOf = (x: any): CameraView[] => (isPlace(x.position) && isPlace(x.target) ? [{ position: x.position, target: x.target, fov: number(x.fov, FOV.typed.least, FOV.typed.most, FOV.usual), roll: number(x.roll, ROLL.typed.least, ROLL.typed.most, 0) }] : [])
 
 function lookOf(x: any, usual: Look): Look {
   // Maps from before had one blur for both.
-  return { vignette: number(x?.vignette, 0, 1, usual.vignette), motion: number(x?.motion, 0, 1, usual.motion), near: number(x?.near ?? x?.depth, 0, 1, usual.near), far: number(x?.far ?? x?.depth, 0, 1, usual.far), focus: oneOf(x?.focus, ['middle', 'distance'] as const, usual.focus), distance: number(x?.distance, DISTANCE.least, DISTANCE.most, usual.distance) }
+  return { vignette: number(x?.vignette, 0, 1, usual.vignette), motion: number(x?.motion, 0, 1, usual.motion), near: number(x?.near ?? x?.depth, 0, 1, usual.near), far: number(x?.far ?? x?.depth, 0, 1, usual.far), focus: oneOf(x?.focus, ['middle', 'distance'] as const, usual.focus), distance: number(x?.distance, DISTANCE.typed.least, DISTANCE.typed.most, usual.distance) }
 }
 
 /** The watermark that a shot or scene has, or without one, that is usual. Its kind is none when there is nothing to show. */
@@ -268,7 +272,7 @@ export function readShowcase(file: unknown): { data: ShowcaseData; logo: string 
         id: i + 1,
         name: text(x.name, 60),
         hour: number(x.hour, 0, 24, 11),
-        seconds: number(x.seconds, SECONDS.least, SECONDS.most, SECONDS.usual),
+        seconds: number(x.seconds, SECONDS.typed.least, SECONDS.typed.most, SECONDS.usual),
         isEased: yesOr(x.isEased, true),
         keys: listOf(x.keys).flatMap((key) => viewOf(key).map((view) => ({ ...view, thumb: thumbOf(key.thumb) }))),
         ...(x.isOff === true ? { isOff: true } : {}),
@@ -289,7 +293,7 @@ export function readBrand(brand: any): Pick<ShowcaseData, 'mark' | 'outro'> {
   const mark = brand?.mark ?? {}
   const outro = brand?.outro ?? {}
   return {
-    mark: { kind: oneOf(mark.kind, ['none', 'text', 'logo'] as const, 'none'), text: text(mark.text), corner: oneOf(mark.corner, CORNERS, usualMark.corner), size: number(mark.size, 0.01, 0.5, usualMark.size), opacity: number(mark.opacity, 0.05, 1, usualMark.opacity), onPictures: yesOr(mark.onPictures, true), onVideo: yesOr(mark.onVideo, true) },
-    outro: { isOn: yesOr(outro.isOn, true), seconds: number(outro.seconds, 1, 15, usualOutro.seconds), title: text(outro.title), line: text(outro.line), hasLogo: yesOr(outro.hasLogo, true), isOverScene: yesOr(outro.isOverScene, true), color: colorOf(outro.color, usualOutro.color), background: colorOf(outro.background, usualOutro.background) },
+    mark: { kind: oneOf(mark.kind, ['none', 'text', 'logo'] as const, 'none'), text: text(mark.text), corner: oneOf(mark.corner, CORNERS, usualMark.corner), size: number(mark.size, MARK_SIZE.typed.least, MARK_SIZE.typed.most, usualMark.size), opacity: number(mark.opacity, 0.05, 1, usualMark.opacity), onPictures: yesOr(mark.onPictures, true), onVideo: yesOr(mark.onVideo, true) },
+    outro: { isOn: yesOr(outro.isOn, true), seconds: number(outro.seconds, OUTRO_SECONDS.typed.least, OUTRO_SECONDS.typed.most, usualOutro.seconds), title: text(outro.title), line: text(outro.line), hasLogo: yesOr(outro.hasLogo, true), isOverScene: yesOr(outro.isOverScene, true), color: colorOf(outro.color, usualOutro.color), background: colorOf(outro.background, usualOutro.background) },
   }
 }

@@ -149,7 +149,7 @@ export interface Repeat {
   isBothSides: boolean
 }
 
-const MOST_COPIES = 2000
+export const MOST_COPIES = 2000
 
 /** How far and how much the selection is moved for each copy, around the place its middle is at. */
 export function stepsOf(by: Repeat, line: Vec3[] | null, middle: Vec3): Matrix4[] {
@@ -158,7 +158,7 @@ export function stepsOf(by: Repeat, line: Vec3[] | null, middle: Vec3): Matrix4[
   if (by.pattern === 'row') {
     const angle = (by.direction * Math.PI) / 180
     const [x, z] = [Math.sin(angle), Math.cos(angle)]
-    for (let row = 0; row < by.rows; row++) for (let i = 0; i < by.count; i++) if (row || i) out.push(turned(x * by.gap * i + z * by.gap * row, 0, z * by.gap * i - x * by.gap * row, 0))
+    for (let row = 0; row < by.rows && out.length < MOST_COPIES; row++) for (let i = 0; i < by.count && out.length < MOST_COPIES; i++) if (row || i) out.push(turned(x * by.gap * i + z * by.gap * row, 0, z * by.gap * i - x * by.gap * row, 0))
   } else if (by.pattern === 'circle') {
     // What is selected stays the first one, and the circle goes on from there.
     for (let i = 1; i < by.count; i++) {
@@ -173,7 +173,7 @@ export function stepsOf(by: Repeat, line: Vec3[] | null, middle: Vec3): Matrix4[
       const [dx, dz] = [b[0] - a[0], b[2] - a[2]]
       const far = Math.hypot(dx, dz)
       if (far < 1e-6) continue
-      for (; next <= gone + far; next += by.gap) {
+      for (; next <= gone + far && out.length < MOST_COPIES; next += by.gap) {
         const t = (next - gone) / far
         const y = a[1] + (b[1] - a[1]) * t
         const heading = (Math.atan2(dx, dz) * 180) / Math.PI

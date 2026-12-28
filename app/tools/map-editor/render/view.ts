@@ -23,6 +23,7 @@ import { T, TOPOLOGIES } from '../model/layers'
 import type { BradleyPath, CargoPath, LogicItem, NpcRoute } from '../model/logic'
 import type { Rect } from '../model/grids'
 import type { MapObject } from '../model/objects'
+import { held } from '../model/ranges'
 import { countOf, distance, drawnPath, evenly, flatDistance, isLoop, nextName, routeColor, routeKind, ROUTES, settle, smoothLine, weightsOf, without } from '../model/routes'
 import type { Axis } from '../model/arrange'
 import { noteUsed } from '../model/favourites'
@@ -1367,7 +1368,7 @@ export class EditorView {
     event.stopImmediatePropagation()
     const by = Math.sign(event.deltaY || event.deltaX)
     if (!isSize) return void (place.turn = (((place.turn + by * (snap.isOn ? snap.turn : 5)) % 360) + 360) % 360)
-    this.size = Math.round(Math.min(20, Math.max(0.05, this.size * (by > 0 ? 1 / 1.05 : 1.05))) * 1000) / 1000
+    this.size = Math.round(held(this.size * (by > 0 ? 1 / 1.05 : 1.05), this.size, 0.05, 20) * 1000) / 1000
     place.minScale = place.maxScale = this.size
   }
 
