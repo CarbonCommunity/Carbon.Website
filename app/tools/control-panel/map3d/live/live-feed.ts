@@ -20,6 +20,8 @@ export interface LiveListener {
   /** Only its place, or how a person stands and looks. */
   onMoved?(entity: LiveEntity): void
   onGone?(entity: LiveEntity, end: LiveEnd): void
+  /** A recording went to another time, and all that is different was told just now: things are where they are at once, instead of having moved there. */
+  onJump?(): void
   onEffect?(effect: LiveEffect): void
   onCost?(cost: { average: number; longest: number; viewers: number }): void
   onRefused?(why: LiveRefusal): void
@@ -66,6 +68,35 @@ export class LiveFeed {
     this.tell((x) => x.onStart?.())
   }
 
+  /**
+   * Becomes what another feed is, which is used up by it. Listeners only hear what is different, and of no effects, so going to another time of a
+   * recording doesn't build everything anew.
+   */
+  become(other: LiveFeed) {
+    // After a restart the server counts its looks anew, and what is drawn goes by those numbers.
+    if ([...other.looks.values()].some(({ id, path }) => (this.looks.get(id)?.path ?? path) !== path)) this.clear()
+    for (const id of [...this.entities.keys()]) if (!other.entities.has(id)) this.remove(id, 'left')
+    for (const [id, look] of other.looks) if (!this.looks.has(id)) this.looks.set(id, look)
+    const refill = <T>(own: Map<number, T>, from: Map<number, T>) => {
+      own.clear()
+      for (const [key, value] of from) own.set(key, value)
+    }
+    refill(this.items, other.items)
+    refill(this.cells, other.cells)
+    refill(this.loading, other.loading)
+    for (const next of other.entities.values()) {
+      next.look = this.looks.get(next.look.id)!
+      next.shown = this.looks.get(next.shown.id)!
+      const known = this.entities.get(next.id)
+      if (!known) this.entities.set(next.id, next)
+      const [isSame, isThere] = known ? [isAlike(known, next), isAtSamePlace(known, next)] : [false, false]
+      if (isSame && isThere) continue
+      if (known) Object.assign(known, next)
+      this.tell((x) => (!known ? x.onAdded?.(next) : isSame ? x.onMoved?.(known) : x.onChanged?.(known)))
+    }
+    this.tell((x) => x.onJump?.())
+  }
+
   /** All there is now as one message. Taking it in after a `clear` or on another feed leads to the same state. */
   snapshot() {
     const to = new LiveRecordWriter()
@@ -78,16 +109,20 @@ export class LiveFeed {
       items.set(shortName, id)
     }
     const numberOf = (shortName: string) => items.get(shortName) ?? 0
+    const put = (id: number) => {
+      const x = this.entities.get(id)
+      if (!x) return
+      const person = x.person && { ...x.person, held: numberOf(x.person.held), worn: x.person.worn.map(numberOf) }
+      add({ ...x, type: 'entity', look: x.look.id, shown: x.shown.id, person })
+    }
     for (const [cell, ids] of this.cells) {
+      const came = this.loading.get(cell)
+      // Of a cell that is sent anew, those that didn't come again so far. In front of its start they don't count as having come, and still go when it's done without them.
+      if (came) for (const id of ids) if (!came.has(id)) put(id)
       add({ type: 'cellStart', cell })
-      for (const id of ids) {
-        const x = this.entities.get(id)
-        if (!x) continue
-        const person = x.person && { ...x.person, held: numberOf(x.person.held), worn: x.person.worn.map(numberOf) }
-        add({ ...x, type: 'entity', look: x.look.id, shown: x.shown.id, person })
-      }
+      for (const id of ids) if (!came || came.has(id)) put(id)
       // The rest of one that is still on its way comes in the messages after this.
-      if (!this.loading.has(cell)) add({ type: 'cellDone', cell })
+      if (!came) add({ type: 'cellDone', cell })
     }
     return to.finish()
   }
@@ -185,4 +220,16 @@ export class LiveFeed {
     this.cells.get(entity.cell)?.delete(id)
     this.tell((x) => x.onGone?.(entity, end))
   }
+}
+
+/** The same in everything but its place, and how a person stands. */
+function isAlike(a: LiveEntity, b: LiveEntity) {
+  if (a.cell !== b.cell || a.look !== b.look || a.shown !== b.shown || a.flags !== b.flags || a.scale !== b.scale || a.isDead !== b.isDead || a.isWounded !== b.isWounded) return false
+  const rest = ({ parent, person, block }: LiveEntity) => (parent || person || block ? JSON.stringify([parent, person && { ...person, pose: null }, block]) : '')
+  return rest(a) === rest(b)
+}
+
+function isAtSamePlace({ place: a, person: one }: LiveEntity, { place: b, person: other }: LiveEntity) {
+  if (a.position.x !== b.position.x || a.position.y !== b.position.y || a.position.z !== b.position.z || a.rotation.some((x, i) => x !== b.rotation[i])) return false
+  return one?.pose.state === other?.pose.state && one?.pose.yaw === other?.pose.yaw && one?.pose.pitch === other?.pose.pitch
 }

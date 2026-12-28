@@ -1,9 +1,12 @@
+import { readColorSkin } from './building/colors'
 import type { AssetLibrary } from './library'
 import { readPicture } from './skin-picture'
 import { isPaintable, paint, type GameSkin, type Skin, type Skinnable, splitSkin, wear, withSkin } from './skin'
 import type { MaterialData } from './unity/material'
 import type { RenderItem, TemplateData } from './unity/scene-extract'
 import type { TextureData } from './unity/texture'
+
+const PAINT_SHADER = /Blend Layer/
 
 /** The game's models with skins on them. What has no skin comes straight from the library. */
 export class SkinReader {
@@ -48,7 +51,17 @@ export class SkinReader {
   async prefab(path: string, withSkinned?: boolean): Promise<TemplateData | null> {
     const { name, id } = splitSkin(path)
     const template = await this.library.prefab(name, withSkinned)
-    const skin = id && this.skins.get(id)
+    if (!template || !id) {
+      return template
+    }
+    if (readColorSkin(id)) {
+      return this.dressed(template, async (keys) => new Map((await this.colorable(keys)).map((key) => [key, withSkin(key, id)])))
+    }
+    const own = this.skins.has(id) ? null : await this.library.itemSkin(id)
+    if (own) {
+      return this.dressed(template, async () => new Map(own.replaced.flatMap((key, i) => (key && own.materials[i] ? [[key, own.materials[i]] as const] : []))))
+    }
+    const skin = this.skins.get(id)
     if (template && skin && skin.isPicture) {
       return this.painted(template, id)
     }
@@ -58,6 +71,18 @@ export class SkinReader {
     }
     const dress = (item: RenderItem): RenderItem => ({ ...item, materials: item.materials.map((key) => (key && replaced.includes(key) ? withSkin(key, id) : key)) })
     return { ...template, items: template.items.map(dress), shadows: template.shadows.map(dress) }
+  }
+
+  private async dressed(template: TemplateData, change: (keys: string[]) => Promise<Map<string, string>>): Promise<TemplateData> {
+    const changed = await change([...new Set([...template.items, ...template.shadows].flatMap((x) => x.materials))].filter((x) => x !== null))
+    const dress = (item: RenderItem): RenderItem => ({ ...item, materials: item.materials.map((key) => (key && changed.get(key)) ?? key) })
+    return { ...template, items: template.items.map(dress), shadows: template.shadows.map(dress) }
+  }
+
+  /** The ones with paint on them. */
+  private async colorable(keys: string[]) {
+    const materials = await Promise.all(keys.map((x) => this.library.material(x)))
+    return keys.filter((_, i) => PAINT_SHADER.test(materials[i]?.shader ?? ''))
   }
 
   private async painted(template: TemplateData, id: string): Promise<TemplateData> {
@@ -71,6 +96,11 @@ export class SkinReader {
   async material(key: string): Promise<MaterialData | null> {
     const { name, id } = splitSkin(key)
     const material = await this.library.material(name)
+    const wanted = id ? readColorSkin(id) : null
+    if (wanted) {
+      const color = (await this.library.colorSets())[wanted.set]?.[wanted.color - 1]
+      return material && color ? { ...material, colors: { ...material.colors, _DetailColor: color.material } } : material
+    }
     const skin = id && this.skins.get(id)
     if (material && skin && skin.isPicture) {
       return paint(material, id)

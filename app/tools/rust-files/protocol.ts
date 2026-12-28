@@ -2,6 +2,8 @@ import type { PrefabParts } from './parts'
 import type { Stock } from './stock'
 import type { Zone } from './zones'
 import type { AmbientLayer } from './ambience'
+import type { ColorSets } from './building/colors'
+import type { SkinParts } from './building/skin-parts'
 import type { Climate } from './climate'
 import type { Footsteps } from './footsteps'
 import type { AnimationInfo } from './animations'
@@ -75,6 +77,8 @@ export type AssetRequest =
   | { type: 'spread' }
   | { type: 'effect'; path: string; isPart?: boolean }
   | { type: 'door'; path: string }
+  | { type: 'skinParts'; path: string }
+  | { type: 'colorSets' }
   | { type: 'animations'; path: string }
   | { type: 'clip'; key: string }
   | { type: 'soundOf'; key: string }
@@ -104,6 +108,8 @@ export interface AssetResults {
   sound: Sound | null
   font: FontData | null
   prefabFacts: PrefabFacts | null
+  skinParts: SkinParts | null
+  colorSets: ColorSets
   stock: Stock | null
   interface: InterfaceData | null
   fixedSize: string[]

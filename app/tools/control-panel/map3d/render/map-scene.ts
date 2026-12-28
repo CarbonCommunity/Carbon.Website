@@ -28,7 +28,7 @@ import { Footsteps, groundOf, shoesOf } from './footsteps'
 import { HeadMotion } from './head-motion'
 import { EYES, Walker, type WalkInput, type WalkGround } from './walker'
 import { lockMouse, MouseLook } from './mouse-look'
-import { OtherPlayers, type PlayerPlace } from './other-players'
+import { type CrowdSettings, OtherPlayers, type PlayerPlace } from './other-players'
 import { Player } from './player'
 import type { Movement } from './player-motion'
 import { MotionLayer } from './motion-layer'
@@ -534,6 +534,11 @@ export class MapScene {
   /** Their body. Only there once the game's files are open. */
   readonly player = new Player({ root: this.root, ground: this.ground, collision: () => this.collision, shadows: () => this.environment.movingShadows })
   readonly others = new OtherPlayers(this.root, () => this.container, () => this.environment.movingShadows)
+  /** More people on the map, who aren't those who look at it. Whoever asks for them draws them and lets go of them. */
+  createOthers(settings: CrowdSettings) {
+    return new OtherPlayers(this.root, () => this.container, () => this.environment.movingShadows, settings)
+  }
+
   private movement: Movement | null = null
   /** Where the camera went when walking ended. Going on from right there gets back into the body. */
   private leftFrom: { camera: THREE.Vector3; yaw: number; pitch: number; isNew: boolean } | null = null
@@ -1791,6 +1796,9 @@ export class MapScene {
   /** Whether what others add to the picture is there. */
   isExtraSettled = () => true
 
+  /** Whether what others add to the picture moves, close enough to be looked at. */
+  isExtraMoving = () => false
+
   /** Set before the assets are loaded: what moves by itself in the game is kept apart, so it can. */
   hasMotion = false
 
@@ -1833,7 +1841,7 @@ export class MapScene {
   /** Something changes that people should see at once, so no frame may be left out. */
   private isBusy(now: number) {
     const { loader } = this
-    return this.walking || this.others.isMoving || !!this.flight || this.zoomPending !== 0 || this.keys.size > 0 || now - this.movedAt < MOVING || this.budget.queued > 0 || !!loader?.isLoading || this.props.version !== this.lastVersion
+    return this.walking || this.others.isMoving || this.isExtraMoving() || !!this.flight || this.zoomPending !== 0 || this.keys.size > 0 || now - this.movedAt < MOVING || this.budget.queued > 0 || !!loader?.isLoading || this.props.version !== this.lastVersion
   }
 
   /** Goes by when the screen shows it, not by when it's this one's turn: that is a bit later each time, and would make everything that moves tremble. */

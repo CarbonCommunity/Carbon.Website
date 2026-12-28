@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Box, Eye, FolderOpen, Footprints, Keyboard, Map as MapIcon, MapPin, Maximize, Minimize, PanelsTopLeft, RotateCw, Ship, Shirt, SlidersHorizontal, Video, X } from '@lucide/vue'
+import { Box, Clapperboard, Eye, FolderOpen, Footprints, Keyboard, Map as MapIcon, MapPin, Maximize, Minimize, PanelsTopLeft, RotateCw, Ship, Shirt, SlidersHorizontal, Video, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useKeptViews } from '../../map-editor/model/kept-views'
 import CameraPanel from '../../map-editor/ui/CameraPanel.vue'
@@ -23,9 +23,14 @@ import GameFiles from './GameFiles.vue'
 import HeadingStrip from './HeadingStrip.vue'
 import LoadSteps, { type LoadStep } from './LoadSteps.vue'
 import { hintsFor, MOUSE_KEYS, TOUCH_KEYS } from './keys'
+import { clock } from './demos/demo'
+import DemoBar from './demos/DemoBar.vue'
+import DemosPanel from './demos/DemosPanel.vue'
+import { useDemos } from './demos/use-demos'
 import MonumentList from './MonumentList.vue'
 import MapNote from './MapNote.vue'
 import WalkSight from './WalkSight.vue'
+import { useLive } from './live/use-live'
 import { useBundles } from './use-bundles'
 import type { FrameStats, MapScene } from './render/map-scene'
 import type { MapTools, Spot } from './render/map-tools'
@@ -43,12 +48,15 @@ import { poseInside } from './world/underground'
 import { useWorld, type MapPermissions } from './world/use-world'
 
 /** The 3D map of a server. Looks and works like the Map Editor, whose panels it has: only the tools aren't there, and the letters fly. */
-const props = defineProps<{ connection: ServerConnection; permissions?: MapPermissions }>()
+const props = defineProps<{ connection: ServerConnection; permissions?: MapPermissions; /** Demos say where they are from. */ serverName?: string }>()
 
 /** How far from a monument the camera stops, in metres. */
 const MONUMENT_DISTANCE = 220
 const DEEP_SEA_DISTANCES: Record<DeepSeaKind, number> = { island: 420, city: 330, ship: 130, entrance: 700, exit: 700 }
 const HISTORY = 40
+/** How far around the camera people see what happens on the server (m), and on phones, which have less to draw it with. */
+const LIVE_RADIUS = 400
+const LIVE_RADIUS_TOUCH = 200
 
 const root = useTemplateRef('root')
 const canvas = useTemplateRef('canvas')
@@ -198,10 +206,40 @@ watch(world, (info) => {
   if (pose) tools.navigation.pose = pose
 }, { flush: 'sync' })
 
+const live = useLive({
+  connection: () => props.connection,
+  isOnline: () => isOnline.value,
+  isAllowed: () => isAllowed('map_entities'),
+  isWanted: () => settings.live,
+  view: () => (world.value && step.value === 'ready' ? (tools?.liveView(isTouch ? LIVE_RADIUS_TOUCH : LIVE_RADIUS) ?? null) : null),
+})
+// Whether it comes from the server or from a recording.
+watch([scene, live.isShown], ([drawn, isShown]) => drawn && tools?.showLive(isShown ? live.feed : null))
+
 // ---------- Panels ----------
 
 const workspace = new Workspace(VIEWER)
 const { free: room, splits, target, picture, isFitted, isHidden, isNarrow } = workspace
+
+const demos = useDemos({
+  feed: live.feed,
+  hold: live.hold,
+  world,
+  serverName: () => props.serverName ?? '',
+  // Also while it waits, so a recording goes on when the page connects again.
+  isLive: () => live.status.value === 'on' || live.status.value === 'waiting',
+  camera: {
+    get: () => tools?.navigation.pose ?? null,
+    set: (pose) => {
+      if (isWalking.value) tools?.walk(false)
+      if (tools) tools.navigation.pose = pose
+    },
+    isTaken: () => isWalking.value || !!scene.value?.isOnItsWay,
+  },
+})
+// The list would cover it.
+watch(() => demos.isPlaying, (isOn) => isOn && isNarrow.value && workspace.close('demos'))
+
 const layer = useTemplateRef('layer')
 const observer = new ResizeObserver(([{ contentRect }]) => Object.assign(workspace.area, { width: contentRect.width, height: contentRect.height }))
 const isNoticeClosed = ref(false)
@@ -242,14 +280,15 @@ function goTo(monument: Monument) {
 
 const hasModels = computed(() => !!bundles.files.library.value)
 /** The same as in the Map Editor, but for what only a map that is being made has. Shift S and Shift D fly here. */
-const views = computed<View<'grid' | 'contours' | 'labels' | 'zones'>[]>(() => [
+const views = computed<View<'live' | 'grid' | 'contours' | 'labels' | 'zones'>[]>(() => [
+  { id: 'live', name: 'Live', key: 'Shift L', about: isAllowed('map_entities') ? 'Players, animals, vehicles, bases and loot around the camera, and what happens to them right now' : 'Your account doesn’t have the map_entities permission', isOff: !isAllowed('map_entities') },
   { id: 'grid', name: 'Map squares', about: 'The squares of the map in the game, A0 and so on' },
   { id: 'contours', name: 'Height lines', key: 'Shift H', about: 'Lines along places of the same height' },
   { id: 'labels', name: 'Monument names', key: 'Shift N', about: 'The names of monuments, over the map' },
   { id: 'zones', name: 'Volumes and triggers', key: 'Shift V', about: hasModels.value ? 'What nobody sees in the game, such as safe zones, radiation and no building' : 'Safe zones, radiation and other volumes are in Rust’s files. Open its folder under Models to see them', isOff: !hasModels.value },
 ])
 const groups = settingGroups({ graphics: settings, view: settings }, workspace, 'The Map Editor')
-const hints = computed(() => hintsFor(isWalking.value, isNoclip.value))
+const hints = computed(() => hintsFor(isWalking.value, isNoclip.value, demos.isPlaying))
 
 // ---------- The whole map from above, and kept views ----------
 
@@ -360,7 +399,7 @@ const toggleWalk = () => world.value && tools?.walk(!isWalking.value)
 const seeAll = () => world.value && (isAtDeepSea.value ? tools?.navigation.seeAll(DEEP_SEA.size, DEEP_SEA) : tools?.navigation.seeAll(world.value.size))
 
 /** What the keys open, as in the Map Editor. */
-const WINDOW_KEYS: Record<string, WindowId | undefined> = { h: 'places', c: 'clothes', ',': 'graphics', '?': 'keys' }
+const WINDOW_KEYS: Record<string, WindowId | undefined> = { h: 'places', r: 'demos', c: 'clothes', ',': 'graphics', '?': 'keys' }
 
 function onKey(event: KeyboardEvent) {
   const target = event.target as HTMLElement
@@ -406,6 +445,7 @@ function onKey(event: KeyboardEvent) {
     const { id, isOff } = views.value.find((x) => x.key === `Shift ${event.code.replace('Key', '')}`)!
     if (!isOff) settings[id] = !settings[id]
   }
+  else if (event.shiftKey && event.code === 'KeyR') void demos.toggleRecording()
   else if (WINDOW_KEYS[event.key]) workspace.toggle(WINDOW_KEYS[event.key]!)
   else return
   event.preventDefault()
@@ -525,6 +565,7 @@ function setHour(value: number) {
         <nav class="strip" aria-label="Panels" @click="letGo">
           <div class="open first">
             <button type="button" title="Monuments and other places (H)" :aria-pressed="workspace.isSeen('places')" @click="workspace.toggle('places')"><MapPin :size="18" />Places</button>
+            <button type="button" title="Record what happens and play it back (R)" :aria-pressed="workspace.isSeen('demos')" @click="workspace.toggle('demos')"><Clapperboard :size="18" />Demos<b v-if="demos.isRecording" title="Recording">{{ clock(demos.recordedTime) }}</b></button>
             <button v-if="!isTouch" type="button" title="The game’s own models, from the folder Rust is installed in" :aria-pressed="workspace.isSeen('models')" @click="workspace.toggle('models')"><Box :size="18" />Models</button>
             <button v-if="!isTouch" type="button" title="Clothes of the player (C)" :aria-pressed="workspace.isSeen('clothes')" @click="workspace.toggle('clothes')"><Shirt :size="18" />Clothes</button>
           </div>
@@ -540,7 +581,10 @@ function setHour(value: number) {
           <span v-if="stats">{{ stats.fps }} fps</span>
         </StatusLine>
         <ViewPanel v-if="popup === 'view'" v-model:is-fitted="isFitted" v-model:weather="settings.weather" :hour="hour" :views="views" :view="settings" :graphics="settings" :style="popupPlace" :kept="kept" :free="free" @update:hour="setHour" @close="popup = null" @keep="keepView" @go="goToView" @all="seeAll">
-          <template #note><p v-if="settings.zones && hasModels" class="note">Green is a safe zone, yellow is radiation, and nobody can build in pink. They don’t show while you walk.</p></template>
+          <template #note>
+            <p v-if="live.note.value" class="note" role="status">Live: {{ live.note.value }}</p>
+            <p v-if="settings.zones && hasModels" class="note">Green is a safe zone, yellow is radiation, and nobody can build in pink. They don’t show while you walk.</p>
+          </template>
           <template #time><label v-if="canFollowTime" class="check"><input v-model="settings.followServerTime" type="checkbox" /> Server time</label></template>
         </ViewPanel>
         <CameraPanel v-if="popup === 'camera'" :graphics="settings" :style="popupPlace" :is-walking="isWalking" @close="popup = null" />
@@ -555,7 +599,8 @@ function setHour(value: number) {
       <Compass v-else-if="world && graphics === 'ready'" ref="compass" :style="{ left: `${workspace.edge.value - 88 - (popup ? 263 : 0)}px`, top: `${isHidden ? 46 : room.y + 9}px` }" @look="(side) => tools?.navigation.lookTo(side)" />
       <button v-if="!isTouch && world && !hasModels && !bundleStep && !isHidden && !workspace.isSeen('models')" type="button" class="rust" :style="{ left: `${room.x + 10}px`, top: `${room.y + 10}px` }" @click="workspace.open('models')"><FolderOpen :size="14" /> Show Rust’s models</button>
       <MapNote ref="mapNote" :style="{ left: `${room.x + room.width / 2}px`, top: `${room.y + 14}px` }" />
-      <p v-if="isNarrow && status" class="toast" role="status" :style="{ left: `${room.x + room.width / 2}px`, bottom: `${workspace.area.height - room.y - room.height + 10}px` }">{{ status }}</p>
+      <DemoBar v-if="demos.isPlaying" :demos="demos" :map="canvas" :is-walking="isWalking" :style="{ left: `${room.x + room.width / 2}px`, width: `${room.width - 20}px`, bottom: `${workspace.area.height - room.y - room.height + 10}px` }" />
+      <p v-if="isNarrow && status && !demos.isPlaying" class="toast" role="status" :style="{ left: `${room.x + room.width / 2}px`, bottom: `${workspace.area.height - room.y - room.height + 10}px` }">{{ status }}</p>
       <LoadSteps v-if="showSteps" class="steps" :style="world ? { left: `${room.x + 10}px`, bottom: `${workspace.area.height - room.y - room.height + 10}px` } : { left: `${room.x + room.width / 2}px`, bottom: `${workspace.area.height - room.y - room.height / 2}px`, transform: 'translate(-50%, 50%)' }" :steps="steps" />
       <div v-if="graphics === 'missing'" class="blocked" :style="roomPlace">
         <h3>This browser can’t draw the map</h3>
@@ -577,6 +622,7 @@ function setHour(value: number) {
         <DockWindow id="models" title="Rust’s models" :workspace="workspace"><GameFiles :bundles="bundles" /></DockWindow>
         <DockWindow id="clothes" title="Clothes" hotkey="C" :workspace="workspace"><ClothingPanel :client="hasModels ? bundles.files.client.value : null" :state="player" /></DockWindow>
       </template>
+      <DockWindow id="demos" title="Demos" hotkey="R" :workspace="workspace"><DemosPanel :demos="demos" /></DockWindow>
       <DockWindow id="graphics" title="Settings" hotkey="," :workspace="workspace"><GraphicsPanel :groups="groups" :stats="stats"><CopyTimings v-if="stats" :settings="settings" :stats="stats" :history="history" /></GraphicsPanel></DockWindow>
       <DockWindow id="keys" title="Keys" hotkey="?" :workspace="workspace"><KeysPanel :groups="isTouch ? TOUCH_KEYS : MOUSE_KEYS" /></DockWindow>
       <span v-for="x in splits" :key="x.key" class="split" :class="{ flat: x.isFlat }" :style="{ left: `${x.box.x}px`, top: `${x.box.y}px`, width: `${x.box.width}px`, height: `${x.box.height}px` }" @pointerdown="split($event, x)" />

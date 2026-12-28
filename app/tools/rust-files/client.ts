@@ -321,6 +321,16 @@ export class AssetClient {
     return this.request(this.textures, { type: 'door', path })
   }
 
+  /** What a skin of a building block has under conditions. Null for what isn't one. */
+  skinParts(path: string) {
+    return this.request(this.textures, { type: 'skinParts', path })
+  }
+
+  /** The colors that things can be painted in. */
+  colorSets() {
+    return this.request(this.textures, { type: 'colorSets' })
+  }
+
   /** What a prefab's animators can play, or the clips in a file. */
   animations(path: string) {
     return this.request(this.textures, { type: 'animations', path })

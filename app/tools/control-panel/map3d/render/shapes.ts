@@ -233,7 +233,7 @@ export class Shapes {
         geometry.setAttribute('color', new THREE.BufferAttribute(group.colors, 4, true))
         geometry.setIndex(new THREE.BufferAttribute(group.indices, 1))
         geometries.push(geometry)
-        return { item: { matrix: IDENTITY, castShadows: false, mover: undefined }, geometry, materials: materials.get(group.material)!.material }
+        return { item: { matrix: IDENTITY, castShadows: items.some((x) => x.castShadows && x.materials.includes(group.material)), mover: undefined }, geometry, materials: materials.get(group.material)!.material }
       })
       return { parts: [...parts, ...apart.parts], drop }
     } catch (ex) {

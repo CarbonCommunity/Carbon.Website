@@ -4,7 +4,7 @@ import type { MapWorldInfo } from './world/map-data'
 const KEY = 'carbon-map-viewer-camera'
 
 /** Tells worlds apart. Nothing in it says which server it is. */
-export const worldKey = ({ size, seed, worldName, level }: MapWorldInfo) => [size, seed, worldName, level].join('|')
+export const worldKey = ({ size, seed, worldName, level }: Pick<MapWorldInfo, 'size' | 'seed' | 'worldName' | 'level'>) => [size, seed, worldName, level].join('|')
 
 /** Where the camera was left on the world that was open last. */
 export function loadCamera(world: string): Pose | null {

@@ -28,6 +28,36 @@
 		}
 	},
 	{
+		"key": "LiveMap",
+		"type": "LiveMapConfig",
+		"summary": "What happens around the camera of the 3D map, live.",
+		"fields": [
+			{
+				"key": "Enabled",
+				"type": "bool",
+				"summary": "Whether the 3D map of the panel can show what happens on the server as it happens.",
+				"default": true
+			},
+			{
+				"key": "MaxViewers",
+				"type": "int",
+				"summary": "Most people who watch at once, up to 32. The server does nothing for it while nobody does.",
+				"default": 10
+			},
+			{
+				"key": "MaxRadius",
+				"type": "float",
+				"summary": "How far around the camera things show at most, in meters.",
+				"default": 400
+			}
+		],
+		"default": {
+			"Enabled": true,
+			"MaxViewers": 10,
+			"MaxRadius": 400
+		}
+	},
+	{
 		"key": "BridgeServer",
 		"type": "ServerConfig",
 		"summary": "Where the panel listens and how many can connect.",

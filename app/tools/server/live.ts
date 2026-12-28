@@ -77,8 +77,25 @@ export interface LiveEntityRecord {
   parent: { id: number; place: LivePlace } | null
   scale: number
   person: LivePersonRecord | null
+  block: LiveBlock | null
   isDead: boolean
   isWounded: boolean
+}
+
+/** What there is to a building block besides its skin, which is the prefab that is shown. */
+export interface LiveBlock {
+  /** The places of the models that its skin has under conditions, of those that are there now. */
+  parts: number[]
+  /** Counted from 1, or 0 for a skin without colors. */
+  color: number
+  /** The soft side, then the hard one. Whether there is any is in the parts. */
+  wallpaper: [LiveWallpaper, LiveWallpaper] | null
+}
+
+export interface LiveWallpaper {
+  skin: string
+  /** Degrees. */
+  rotation: number
 }
 
 export interface LiveEffectRecord {
@@ -110,7 +127,7 @@ export type LiveRecord =
 /** In the order of the server's numbers. */
 const TYPES = ['start', 'refused', 'look', 'item', 'cellStart', 'cellDone', 'cellGone', 'entity', 'moved', 'walked', 'gone', 'effect', 'cost'] as const satisfies LiveRecord['type'][]
 
-const BITS = { parent: 1, scale: 2, person: 4, dead: 8, wounded: 16 }
+const BITS = { parent: 1, scale: 2, person: 4, dead: 8, wounded: 16, block: 32, wallpaper: 64 }
 const TURN = 32767
 
 const decoder = new TextDecoder()
@@ -136,6 +153,17 @@ export function readLive(message: Uint8Array, take: (record: LiveRecord) => void
     return decoder.decode(message.subarray(at, (at += length)))
   }
   const list = (length: number) => Array.from({ length }, int32)
+  const places = () => {
+    const out: number[] = []
+    for (const from of [0, 32]) for (let bits = uint32(), i = from; bits; bits >>>= 1, i++) if (bits & 1) out.push(i)
+    return out
+  }
+  const paper = (): LiveWallpaper => ({ skin: long().toString(), rotation: float() })
+  const block = (bits: number): LiveBlock | null => {
+    if (!(bits & (BITS.block | BITS.wallpaper))) return null
+    const [parts, color] = bits & BITS.block ? [places(), uint32()] : [[], 0]
+    return { parts, color, wallpaper: bits & BITS.wallpaper ? [paper(), paper()] : null }
+  }
 
   while (at < message.length) {
     const type = TYPES[byte()]
@@ -170,6 +198,7 @@ export function readLive(message: Uint8Array, take: (record: LiveRecord) => void
           parent: bits & BITS.parent ? { id: id(), place: place() } : null,
           scale: bits & BITS.scale ? float() : 1,
           person: bits & BITS.person ? { pose: pose(), name: text(), steamId: steamId(long()), held: int32(), worn: list(byte()) } : null,
+          block: block(bits),
           isDead: (bits & BITS.dead) !== 0,
           isWounded: (bits & BITS.wounded) !== 0,
         })
@@ -230,12 +259,13 @@ export class LiveRecordWriter {
         to.uint32(record.cell)
         break
       case 'entity': {
-        const { parent, scale, person } = record
+        const { parent, scale, person, block } = record
+        const hasParts = !!block && (block.parts.length > 0 || block.color > 0)
         this.id(record.id)
         to.uint32(record.cell)
         to.uint32(record.look)
         to.uint32(record.shown)
-        this.byte((parent ? BITS.parent : 0) | (scale !== 1 ? BITS.scale : 0) | (person ? BITS.person : 0) | (record.isDead ? BITS.dead : 0) | (record.isWounded ? BITS.wounded : 0))
+        this.byte((parent ? BITS.parent : 0) | (scale !== 1 ? BITS.scale : 0) | (person ? BITS.person : 0) | (record.isDead ? BITS.dead : 0) | (record.isWounded ? BITS.wounded : 0) | (hasParts ? BITS.block : 0) | (block?.wallpaper ? BITS.wallpaper : 0))
         to.uint32(record.flags)
         this.place(record.place)
         if (parent) {
@@ -250,6 +280,14 @@ export class LiveRecordWriter {
           to.int32(person.held)
           this.byte(person.worn.length)
           for (const item of person.worn) to.int32(item)
+        }
+        if (block && hasParts) {
+          for (const from of [0, 32]) to.uint32(block.parts.reduce((bits, i) => (i >= from && i < from + 32 ? bits | (1 << (i - from)) : bits), 0) >>> 0)
+          to.uint32(block.color)
+        }
+        for (const { skin, rotation } of block?.wallpaper ?? []) {
+          to.uint64(BigInt(skin))
+          to.float(rotation)
         }
         break
       }

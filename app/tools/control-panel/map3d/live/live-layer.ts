@@ -1,0 +1,355 @@
+import * as THREE from 'three'
+import { ENTITY_FLAGS, PROJECTILE } from '../../../server/live'
+import type { AssetClient } from '../../../rust-files/client'
+import { isDoorPath } from '../render/doors'
+import type { MapScene } from '../render/map-scene'
+import type { PlacedPrefabs } from '../render/placed-prefabs'
+import type { PropLoader } from '../render/prop-loader'
+import type { Shapes } from '../render/shapes'
+import { BlockParts } from './block-parts'
+import { LiveBoxes, matrixOf } from './boxes'
+import { Bullets } from './bullets'
+import { LiveClock } from './clock'
+import { lieDown, reachOf } from './kinds'
+import type { LiveEffect, LiveEntity, LiveFeed } from './live-feed'
+import { DUST, FLAME, markOf, Marks, SHOT } from './marks'
+import { LiveMovers } from './movers'
+import { Noises } from './noises'
+import { OnMap } from './on-map'
+import { OpenDoors } from './open-doors'
+import { LivePeople } from './people'
+import { Poses } from './poses'
+import { LiveStills } from './stills'
+
+/** Who draws something. 'map': the map has it already. */
+type Drawer = 'person' | 'mover' | 'door' | 'still' | 'map'
+
+interface Thing {
+  entity: LiveEntity
+  drawer: Drawer | null
+  /** Its key on the map, if that has it as well. */
+  key: number | null
+  /** It has no way to stand open. */
+  isStuck: boolean
+}
+
+/** What didn't move for this long goes to what stands still (ms). Animals go on in a moment, and things that were dropped don't. */
+const REST = 8000
+const REST_OF: Partial<Record<LiveEntity['look']['kind'], number>> = { animal: 30_000, npc: 30_000, vehicle: 15_000, item: 3000 }
+/** Whether they rest is looked at this often (ms). */
+const SETTLE_EVERY = 500
+/** So many new things a frame are put where they belong, and no more than fit in this much time (ms). Else a full base would hold up the picture. */
+const PLACE_TIME = 3
+/** Walls that came or went are in the way of who walks this much later (ms). */
+const SOLID_EVERY = 1200
+/** Fire gets another flame this often (ms), and so many fires have any, up to this far (m). */
+const FLAME_EVERY = 110
+const MOST_FIRES = 40
+const FIRE_RANGE = 200
+/** Puffs of what is destroyed are as large as it is, up to this (m). */
+const LARGEST_PUFF = 3
+
+/** What belongs to the game's files that are open now. */
+export interface LiveFiles {
+  client: AssetClient
+  loader: PropLoader
+  shapes: Shapes
+  placed: PlacedPrefabs
+}
+
+const position = new THREE.Vector3()
+const rotation = new THREE.Quaternion()
+
+/**
+ * Draws what a feed has: what is on the server around the camera, or was when it was recorded. Everything begins as something that
+ * stands still, which costs nothing, and is only drawn by itself while it moves. Whoever draws something goes on until the next one shows it.
+ */
+export class LiveLayer {
+  private readonly things = new Map<number, Thing>()
+  private readonly clock = new LiveClock()
+  private readonly poses = new Poses()
+  private readonly people: LivePeople
+  /** Of what stands still, and of what moves. */
+  private readonly boxes = [new LiveBoxes('Live boxes'), new LiveBoxes('Live boxes that move')] as const
+  private readonly bullets = new Bullets()
+  private readonly marks = new Marks()
+  private stills!: LiveStills
+  private movers!: LiveMovers
+  private doors: OpenDoors | null = null
+  private onMap: OnMap | null = null
+  private noises: Noises | null = null
+  /** What has to be looked at in the next frames, and whether the news about it came with others or by itself. */
+  private readonly waiting = new Set<number>()
+  private readonly swinging = new Set<number>()
+  /** What moved since the last frame, and wasn't on its way before. */
+  private readonly woken = new Set<number>()
+  private settled = 0
+  private flamed = 0
+  private solid = { version: 0, at: 0 }
+  private readonly stopListening: () => void
+
+  constructor(
+    private readonly scene: MapScene,
+    readonly feed: LiveFeed
+  ) {
+    this.people = new LivePeople(scene, this.poses)
+    for (const x of [this.boxes[0].group, this.boxes[1].group, this.bullets.mesh, this.marks.group]) scene.root.add(x)
+    this.setFiles(null)
+    this.stopListening = feed.listen({
+      onStart: this.startOver,
+      onAdded: this.add,
+      onChanged: this.change,
+      onMoved: this.move,
+      onGone: (entity, end) => {
+        if (end === 'destroyed') this.breakDown(entity)
+        this.remove(entity.id, end !== 'left')
+      },
+      onJump: this.jump,
+      onEffect: this.play,
+    })
+    scene.isExtraMoving = () => this.isMoving
+    for (const entity of feed.entities.values()) this.add(entity)
+  }
+
+  /** Something moves close enough to be looked at. */
+  private get isMoving() {
+    return this.people.isMoving || this.movers.isMoving || !!this.doors?.isMoving || this.bullets.isMoving || this.marks.isMoving
+  }
+
+  /** The game's files were opened or closed, or another map came: all of it is drawn anew. */
+  setFiles(files: LiveFiles | null) {
+    this.letGo()
+    const { scene, poses } = this
+    const parts = files && new BlockParts(files.client, this.arrangeAll)
+    const piecesOf = (entity: LiveEntity) => parts?.piecesOf(entity) ?? [{ path: entity.shown.path, at: null }]
+    this.stills = new LiveStills(scene, files?.loader ?? null, this.boxes[0], piecesOf, (id) => this.shown(id, 'still'))
+    this.movers = new LiveMovers(scene.root, poses, files?.shapes ?? null, this.boxes[1], () => scene.environment.movingShadows, piecesOf, (id) => this.shown(id, 'mover'))
+    this.people.setFiles(files?.client ?? null, files?.loader ?? null)
+    if (files) {
+      const noises = (this.noises = new Noises(files.client))
+      this.onMap = new OnMap(files.placed)
+      this.doors = new OpenDoors(scene, poses, files.client, files.shapes, noises.play, (id) => this.shown(id, 'door'), (id, isForGood) => {
+        const thing = this.things.get(id)
+        if (!thing) return
+        thing.isStuck ||= isForGood
+        // While it swung it was the one to draw it.
+        this.arrange(thing)
+      })
+      for (const path of files.placed.paths) this.onMap.add(files.placed.keysOf(path))
+    }
+    for (const [id, thing] of this.things) {
+      Object.assign(thing, { drawer: null, key: null, isStuck: false })
+      this.waiting.add(id)
+    }
+  }
+
+  /** What a skin is made of turned out. */
+  private readonly arrangeAll = (path: string) => {
+    for (const [id, { entity }] of this.things) if (entity.shown.path === path) this.waiting.add(id)
+  }
+
+  /** What the files gave goes back. */
+  private letGo() {
+    this.stills?.dispose()
+    this.movers?.dispose()
+    this.doors?.dispose()
+    this.onMap?.dispose()
+    this.noises?.dispose()
+    this.doors = this.onMap = this.noises = null
+  }
+
+  /** More of the map came, which can have what is drawn here already. */
+  onPlaced(keys: number[]) {
+    if (!this.onMap || !keys.length) return
+    this.onMap.add(keys)
+    for (const [id, thing] of this.things) if (thing.key === null && !thing.entity.person) this.waiting.add(id)
+  }
+
+  /** Whether a thing of the map is drawn here instead. */
+  isTaken(key: number) {
+    return this.onMap?.isHidden(key) ?? false
+  }
+
+  // What the feed tells. Nothing is drawn before the next frame.
+
+  private readonly startOver = () => {
+    for (const thing of this.things.values()) this.doors?.drop(thing.entity.id)
+    this.things.clear()
+    for (const x of [this.waiting, this.swinging, this.woken]) x.clear()
+    this.poses.clear()
+    this.stills.startOver()
+    this.movers.clear()
+    this.people.clear()
+    this.onMap?.clear()
+    this.bullets.clear()
+    this.marks.clear()
+  }
+
+  private readonly add = (entity: LiveEntity) => {
+    this.poses.put(entity, this.clock.stamp(), this.clock.interval)
+    this.things.set(entity.id, { entity, drawer: null, key: null, isStuck: false })
+    this.waiting.add(entity.id)
+    // What is on it was somewhere without it.
+    for (const child of this.poses.childrenOf(entity.id)) this.waiting.add(child)
+  }
+
+  private readonly change = (entity: LiveEntity) => {
+    if (this.poses.put(entity, this.clock.stamp(), this.clock.interval)) this.wake(entity.id)
+    this.waiting.add(entity.id)
+    this.swinging.add(entity.id)
+  }
+
+  private readonly move = (entity: LiveEntity) => {
+    this.poses.move(entity, this.clock.stamp(), this.clock.interval)
+    this.wake(entity.id)
+  }
+
+  /** What is on it moves as well. */
+  private wake(id: number, depth = 0) {
+    const thing = this.things.get(id)
+    if (thing && thing.drawer !== 'mover' && thing.drawer !== 'person') this.woken.add(id)
+    if (depth < 6) for (const child of this.poses.childrenOf(id)) this.wake(child, depth + 1)
+  }
+
+  private readonly jump = () => {
+    this.poses.settle()
+    for (const id of this.woken) {
+      this.poses.forgive(id)
+      this.waiting.add(id)
+    }
+    this.woken.clear()
+    this.swinging.clear()
+    this.bullets.clear()
+    this.marks.clear()
+  }
+
+  private remove(id: number, isGoneForGood: boolean) {
+    const thing = this.things.get(id)
+    if (!thing) return
+    this.things.delete(id)
+    this.poses.delete(id)
+    for (const child of this.poses.childrenOf(id)) this.waiting.add(child)
+    for (const x of [this.waiting, this.swinging, this.woken]) x.delete(id)
+    for (const x of [this.stills, this.movers, this.people, this.doors]) x?.drop(id)
+    if (thing.key === null) return
+    // The map goes on showing what only went out of sight.
+    if (isGoneForGood) this.onMap?.hide(thing.key)
+    else this.onMap?.show(thing.key)
+  }
+
+  private breakDown({ id, look, shown, person }: LiveEntity) {
+    const place = this.poses.at(id, this.clock.time)
+    const size = Math.min(LARGEST_PUFF, reachOf(shown))
+    if (person || look.kind === 'item' || !place || size < 0.2) return
+    const { x, y, z } = place.position
+    this.marks.add(DUST, { x, y: y + Math.max(0.2, shown.center.y), z }, size)
+  }
+
+  private readonly play = ({ look: { path }, kind, position, normal, scale }: LiveEffect) => {
+    const { camera, field } = this.scene
+    if (kind === PROJECTILE) {
+      this.bullets.add(position, normal, field?.heightAt(position.x, position.z) ?? -Infinity)
+      return this.marks.add(SHOT, position)
+    }
+    const look = markOf(path)
+    if (look) this.marks.add(look, position, Math.min(4, Math.max(0.25, scale || 1)))
+    void this.noises?.effect(path, position, camera)
+  }
+
+  /** Gives something to whoever has to draw it now. The one before goes on until that shows. */
+  private arrange(thing: Thing, isNews = false) {
+    const { entity } = thing
+    const { id } = entity
+    if (thing.key === null && !entity.person) thing.key = this.onMap?.find(entity) ?? null
+    const isOpen = !thing.isStuck && !!this.doors && (entity.flags & ENTITY_FLAGS.open) !== 0 && isDoorPath(entity.shown.path.toLowerCase())
+    const isShutting = !isOpen && !!this.doors?.shut(entity)
+    const before = thing.drawer
+    const next = (thing.drawer = entity.person ? 'person' : isOpen || isShutting ? 'door' : !this.rests(entity) ? 'mover' : thing.key !== null && this.onMap!.isThere(thing.key, entity) ? 'map' : 'still')
+    if (entity.person) return this.people.put(entity)
+    if (next === 'door') {
+      if (isOpen) this.doors!.open(entity, isNews && before !== null)
+    } else if (next === 'mover') this.movers.put(entity)
+    else if (next === 'still') this.putStill(thing)
+    else this.onMap!.show(thing.key!, () => this.shown(id, 'map'))
+  }
+
+  private putStill({ entity, key }: Thing) {
+    const place = this.poses.restOf(entity.id)
+    if (!place) return
+    position.copy(place.position)
+    rotation.copy(place.rotation)
+    lieDown(entity.shown, position, rotation)
+    const isElsewhere = this.movers.has(entity.id) || !!this.doors?.has(entity.id) || (key !== null && !this.onMap!.isHidden(key))
+    this.stills.put(entity, matrixOf({ position, rotation }, entity.scale), isElsewhere)
+  }
+
+  private rests({ id, look: { kind } }: LiveEntity) {
+    // Rockets and grenades hardly ever lie still.
+    if (kind === 'danger') return false
+    return this.clock.time - this.poses.movedAt(id) > (REST_OF[kind] ?? REST)
+  }
+
+  /** Whoever else had it lets go. */
+  private shown(id: number, by: Drawer) {
+    const thing = this.things.get(id)
+    if (!thing || thing.drawer !== by) return
+    if (by !== 'still') this.stills.drop(id)
+    if (by !== 'mover') this.movers.drop(id)
+    if (by !== 'door') this.doors?.drop(id)
+    if (by !== 'map' && thing.key !== null) this.onMap?.hide(thing.key)
+  }
+
+  update(seconds: number) {
+    const { scene, clock } = this
+    const { camera, field } = scene
+    const time = clock.step(seconds)
+    const now = performance.now()
+    for (const id of this.woken) this.waiting.add(id)
+    this.woken.clear()
+    if (now - this.settled > SETTLE_EVERY) {
+      this.settled = now
+      for (const id of this.movers.ids()) {
+        const thing = this.things.get(id)
+        if (thing?.drawer === 'mover' && this.rests(thing.entity)) this.waiting.add(id)
+      }
+    }
+    for (const id of this.waiting) {
+      this.waiting.delete(id)
+      const thing = this.things.get(id)
+      if (thing) this.arrange(thing, this.swinging.delete(id))
+      if (performance.now() - now > PLACE_TIME) break
+    }
+    this.people.update(seconds, time, clock.interval)
+    this.movers.update(time, camera)
+    this.doors?.update(seconds, time)
+    this.stills.update()
+    this.onMap?.update()
+    for (const x of this.boxes) x.update()
+    if (now - this.flamed > FLAME_EVERY) this.burn(now)
+    this.bullets.update(seconds, camera, (x, z) => field?.heightAt(x, z) ?? -Infinity)
+    this.marks.update(seconds)
+    this.noises?.update(camera)
+    if (!scene.walking || this.solid.version === this.stills.version || now - this.solid.at < SOLID_EVERY) return
+    this.solid = { version: this.stills.version, at: now }
+    scene.refreshCollision()
+  }
+
+  private burn(now: number) {
+    this.flamed = now
+    const { position: eye } = this.scene.camera
+    let left = MOST_FIRES
+    for (const { x, y, z } of this.movers.burning.values()) {
+      if (Math.hypot(x - eye.x, y - eye.y, -z - eye.z) > FIRE_RANGE) continue
+      if (!left--) break
+      this.marks.add(FLAME, { x: x + (Math.random() - 0.5) * 0.5, y: y + Math.random() * 0.5, z: z + (Math.random() - 0.5) * 0.5 }, 0.5 + Math.random() * 0.6)
+    }
+  }
+
+  dispose() {
+    this.stopListening()
+    this.scene.isExtraMoving = () => false
+    this.letGo()
+    this.people.dispose()
+    for (const x of [...this.boxes, this.bullets, this.marks]) x.dispose()
+  }
+}

@@ -1,0 +1,8 @@
+/* NPCs, and people who sleep: there are many, and nobody looks for them. */
+.map-other-player.quiet {
+  padding: 0 5px;
+  border-bottom: 0;
+  background: rgb(20 21 17 / 0.55);
+  color: var(--muted);
+  font-size: 11px;
+}
