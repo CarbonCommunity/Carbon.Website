@@ -225,7 +225,7 @@ export class LiveFeed {
 /** The same in everything but its place, and how a person stands. */
 function isAlike(a: LiveEntity, b: LiveEntity) {
   if (a.cell !== b.cell || a.look !== b.look || a.shown !== b.shown || a.flags !== b.flags || a.scale !== b.scale || a.isDead !== b.isDead || a.isWounded !== b.isWounded) return false
-  const rest = ({ parent, person, block }: LiveEntity) => (parent || person || block ? JSON.stringify([parent, person && { ...person, pose: null }, block]) : '')
+  const rest = ({ parent, person, block, damage }: LiveEntity) => (parent || person || block || damage ? JSON.stringify([parent, person && { ...person, pose: null }, block, damage]) : '')
   return rest(a) === rest(b)
 }
 

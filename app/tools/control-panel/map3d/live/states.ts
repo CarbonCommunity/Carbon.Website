@@ -1,5 +1,5 @@
 import type { AssetClient } from '../../../rust-files/client'
-import { type EntityLooks, withState } from '../../../rust-files/entity-state'
+import { damageBits, type EntityLooks, withState } from '../../../rust-files/entity-state'
 import type { LiveEntity } from './live-feed'
 
 /** What this isn't known of shows the way it is stored after this long, until it is (ms). */
@@ -7,7 +7,7 @@ const PATIENCE = 1500
 /** These have nothing that is switched on and off, and there are the most of them. */
 const PLAIN = new Set<LiveEntity['look']['kind']>(['player', 'npc', 'animal', 'item', 'corpse', 'resource'])
 
-/** Which prefab something looks like with the flags it has: lamps that are lit, ovens with a fire in them, helicopters with their engine on. */
+/** Which prefab something looks like with the flags it has: lamps that are lit, ovens with a fire in them, helicopters with their engine on, or on fire. */
 export class EntityStates {
   private readonly looks = new Map<string, EntityLooks | null>()
   private readonly asked = new Map<string, number>()
@@ -32,7 +32,7 @@ export class EntityStates {
   pathOf(entity: LiveEntity) {
     const { path } = entity.shown
     const looks = this.looksOf(entity)
-    return looks ? withState(path, entity.flags & looks.used) : path
+    return looks ? withState(path, entity.flags & looks.used, entity.damage ? damageBits(looks.damage, entity.damage) : 0) : path
   }
 
   /** Whether it looks the way the map shows it, which knows nothing of entities. */
