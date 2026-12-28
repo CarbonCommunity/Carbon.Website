@@ -26,6 +26,8 @@ const INSTANCE_THRESHOLD = 3
 /** ...except big ones, which would take thousands of draws of a few instances each: only from this many on. */
 const BIG_PREFAB = 60
 const BIG_THRESHOLD = 30
+/** What a server has there comes and goes one by one, which only takes placing when it's instanced. Not for whole ships. */
+const MOST_LIVE_ITEMS = 400
 const CONCURRENCY = 6
 /** With room in the memory more load at once, one for this many bytes: what is on its way isn't counted yet. */
 const ROOM_FOR_ONE = 64 * 1024 * 1024
@@ -165,6 +167,7 @@ const IDENTITY = new THREE.Matrix4().elements
 interface StreamGroup {
   /** Prefab path, or null for a level scene (whose template is known up front). */
   path: string | null
+  isLive: boolean
   template: TemplateData | null
   instanced: boolean
   missing: boolean
@@ -947,6 +950,8 @@ export class PropLoader implements PathResources {
   // --- editing ---------------------------------------------------------------------------------
 
   private readonly byPath = new Map<string, StreamGroup>()
+  /** What a server has there right now, apart from what the map has of the same prefabs. */
+  private readonly live = new Map<string, StreamGroup>()
   /** Earlier groups of a prefab that came in several parts. */
   private readonly twins = new Map<string, StreamGroup[]>()
 
@@ -978,8 +983,8 @@ export class PropLoader implements PathResources {
   }
 
   /** The same, or it only has what can't be seen, like walls and volumes. */
-  isUnseen(path: string) {
-    const group = this.byPath.get(path)
+  isUnseen(path: string, isLive = false) {
+    const group = (isLive ? this.live : this.byPath).get(path)
     return !!group && (group.missing || (!!group.template && group.template.items.length + group.template.refs.length + group.template.lights.length === 0))
   }
 
@@ -990,8 +995,8 @@ export class PropLoader implements PathResources {
   }
 
   /** Whether what a prefab draws is known, and that it draws something. */
-  isSeen(path: string) {
-    return !!this.byPath.get(path)?.template && !this.isUnseen(path)
+  isSeen(path: string, isLive = false) {
+    return !!(isLive ? this.live : this.byPath).get(path)?.template && !this.isUnseen(path, isLive)
   }
 
   /** How many prefabs have nothing to draw, as far as is known. */
@@ -1005,20 +1010,22 @@ export class PropLoader implements PathResources {
 
   /**
    * Replaces what a prefab has in some stream cells. What was there stays until the new content shows, and
-   * the promise resolves then.
+   * the promise resolves then. With `isLive` it's about what a server has there right now, which the map's own stays out of.
    */
-  async setPlacements(path: string, cells: Map<number, Placement[]>): Promise<void> {
-    let group = this.byPath.get(path)
+  async setPlacements(path: string, cells: Map<number, Placement[]>, isLive = false): Promise<void> {
+    const known = isLive ? this.live : this.byPath
+    let group = known.get(path)
     if (!group) {
-      group = this.createGroup(path)
-      this.byPath.set(path, group)
+      group = this.createGroup(path, isLive)
+      known.set(path, group)
     }
+    const twins = isLive ? [] : (this.twins.get(path) ?? [])
     const old: Chunk[] = []
     const added: Chunk[] = []
     const seeds: Chunk[] = []
     const position = new THREE.Vector3()
     for (const [home, placements] of cells) {
-      for (const one of [group, ...(this.twins.get(path) ?? [])]) {
+      for (const one of [group, ...twins]) {
         old.push(...(one.homes.get(home) ?? []))
         one.homes.delete(home)
       }
@@ -1039,7 +1046,7 @@ export class PropLoader implements PathResources {
       const gone = new Set(old)
       // What was still being read may have turned into its parts since.
       for (const home of cells.keys()) {
-        for (const one of [group, ...(this.twins.get(path) ?? [])]) {
+        for (const one of [group, ...twins]) {
           const list = one.homes.get(home)
           for (const chunk of list ?? []) if (chunk.from && gone.has(chunk.from)) gone.add(chunk)
           if (list) one.homes.set(home, list.filter((x) => !gone.has(x)))
@@ -1093,8 +1100,8 @@ export class PropLoader implements PathResources {
     this.planDirty = true
   }
 
-  private createGroup(path: string | null): StreamGroup {
-    return { path, template: null, instanced: false, version: 0, missing: false, busy: false, seeds: [], seen: [], known: 0, buried: 0, nearest: new Array(TIERS).fill(Infinity), homes: new Map(), isSettled: false }
+  private createGroup(path: string | null, isLive = false): StreamGroup {
+    return { path, isLive, template: null, instanced: false, version: 0, missing: false, busy: false, seeds: [], seen: [], known: 0, buried: 0, nearest: new Array(TIERS).fill(Infinity), homes: new Map(), isSettled: false }
   }
 
   private createChunk(group: StreamGroup, home = 0): Chunk {
@@ -1159,7 +1166,7 @@ export class PropLoader implements PathResources {
     const count = group.seeds.reduce((sum, seed) => sum + seed.placements.length, 0)
     if (!group.isSettled) {
       group.isSettled = true
-      group.instanced = count >= (template.items.length > BIG_PREFAB ? BIG_THRESHOLD : INSTANCE_THRESHOLD)
+      group.instanced = group.isLive ? template.items.length <= MOST_LIVE_ITEMS : count >= (template.items.length > BIG_PREFAB ? BIG_THRESHOLD : INSTANCE_THRESHOLD)
     }
     const sub = (items: RenderItem[]): TemplateData => ({ name: template.name, items, shadows: [], refs: [], colliders: [], volumes: [], lights: [] })
     // What moves is drawn elsewhere.

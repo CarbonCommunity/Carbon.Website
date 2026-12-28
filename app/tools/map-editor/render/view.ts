@@ -694,7 +694,7 @@ export class EditorView {
     return this.scene.walking
   }
 
-  /** On foot from the middle of the view, or back to looking from above. */
+  /** On foot from below the camera, or back to looking from above. */
   walk(isOn: boolean) {
     if (isOn === this.scene.walking || !this.document) return
     if (isOn) {

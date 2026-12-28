@@ -13,11 +13,24 @@ export interface OtherPlayer {
   steamId?: string
   /** Short names of what they wear. */
   worn: string[]
+  /** What else there is to say about them, after the name. */
+  state?: string
+  /** The name only shows close by, and doesn't stand out. */
+  isQuiet?: boolean
 }
 
 /** Where someone is: on foot, or in the air where their camera is. */
 export interface PlayerPlace extends Movement {
   isFlying: boolean
+  /** Asleep, hurt or dead: on the back, or face down. */
+  lies?: 'back' | 'front'
+}
+
+export interface CrowdSettings {
+  /** Their places are smooth already, and come with every frame. */
+  isSmooth?: boolean
+  /** So many have a body, those closest by. The others are plain. */
+  mostBodies?: number
 }
 
 /** Someone this close would only be in the way: whoever joins looks from the same spot at first (m). */
@@ -28,10 +41,21 @@ const SEEN = 1500
 /** They come a few times a second. How fast the body gets to the newest one, and from how far away it doesn't walk there (m). */
 const CATCH_UP = 10
 const JUMP = 300
+/** Of those who come every frame nobody is this much farther in the next one, unless they were put there (m). */
+const LEAP = 8
 /** Someone who isn't heard of for this long while moving has their page in the background, and stands still (ms). */
 const SILENT = 1000
 /** Names tell how far away someone is from here on (m). */
 const FAR = 100
+/** Quiet names show up to here (m). */
+const QUIET = 60
+/** Who has a body is looked at this often (ms), and nobody loses it before this many others are closer. */
+const CHOOSE_EVERY = 500
+const SPARE_BODIES = 6
+/** Hips above the feet, half of how thick someone is, and how much higher or lower than them the ground below someone who lies may be (m). */
+const HIPS = 0.9
+const HALF_BODY = 0.13
+const UNEVEN = 0.7
 /** The name is this high above the feet (m). */
 const ABOVE = 2.15
 
@@ -47,6 +71,8 @@ interface Someone {
   motion: PlayerMotion | null
   worn: string
   asked: number
+  away: number
+  lies: PlayerPlace['lies']
 }
 
 /** The others who are on the same map, each with a body and a name over it. */
@@ -68,7 +94,8 @@ export class OtherPlayers {
   constructor(
     private readonly root: THREE.Object3D,
     private readonly container: () => HTMLElement,
-    private readonly shadows: () => MovingShadows
+    private readonly shadows: () => MovingShadows,
+    private readonly settings: CrowdSettings = {}
   ) {}
 
   /** Nobody is in the pictures that are made of the map. */
@@ -92,7 +119,9 @@ export class OtherPlayers {
       const known = this.all.get(player.id) ?? this.add(player)
       known.player = player
       known.tag.firstChild!.textContent = player.name
-      void this.load(known)
+      known.tag.classList.toggle('quiet', !!player.isQuiet)
+      // Else whoever is close enough gets one soon.
+      if (!this.settings.mostBodies || known.worn) void this.load(known)
     }
   }
 
@@ -110,6 +139,8 @@ export class OtherPlayers {
     const group = new THREE.Group()
     group.name = 'Other player'
     group.visible = false
+    // So they tip over the way they face.
+    group.rotation.order = 'YXZ'
     const plain = new THREE.Group()
     const material = new THREE.MeshStandardMaterial({ color: player.color, roughness: 0.8 })
     plain.add(new THREE.Mesh(this.shape, material), new THREE.Mesh(this.head, material), new THREE.Mesh(this.eyes, this.dark))
@@ -122,7 +153,7 @@ export class OtherPlayers {
     const far = document.createElement('small')
     tag.append(document.createElement('span'), far)
     this.container().append(tag)
-    const someone: Someone = { player, group, plain, tag, far, now: null, body: null, motion: null, worn: '', asked: 0 }
+    const someone: Someone = { player, group, plain, tag, far, now: null, body: null, motion: null, worn: '', asked: 0, away: Infinity, lies: undefined }
     this.all.set(player.id, someone)
     return someone
   }
@@ -142,12 +173,36 @@ export class OtherPlayers {
     this.clear()
     this.client = client
     this.loader = loader
-    for (const x of this.all.values()) void this.load(x)
+    this.chosen = 0
+    if (!this.settings.mostBodies) for (const x of this.all.values()) void this.load(x)
+  }
+
+  private chosen = 0
+  private isDressing = false
+  /** The same for everybody. */
+  private moves: ReturnType<AssetClient['moves']> | null = null
+
+  /** Those closest by get a body. */
+  private choose(most: number) {
+    const now = performance.now()
+    if (!this.loader || now - this.chosen < CHOOSE_EVERY) return
+    this.chosen = now
+    const near = [...this.all].sort(([, a], [, b]) => a.away - b.away)
+    for (const [, x] of near.slice(most + SPARE_BODIES)) if (x.worn) this.letGo(x)
+    void this.dress(near.slice(0, most).filter(([, x]) => x.away < SEEN))
+  }
+
+  /** One after the other: what someone wears is all over the game's files, and dozens at once would keep everything else from being read. */
+  private async dress(people: [number, Someone][]) {
+    if (this.isDressing) return
+    this.isDressing = true
+    for (const [id, x] of people) if (this.all.get(id) === x) await this.load(x)
+    this.isDressing = false
   }
 
   /** Lets go of everything that came from the game's files. */
   clear() {
-    this.client = this.loader = null
+    this.client = this.loader = this.moves = null
     for (const x of this.all.values()) this.letGo(x)
   }
 
@@ -171,7 +226,7 @@ export class OtherPlayers {
     const current = ++x.asked
     const isStale = () => current !== x.asked || loader !== this.loader
     try {
-      const [data, clips] = await Promise.all([client.figure({ steamId, clothing }), client.moves()])
+      const [data, clips] = await Promise.all([client.figure({ steamId, clothing }), (this.moves ??= client.moves())])
       if (isStale()) return
       const body = await build(data, loader)
       if (isStale()) return body.release()
@@ -188,6 +243,7 @@ export class OtherPlayers {
       this.movedAt = performance.now()
     } catch {
       // The plain one stays.
+      if (!isStale()) this.moves = null
     }
   }
 
@@ -195,25 +251,29 @@ export class OtherPlayers {
 
   update(dt: number, camera: THREE.PerspectiveCamera, groundAt: (x: number, y: number, z: number) => number | null) {
     if (!this.all.size) return
+    if (this.settings.mostBodies) this.choose(this.settings.mostBodies)
     const { clientWidth: width, clientHeight: height } = this.container()
     for (const [id, x] of this.all) {
       let place = this.places.get(id)
       if (!place) continue
-      if (performance.now() - this.heard.get(id)! > SILENT) place = { ...place, vx: 0, vy: 0, vz: 0 }
+      if (!this.settings.isSmooth && performance.now() - this.heard.get(id)! > SILENT) place = { ...place, vx: 0, vy: 0, vz: 0 }
       this.follow(x, place, dt)
       const now = x.now!
-      const away = Math.hypot(camera.position.x - now.x, camera.position.y - now.y - now.eyes, -camera.position.z - now.z)
+      const away = (x.away = Math.hypot(camera.position.x - now.x, camera.position.y - now.y - now.eyes, -camera.position.z - now.z))
       const isDrawn = !this.isHidden && away > TOO_CLOSE && away < SEEN
       x.group.visible = isDrawn
       if (isDrawn) this.pose(x, now, away, dt, groundAt)
       else if (x.body) this.shadows().remove(x.body.whole)
-      this.at.set(now.x, now.y + ABOVE, -now.z).project(camera)
-      const isInFront = !this.isHidden && this.at.x > -1 && this.at.x < 1 && this.at.y > -1 && this.at.y < 1 && away > TOO_CLOSE && this.isAhead(camera, now)
+      const { name, state, isQuiet } = x.player
+      const hasName = !!name && (!isQuiet || away < QUIET)
+      if (hasName) this.at.set(now.x, now.y + (now.lies ? 0.5 : ABOVE), -now.z).project(camera)
+      const isInFront = hasName && !this.isHidden && this.at.x > -1 && this.at.x < 1 && this.at.y > -1 && this.at.y < 1 && away > TOO_CLOSE && this.isAhead(camera, now)
       x.tag.hidden = !isInFront
       if (!isInFront) continue
       x.tag.style.transform = `translate(${Math.round((this.at.x * 0.5 + 0.5) * width)}px, ${Math.round((0.5 - this.at.y * 0.5) * height)}px) translate(-50%, -100%)`
       const far = away < FAR ? '' : away < 1000 ? `${Math.round(away / 10) * 10} m` : `${(away / 1000).toFixed(1)} km`
-      if (x.far.textContent !== far) x.far.textContent = far
+      const more = [state, far].filter(Boolean).join(', ')
+      if (x.far.textContent !== more) x.far.textContent = more
     }
   }
 
@@ -225,6 +285,11 @@ export class OtherPlayers {
 
   private follow(x: Someone, place: PlayerPlace, dt: number) {
     const last = x.now
+    if (last && this.settings.isSmooth) {
+      if (Math.hypot(last.x - place.x, last.y - place.y, last.z - place.z) > LEAP) x.motion?.place(place.yaw)
+      x.now = place
+      return
+    }
     if (!last || Math.hypot(last.x - place.x, last.y - place.y, last.z - place.z) > JUMP) {
       x.now = { ...place }
       x.motion?.place(place.yaw)
@@ -244,6 +309,12 @@ export class OtherPlayers {
 
   private pose(x: Someone, now: PlayerPlace, away: number, dt: number, groundAt: (x: number, y: number, z: number) => number | null) {
     const { body, motion, group } = x
+    if (now.lies) return this.lay(x, now, now.lies, groundAt)
+    if (x.lies) {
+      x.lies = undefined
+      group.rotation.x = 0
+      motion?.place(now.yaw)
+    }
     if (!body || !motion) {
       group.position.set(now.x, now.y, now.z)
       group.rotation.y = now.yaw
@@ -261,6 +332,29 @@ export class OtherPlayers {
     }
     const { x: atX, y, z } = group.position
     this.shadows().move(body.whole, this.at.set(atX, y + MIDDLE, -z), REACH)
+  }
+
+  /** On the ground, along the way it goes there. Bodies have no clip for it here, so they lie as they would stand. */
+  private lay(x: Someone, now: PlayerPlace, lies: 'back' | 'front', groundAt: (x: number, y: number, z: number) => number | null) {
+    const { body, motion, group } = x
+    if (body && motion && (!body.isPosed || x.lies !== lies)) {
+      motion.place(now.yaw)
+      motion.update(0, { ...now, vx: 0, vy: 0, vz: 0, pitch: 0, airTime: 0, isDucking: false, isJumping: false, isOnLadder: false, isSwimming: false }, null)
+      pose(body.bones, motion.rotations, motion.positions)
+      body.isPosed = true
+    }
+    x.lies = lies
+    // To the head.
+    const side = lies === 'back' ? -1 : 1
+    const [sin, cos] = [Math.sin(now.yaw) * side, Math.cos(now.yaw) * side]
+    const ends = [1, -1].map((end) => groundAt(now.x + sin * end * HIPS, now.y, now.z + cos * end * HIPS))
+    const isKnown = ends.every((height) => height !== null && Math.abs(height - now.y) < UNEVEN)
+    const slope = isKnown ? Math.atan2(ends[0]! - ends[1]!, HIPS * 2) : 0
+    group.rotation.set(side * (Math.PI / 2 - slope), now.yaw, 0)
+    const along = Math.cos(slope) * HIPS
+    const middle = isKnown ? (ends[0]! + ends[1]!) / 2 : now.y
+    group.position.set(now.x - sin * along, middle + HALF_BODY - Math.sin(slope) * HIPS, now.z - cos * along)
+    if (body) this.shadows().move(body.whole, this.at.set(now.x, now.y, -now.z), REACH)
   }
 
   dispose() {

@@ -235,6 +235,27 @@ c.webpanel.loadcfg
 
 The **Entities** page lists everything in the world, on a map with `map_view`. Pick the folder Rust is installed in there to see the real models in 3D (Steam's client and Ferrite clients both work), and change or remove it under **Settings**. On an older Carbon the page can only search, with 200 results at most.
 
+## See what happens on the map
+
+The 3D map under **Map** shows your server as it is right now: players and NPCs with their clothes, animals, vehicles, bases, loot, shots and explosions. Turn it on and off with **Live** under **View**, or with Shift L.
+
+- It takes `map_entities`. Real players only show with `players_view`, and that goes for their bodies and shots too.
+- Only what is around the camera comes over, so go close to see more. The server does nothing for it while nobody watches, and **View** says how much of a server frame it takes.
+- With the folder Rust is installed in picked, you see the real models. Without it, things are plain boxes.
+- Animals and vehicles don't move their legs, wheels and rotors, and what players hold in their hands doesn't show.
+
+Three settings in `carbon/config.webpanel.json` limit it, under `LiveMap`: `Enabled`, `MaxViewers` for how many people can watch at once, and `MaxRadius` for how far around the camera it goes.
+
+### Record a demo
+
+**Demos** records what happens on the live map, to play it back later. Press **Record** there or Shift R, and again to stop. A demo has a time line, plays slower or faster, and can follow the camera of whoever recorded it.
+
+Demos stay in the browser you recorded them in. Download one to keep it or to give it to someone, who opens it on their own map with **Open a file**. A demo only has what was around the camera while it was recorded.
+
+::: warning Demos hold data of your players
+Their names, Steam IDs and where they were are in the file. Think about who you give it to.
+:::
+
 `files_view` and `files_edit` are for the **Files** page, further down. `files_view` opens every text file of the server, with the passwords and keys that are in them. `files_edit` changes, makes, moves and deletes files, and needs `files_view` too. Accounts and groups you already had start without them.
 
 `players_ip` shows the addresses of your players. Give it only to people who need them. Without it, addresses in the console show as `hidden`. Older versions of Carbon still show them there, to everyone with `console_view`.

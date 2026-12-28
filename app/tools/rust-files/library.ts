@@ -1,4 +1,6 @@
 import { readAmbience } from './ambience'
+import { COLOR_SETS, type ColorSets, readColorSets } from './building/colors'
+import { readSkinParts, type SkinParts } from './building/skin-parts'
 import { readClimate } from './climate'
 import { readFootsteps } from './footsteps'
 import type { AssetFile, AssetObject, AssetSource, ResolvedAsset } from './asset-source'
@@ -110,6 +112,8 @@ export interface SplatLook {
 }
 
 const CLASS_MONOBEHAVIOUR = 114
+const CONTENT_BUNDLE = 'shared/content.bundle'
+const ITEM_SKINS = 'assets/skins.asset'
 const BIOMES = ['Arid', 'Temperate', 'Tundra', 'Arctic', 'Jungle']
 
 const rgba = (c: any): [number, number, number, number] => [c?.r ?? 1, c?.g ?? 1, c?.b ?? 1, c?.a ?? 1]
@@ -324,6 +328,51 @@ export abstract class AssetLibrary {
     const named = await Promise.all(clips.map(async (x) => ({ ...x, name: await this.clipName(x.key) })))
     // Some animators still name clips the game no longer comes with.
     return named.filter((x) => x.name)
+  }
+
+  /** What a skin of a building block has under conditions. Null for what isn't one. */
+  async skinParts(path: string): Promise<SkinParts | null> {
+    const found = await this.prefabRoot(path.toLowerCase())
+    return found && readSkinParts(this.db, found.file, found.root, (guid) => this.prefabNamed(guid))
+  }
+
+  private colors: Promise<ColorSets> | null = null
+
+  /** The colors that things can be painted in. */
+  colorSets(): Promise<ColorSets> {
+    this.colors ??= (async () => {
+      const found = await this.assetAt(COLOR_SETS)
+      return found ? readColorSets(found.file, found.info) : {}
+    })()
+    this.colors.catch(() => (this.colors = null))
+    return this.colors
+  }
+
+  private itemSkins: Promise<{ file: AssetFile; paths: Map<string, string> } | null> | null = null
+
+  /** A skin that is part of the game, like most wallpaper: which materials it has, and in place of which. Null for one from Steam's workshop. */
+  async itemSkin(id: string): Promise<{ replaced: (AssetKey | null)[]; materials: (AssetKey | null)[] } | null> {
+    this.itemSkins ??= (async () => {
+      const found = await this.assetAt(ITEM_SKINS)
+      return found && { file: found.file, paths: new Map<string, string>(((await found.file.read(found.info)).skins ?? []).map((x: any) => [String(x.id), x.name])) }
+    })()
+    this.itemSkins.catch(() => (this.itemSkins = null))
+    const path = (await this.itemSkins)?.paths.get(id)
+    const skin = path ? await this.assetAt(path) : null
+    const { Skinnable: target, Materials: own = [] } = skin ? await skin.file.read(skin.info) : {}
+    const skinnable = skin && target ? await this.db.resolve(skin.file, target) : null
+    if (!skin || !skinnable) return null
+    const keyOf = async (file: AssetFile, pointer: any) => {
+      const found = await this.db.resolve(file, pointer)
+      return found && assetKey(found.file, found.info.pathID)
+    }
+    const { Groups: groups = [] } = await skinnable.file.read(skinnable.info)
+    return { replaced: await Promise.all(groups.map((x: any) => keyOf(skinnable.file, x.Material))), materials: await Promise.all(own.map((x: any) => keyOf(skin.file, x))) }
+  }
+
+  private async assetAt(path: string) {
+    const key = await this.containerAsset(CONTENT_BUNDLE, path)
+    return key ? this.db.resolveKey(key) : null
   }
 
   /** How a door, gate or hatch opens and closes. Null for what doesn't. */

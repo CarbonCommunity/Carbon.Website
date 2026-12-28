@@ -6,7 +6,7 @@ import { usePanel } from '../panel'
 
 const Map3D = lazy(() => import('../map3d/Map3D.vue'))
 
-const { session, can } = usePanel()
+const { entry, session, can } = usePanel()
 const hasFlat = computed(() => can('map_view'))
 const has3D = computed(() => can('map_terrain'))
 /** The kind of map that was looked at last, on any server. */
@@ -33,7 +33,7 @@ function show(isIn3D: boolean) {
       <span class="small-text extra-words">{{ is3D ? 'The terrain to fly and walk through.' : 'Players and places, live.' }}</span>
     </div>
     <div class="view">
-      <Map3D v-if="is3D" :connection="session.link" :permissions="session.data.permissions ?? undefined" />
+      <Map3D v-if="is3D" :connection="session.link" :server-name="entry.saved.CachedHostname" :permissions="session.data.permissions ?? undefined" />
       <ServerMap v-else :key="session.data.visit" />
     </div>
   </div>

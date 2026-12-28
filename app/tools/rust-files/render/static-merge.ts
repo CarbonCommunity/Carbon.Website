@@ -234,7 +234,7 @@ export function mergeStatic(input: MergeInput): MergedGroup[] {
       }
       const table = remap
       for (let s = 0; s < mesh.submeshes.length; s++) {
-        const materialKey = item.materials[Math.min(s, item.materials.length - 1)]
+        const materialKey = item.materials[s]
         if (!materialKey || !valid.has(materialKey)) {
           continue
         }

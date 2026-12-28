@@ -28,6 +28,8 @@ export interface PlacedDoor {
   position: readonly [number, number, number]
   /** The way the game shows it, which may only be known later. */
   matrix: () => THREE.Matrix4
+  /** Something else draws it right now, the way it is on the server. */
+  isTaken?: () => boolean
 }
 
 export const isDoorPath = (path: string) => NAMES.test(path.slice(path.lastIndexOf('/')))
@@ -112,6 +114,7 @@ export class Doors {
     let found: Doors['aimed'] = null
     for (const door of this.near) {
       const { path, position: [x, y, z] } = door
+      if (door.isTaken?.()) continue
       const far = Math.hypot(x - this.ray.origin.x, y - this.ray.origin.y, z - this.ray.origin.z)
       if (far > REACH + LARGEST * MOST_SCALE) continue
       const matrix = door.matrix()

@@ -11,6 +11,8 @@ export class PlacedPrefabs {
   private readonly byPath = new Map<string, number[]>()
   private count = 0
   private lifted = new Set<number>()
+  /** Who wants what out of the picture. */
+  private readonly wishes = new Map<string, Set<number>>()
 
   constructor(
     private readonly scene: MapScene,
@@ -74,12 +76,13 @@ export class PlacedPrefabs {
     return this.loader.cellOf(x, z)
   }
 
-  /** Takes these out of the picture while something else draws them, and puts all others back. Resolves once that shows. */
-  async lift(wanted: Iterable<number>) {
+  /** Takes these out of the picture while something else (`by`) draws them, and puts all others it had back. Resolves once that shows. */
+  async lift(wanted: Iterable<number>, by = 'doors') {
     // The map went away meanwhile, or another one came.
     if (this.scene.loader !== this.loader) return
+    this.wishes.set(by, new Set(wanted))
     const before = this.lifted
-    const now = (this.lifted = new Set(wanted))
+    const now = (this.lifted = new Set([...this.wishes.values()].flatMap((x) => [...x])))
     const changed = new Map<string, Set<number>>()
     for (const key of new Set([...before, ...now])) {
       if (before.has(key) === now.has(key)) continue

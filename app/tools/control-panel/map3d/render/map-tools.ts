@@ -4,6 +4,9 @@ import { gridOf } from '../world/places'
 import { Doors, isDoorPath, type PlacedDoor } from './doors'
 import { GroundLines } from './ground-lines'
 import type { FlySettings } from './fly-motion'
+import type { LiveFeed } from '../live/live-feed'
+import { LiveLayer } from '../live/live-layer'
+import { viewpointOf } from '../live/viewpoint'
 import type { MapScene } from './map-scene'
 import { Navigation } from './navigation'
 import { PlacedPrefabs } from './placed-prefabs'
@@ -17,8 +20,6 @@ const ZONE_TIME = 2000
 const ZONE_WORK = 1.5
 /** The place under the pointer is told this often (ms). */
 const SPOT_TIME = 80
-/** Up to this far above the ground, walking begins where the camera is (m). From higher up that would be a long fall. */
-const LOW = 12
 
 export interface Spot {
   position: Vec3
@@ -46,6 +47,8 @@ export class MapTools {
   private shapes: Shapes | null = null
   private doors: Doors | null = null
   private zones: ZoneLayer | null = null
+  /** What is on the server right now, while it's shown. */
+  private live: LiveLayer | null = null
   private isZonesDirty = false
   /** They are worked out a little every frame. */
   private zoning: Generator<void, void> | null = null
@@ -96,12 +99,34 @@ export class MapTools {
     return { x: camera.position.x, y: camera.position.y, z: -camera.position.z, heading: Math.atan2(this.looking.x, -this.looking.z) }
   }
 
+  /** Draws what a feed has, or nothing of that kind anymore. */
+  showLive(feed: LiveFeed | null) {
+    if (this.live?.feed === feed) return
+    this.live?.dispose()
+    this.live = feed && new LiveLayer(this.scene, feed)
+    this.bringLive()
+  }
+
+  /** The place what is live should be around, for a server that sends so far around it (m). Null while there is no map. */
+  liveView(radius: number) {
+    const { field, camera } = this.scene
+    if (!field) return null
+    const { x, y, z } = camera.position
+    const ahead = camera.getWorldDirection(this.looking)
+    return { ...viewpointOf({ x, y, z: -z }, { x: ahead.x, y: ahead.y, z: -ahead.z }, radius, (x, z) => field.surfaceAt(x, z)), radius }
+  }
+
+  private bringLive() {
+    const { loader, placed, shapes, scene: { client } } = this
+    this.live?.setFiles(loader && placed && shapes && client ? { client, loader, placed, shapes } : null)
+  }
+
   private drawLines() {
     this.lines.draw(this.size, this.settings.grid && this.size ? gridOf(this.size).square : 0, this.settings.contours)
   }
 
   walk(isOn: boolean) {
-    this.navigation.walk(isOn, !isOn || this.navigation.height < LOW)
+    this.navigation.walk(isOn)
   }
 
   /** Opens or closes the door in front. */
@@ -121,7 +146,11 @@ export class MapTools {
     const { scene } = this
     if (scene.loader !== this.loader) this.changeLoader()
     const added = this.placed?.update() ?? []
-    if (added.length) this.isZonesDirty = true
+    if (added.length) {
+      this.isZonesDirty = true
+      this.live?.onPlaced(added)
+    }
+    this.live?.update(seconds)
     this.updateDoors(seconds, added)
     this.updateZones()
     scene.camera.getWorldDirection(this.looking)
@@ -140,9 +169,11 @@ export class MapTools {
     if (!loader || !client) return
     this.placed = new PlacedPrefabs(this.scene, loader)
     this.shapes = new Shapes(client, () => this.scene.loader)
+    this.bringLive()
   }
 
   private clear() {
+    this.live?.setFiles(null)
     this.doors?.dispose()
     this.zones?.dispose()
     this.zoning = null
@@ -154,7 +185,7 @@ export class MapTools {
     const doors: PlacedDoor[] = []
     for (const key of keys) {
       const path = placed.pathOf(key)
-      if (isDoorPath(path)) doors.push({ key, path, position: placed.positionOf(key), matrix: () => placed.matrixOf(key) })
+      if (isDoorPath(path)) doors.push({ key, path, position: placed.positionOf(key), matrix: () => placed.matrixOf(key), isTaken: () => this.live?.isTaken(key) ?? false })
     }
     return doors
   }
@@ -217,6 +248,7 @@ export class MapTools {
   }
 
   dispose() {
+    this.showLive(null)
     this.clear()
     this.navigation.dispose()
     this.scene.onFrame = null

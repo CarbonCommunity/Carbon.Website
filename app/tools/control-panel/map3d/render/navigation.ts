@@ -343,23 +343,19 @@ export class Navigation {
     return new THREE.Vector3((x / flat) * 0.02, 1, (z / flat) * 0.02 || 0.02)
   }
 
-  /** On foot from the middle of the view, or from where the camera is. Ends where it got to. */
-  walk(isOn: boolean, isHere = true) {
+  /** On foot from below the camera. Ends where it got to. */
+  walk(isOn: boolean) {
     if (isOn === this.scene.walking) return
     this.rest()
     this.fly.stop()
     if (isOn) this.settle()
-    this.scene.setWalking(isOn, isHere)
+    this.scene.setWalking(isOn, true)
     if (isOn) return
     this.stayAbove()
     this.settle()
   }
 
-  /** How far the camera is above the ground or the sea, in metres. */
-  get height() {
-    return this.heightAt(this.scene.camera.position)
-  }
-
+  /** How far something is above the ground or the sea, in metres. */
   private heightAt({ x, y, z }: THREE.Vector3) {
     const { field } = this.scene
     return field ? y - field.surfaceAt(x, -z) : 50

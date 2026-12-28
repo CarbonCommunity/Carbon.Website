@@ -233,7 +233,7 @@ export class Shapes {
         geometry.setAttribute('color', new THREE.BufferAttribute(group.colors, 4, true))
         geometry.setIndex(new THREE.BufferAttribute(group.indices, 1))
         geometries.push(geometry)
-        return { item: { matrix: IDENTITY, castShadows: false, mover: undefined }, geometry, materials: materials.get(group.material)!.material }
+        return { item: { matrix: IDENTITY, castShadows: items.some((x) => x.castShadows && x.materials.includes(group.material)), mover: undefined }, geometry, materials: materials.get(group.material)!.material }
       })
       return { parts: [...parts, ...apart.parts], drop }
     } catch (ex) {
@@ -250,7 +250,7 @@ export class Shapes {
     const parts = items.flatMap((item) => {
       const mesh = meshes.get(item.mesh)
       if (!mesh) return []
-      const list = mesh.submeshes.map((_, i) => materials.get(item.materials[Math.min(i, item.materials.length - 1)] ?? '')?.material)
+      const list = mesh.submeshes.map((_, i) => materials.get(item.materials[i] ?? '')?.material)
       return list.some(Boolean) ? [{ item, mesh, geometry: this.geometry(item.mesh, mesh, isInstanced && isMirrored(item.matrix)), materials: list.map((x) => x ?? NOTHING) }] : []
     })
     let isHeld = true

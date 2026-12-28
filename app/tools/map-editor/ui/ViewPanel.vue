@@ -3,11 +3,11 @@ import { Bookmark, MapPinned, Plus } from '@lucide/vue'
 import { onMounted, useTemplateRef } from 'vue'
 import type { WeatherId } from '../../rust-files/climate'
 import RangeField from './RangeField.vue'
-import { FAR_ZONES, showZones, type View, type ViewId, ZONES_SHOWN, zonesShown } from './views'
+import { FAR_ZONES, type ServerViewId, showZones, type View, ZONES_SHOWN, zonesShown } from './views'
 import WeatherField from './WeatherField.vue'
 
 /** What the map shows, in one small panel below its button. */
-defineProps<{ views: View[]; view: Partial<Record<ViewId, boolean>> & { zoneRange: number; fog: boolean; /** Left out where nothing can be selected. */ pickedZones?: boolean }; graphics: { environmentVolumes: boolean }; /** Switches the dark in tunnels. */ darkKey?: string; /** Views that are kept, by their numbers, and the next free number. */ kept: Record<string, unknown>; free: number }>()
+defineProps<{ views: View<ServerViewId>[]; view: Partial<Record<ServerViewId, boolean>> & { zoneRange: number; fog: boolean; /** Left out where nothing can be selected. */ pickedZones?: boolean }; graphics: { environmentVolumes: boolean }; /** Switches the dark in tunnels. */ darkKey?: string; /** Views that are kept, by their numbers, and the next free number. */ kept: Record<string, unknown>; free: number }>()
 /** The map ends where the panels begin. */
 const isFitted = defineModel<boolean>('isFitted', { required: true })
 const hour = defineModel<number>('hour', { required: true })

@@ -1,7 +1,9 @@
 /** Something to show on the map or not. The 3D map of the Control Panel has some of the same ones. */
 export type ViewId = 'grid' | 'contours' | 'labels' | 'notes' | 'growth' | 'spawns' | 'zones' | 'water' | 'motion'
+/** Only a server has something that happens. */
+export type ServerViewId = ViewId | 'live'
 
-export interface View<Id extends ViewId = ViewId> {
+export interface View<Id extends ServerViewId = ViewId> {
   id: Id
   name: string
   /** As people read it: "Shift S". */
