@@ -506,6 +506,7 @@
   "Where to look first": "先看看这些地方",
   "Which plugin slows the server down?": "哪个插件拖慢了服务器？",
   "While the server runs, the file is locked. Stop the server to open it in another program.": "服务器运行时，这个文件是锁定的。要用其他程序打开它，请先停止服务器。",
+  "While you walk around, press 1 for the building plan and 2 for the hammer, or turn the mouse wheel.": "步行时，按 1 拿建筑蓝图，按 2 拿锤子，也可以滚动鼠标滚轮。",
   "Who it is assigned to": "分配给了谁",
   "Whoever has the browser open can delete files on your server's disk with it. The fourth argument keeps people in a folder, but it isn't a safe limit: it only checks that the path contains that text. Check the player before you call `Open`.": "打开了文件浏览器的人，可以用它删除你服务器磁盘上的文件。第四个参数会把人限制在一个文件夹里，但它并不是可靠的限制：它只检查路径是否包含那段文字。调用 `Open` 之前，请先检查玩家的身份。",
   "Wipe blueprints too": "连蓝图一起清除",

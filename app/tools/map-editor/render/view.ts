@@ -1437,10 +1437,18 @@ export class EditorView {
     this.readout.show(`${Math.round((anchor.facing + 360) % 360)}°`, here.x, here.y, 1)
   }
 
-  /** With Shift the wheel turns what is about to be placed, with Ctrl it makes it larger or smaller. */
+  /** With Shift the wheel turns what is about to be placed, with Ctrl it makes it larger or smaller. On foot it goes from the building plan to the hammer and back. */
   private readonly onWheel = (event: WheelEvent) => {
     const { place, snap, tool } = this.editor
     const isSize = event.ctrlKey || event.metaKey
+    if (this.isWalking && this.builder.isActive && !event.shiftKey) {
+      event.preventDefault()
+      event.stopImmediatePropagation()
+      const { state, wheel } = this.editor.build
+      // Each way has its own, as a touchpad tells of one move many times.
+      if (event.deltaY && !wheel.value) state.mode = event.deltaY > 0 ? 'hammer' : 'plan'
+      return
+    }
     if (this.builder.isPlanning && event.shiftKey && !this.isFlying) {
       event.preventDefault()
       event.stopImmediatePropagation()

@@ -506,6 +506,7 @@
   "Where to look first": "Где искать сначала",
   "Which plugin slows the server down?": "Какой плагин замедляет сервер?",
   "While the server runs, the file is locked. Stop the server to open it in another program.": "Пока сервер работает, файл заблокирован. Остановите сервер, чтобы открыть его в другой программе.",
+  "While you walk around, press 1 for the building plan and 2 for the hammer, or turn the mouse wheel.": "Пока вы ходите по карте, нажмите 1, чтобы взять план постройки, и 2, чтобы взять киянку, или крутите колесо мыши.",
   "Who it is assigned to": "Кому он назначен",
   "Whoever has the browser open can delete files on your server's disk with it. The fourth argument keeps people in a folder, but it isn't a safe limit: it only checks that the path contains that text. Check the player before you call `Open`.": "Тот, у кого открыто это окно, может удалять файлы на диске вашего сервера. Четвёртый аргумент удерживает человека в папке, но это ненадёжное ограничение: он лишь проверяет, что путь содержит этот текст. Проверьте игрока, прежде чем вызывать `Open`.",
   "Wipe blueprints too": "Вайп чертежей",

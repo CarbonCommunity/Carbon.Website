@@ -97,6 +97,8 @@ To find them again, look in the **Hierarchy** (H). What you put on the map is at
 
 **Hammer** changes blocks that are there: click one to give it the material you picked, or right click it to turn it or take it away.
 
+While you walk around, press 1 for the building plan and 2 for the hammer, or turn the mouse wheel.
+
 **Upkeep per day** shows what a tool cupboard asks for to keep the base you select, or the one you built on last. It goes by the game's own rules, for up to four players.
 
 ### Use bases from CopyPaste

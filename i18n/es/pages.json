@@ -506,6 +506,7 @@
   "Where to look first": "Dónde mirar primero",
   "Which plugin slows the server down?": "¿Qué plugin hace lento el servidor?",
   "While the server runs, the file is locked. Stop the server to open it in another program.": "Mientras el servidor está en marcha, el archivo está bloqueado. Para el servidor si quieres abrirlo en otro programa.",
+  "While you walk around, press 1 for the building plan and 2 for the hammer, or turn the mouse wheel.": "Mientras caminas, pulsa 1 para el plano de construcción y 2 para el martillo, o gira la rueda del ratón.",
   "Who it is assigned to": "A quién está asignado",
   "Whoever has the browser open can delete files on your server's disk with it. The fourth argument keeps people in a folder, but it isn't a safe limit: it only checks that the path contains that text. Check the player before you call `Open`.": "Quien tenga abierto el explorador puede borrar con él archivos del disco de tu servidor. El cuarto argumento mantiene a la gente en una carpeta, pero no es un límite seguro: solo comprueba que la ruta contenga ese texto. Comprueba quién es el jugador antes de llamar a `Open`.",
   "Wipe blueprints too": "Borra también los planos",
