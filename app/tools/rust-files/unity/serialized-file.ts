@@ -32,9 +32,12 @@ export type RangeReader = (offset: number, length: number) => Promise<Uint8Array
 
 /** Files at or below this size are read into memory whole (scene files are read densely). */
 const PRELOAD_LIMIT = 40 * 1024 * 1024
-const PAGE_SIZE = 2 * 1024 * 1024
+/** Most objects have less than 100 bytes and lie all over a file of gigabytes: with 2 MB pages, a map read 40 times what it needed. */
+const PAGE_SIZE = 64 * 1024
+/** From this size on an object is read by itself. */
+const LARGE = 256 * 1024
 /** Pages kept in memory, over all files of a worker. */
-const MAX_PAGES = 48
+const MAX_PAGES = 1536
 
 /** Every reader's cached pages, least recently used first, with how to drop each. */
 const recentPages = new Map<Promise<Uint8Array>, () => void>()
@@ -51,7 +54,7 @@ function keepPage(page: Promise<Uint8Array>, drop: () => void) {
 
 /**
  * Serves reads of a large file through fixed-size pages, so walking thousands of small,
- * neighbouring objects (a prefab's GameObjects/Transforms) costs a few big reads instead of thousands.
+ * neighbouring objects (a prefab's GameObjects/Transforms) costs a few reads instead of thousands.
  */
 class PagedReader {
   private readonly pages = new Map<number, Promise<Uint8Array>>()
@@ -62,7 +65,7 @@ class PagedReader {
   ) {}
 
   async read(offset: number, length: number): Promise<Uint8Array> {
-    if (length > PAGE_SIZE / 2) {
+    if (length > LARGE) {
       return this.readRange(offset, length)
     }
     const first = Math.floor(offset / PAGE_SIZE)
@@ -74,8 +77,9 @@ class PagedReader {
     }
     const out = new Uint8Array(length)
     let written = 0
+    const pages = await Promise.all(Array.from({ length: last - first + 1 }, (_, i) => this.page(first + i)))
     for (let p = first; p <= last; p++) {
-      const page = await this.page(p)
+      const page = pages[p - first]!
       const start = Math.max(0, offset - p * PAGE_SIZE)
       const end = Math.min(page.length, offset + length - p * PAGE_SIZE)
       out.set(page.subarray(start, end), written)

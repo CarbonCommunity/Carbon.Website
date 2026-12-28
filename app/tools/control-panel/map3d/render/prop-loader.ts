@@ -93,8 +93,14 @@ const ALL_FILL = 0.6
 const ALL_KEEP = 0.85
 /** What isn't near the camera waits as if it were this much farther away (m), once more for each finer tier. */
 const ALL_PAD = 20_000
-/** Reading what the prefabs are made of is about this part of the wait. */
-const ALL_READING = 0.15
+/** Reading what the prefabs are made of is about this part of the wait, and what is far away the next one. The rest is for the detail around the camera. */
+const ALL_READING = 0.1
+const ALL_FAR = 0.65
+/** More always turns up on the way: so many are counted on top of what is known to be left, far away and near, or the bar would run ahead. */
+const ALL_MORE = 2000
+const NEAR_MORE = 200
+/** What is on its way may fill the memory up to here for a scene, or while people wait. */
+const PATIENT_FILL = 0.97
 /** With this much in use and more to come, it won't fit. */
 const STAGE_FULL = 0.9
 /** With this much of it in use, how much all of a stage takes can be guessed from what is there, and this many times the budget is surely too much. */
@@ -924,6 +930,11 @@ export class PropLoader implements PathResources {
   private allFrom = 0
   private toRead = Infinity
   private allPart = 0
+  /** What counts as wanted changed so often, and the last plan that is through knows of so many of them. */
+  private wanted = 0
+  private planned = 0
+  /** How much was loaded once all that is far away was in. */
+  private nearFrom = 0
 
   private get takesFar() {
     return this.isTakingAll && !this.isAllFull
@@ -935,7 +946,8 @@ export class PropLoader implements PathResources {
     this.isAllFull = this.isAllSharp = false
     this.allFrom = this.stats.loaded
     this.toRead = Infinity
-    this.allPart = 0
+    this.allPart = this.nearFrom = 0
+    this.wanted++
     this.planDirty = true
     this.planTime = -Infinity
   }
@@ -944,6 +956,7 @@ export class PropLoader implements PathResources {
   finishAll() {
     if (!this.isTakingAll) return
     this.isTakingAll = false
+    this.wanted++
     let more = 0
     for (const [id, { asked, size }] of this.textureLevels) {
       if (asked < this.textureSize && size >= asked) more += (this.textureSizes.get(id) ?? 0) * ((this.textureSize / asked) ** 2 - 1)
@@ -964,10 +977,36 @@ export class PropLoader implements PathResources {
     const kinds = this.byPath.size
     const read = this.isListed && kinds && this.toRead < Infinity ? 1 - Math.min(1, this.toRead / kinds) : 0
     const done = this.stats.loaded - this.allFrom
-    const left = this.waiting + this.inFlight
-    const loaded = read < 1 ? 0 : !this.isTakingAll ? 1 : Math.max(done / Math.max(1, done + left), Math.min(1, this.used / (this.memoryBudget * ALL_FILL)))
-    this.allPart = Math.max(this.allPart, read * ALL_READING + loaded * (1 - ALL_READING))
+    const { left } = this
+    if (this.takesFar) {
+      const loaded = read * Math.max(done / (done + left + ALL_MORE), Math.min(1, this.used / (this.memoryBudget * ALL_FILL)))
+      this.allPart = Math.max(this.allPart, read * ALL_READING + loaded * ALL_FAR)
+    } else if (!this.isUnplanned) {
+      this.nearFrom ||= this.stats.loaded
+      const near = this.stats.loaded - this.nearFrom
+      this.allPart = Math.max(this.allPart, ALL_READING + ALL_FAR + (1 - ALL_READING - ALL_FAR) * (this.isBusy ? near / (near + left + NEAR_MORE) : 1))
+    }
     return this.allPart
+  }
+
+  /** What `left` says is from before. */
+  get isUnplanned() {
+    return !this.isListed || this.planned < this.wanted
+  }
+
+  /** There are prefabs of which nobody knows yet what they are made of. */
+  get isReading() {
+    return this.toRead > 0
+  }
+
+  /** Goes up with everything that comes in. */
+  get gained() {
+    return this.stats.loaded - (this.toRead < Infinity ? this.toRead : 0)
+  }
+
+  /** How much is on its way or about to be. */
+  get left() {
+    return this.waiting + this.inFlight
   }
 
   /** Something is on its way, textures included, or it isn't known yet whether there is more. */
@@ -1644,6 +1683,7 @@ export class PropLoader implements PathResources {
   private *plan(camera: THREE.Vector3, frustum: THREE.Frustum, now: number): Generator<void, void> {
     this.planDirty = false
     this.planTime = now
+    const { wanted } = this
     this.planCamera.copy(camera)
     // As far as it got when it was at `camera`: it may jump while this goes on.
     const { travelled } = this
@@ -1759,6 +1799,7 @@ export class PropLoader implements PathResources {
     }
     this.cursor = 0
     this.toRead = unread.size
+    this.planned = wanted
     this.pump()
     if (this.inFlight === 0 && this.waiting === 0) {
       this.settle()
@@ -1897,7 +1938,7 @@ export class PropLoader implements PathResources {
   }
 
   private get concurrency() {
-    const room = this.memoryBudget * (this.stage ? 0.97 : TIGHT) - this.used
+    const room = this.memoryBudget * (this.stage || this.isPatient ? PATIENT_FILL : TIGHT) - this.used
     return room < 0 ? CONCURRENCY_TIGHT : Math.min(CONCURRENCY_MOST, Math.max(CONCURRENCY, Math.floor(room / ROOM_FOR_ONE)))
   }
 
@@ -1917,12 +1958,13 @@ export class PropLoader implements PathResources {
     if (this.takesFar && this.used >= this.memoryBudget * ALL_FILL) {
       // The next plan goes on with what is near.
       this.isAllFull = this.planDirty = true
+      this.wanted++
       this.queue = []
       this.copies = []
       this.merges = []
       this.cursor = this.copyCursor = this.mergeCursor = 0
     }
-    const isTight = !this.stage && this.used > this.memoryBudget * TIGHT
+    const isTight = !this.stage && !this.isPatient && this.used > this.memoryBudget * TIGHT
     while (this.copying < (isTight ? CONCURRENCY : this.stage || this.isPatient ? STAGE_COPIES : COPIES) && this.copyCursor < this.copies.length) {
       const chunk = this.copies[this.copyCursor++]
       if (chunk.state === 'pending') {
