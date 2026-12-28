@@ -10,6 +10,10 @@ Each tool has one window (`src/windows.ts`), at the same address as on the site.
 
 A tool must not import anything that reaches `app/lib/page.ts`, as that needs Nuxt.
 
+## Languages
+
+The app has the same languages as the site, picked in the bar at the top. Like the site, it is built once for each: `dist/page` is English, `dist/languages/<language>` has the files that differ, and `main-<language>.js` is the app itself. `src/start.ts` opens the one from `language.json` in the app's folder in AppData. Picking another one restarts the app the way an update does, with the same windows. A corrected translation comes to the app with its next release. [How translations work](../README.md#translations).
+
 ## Connecting to servers
 
 Unlike a browser, the app may open unencrypted connections (`ws://`), so the Control Panel gets to servers directly without the relay or a certificate.

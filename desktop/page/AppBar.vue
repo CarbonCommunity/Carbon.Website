@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import Rotor from '@/shell/Rotor.vue'
+import LanguageMenu from '@/shell/LanguageMenu.vue'
 import SteamButton from '@/shell/SteamButton.vue'
 import type { ToolId } from '@/tools/map-editor/model/desktop'
 import { PAGES } from './tool'
@@ -28,6 +29,7 @@ const version = computed(() => {
       <a v-for="x in tools" :key="x.id" :href="x.path" :aria-current="x.id === current ? 'page' : undefined">{{ x.name }}</a>
     </nav>
     <button v-if="version" type="button" class="version" :class="{ new: update?.state !== 'none' }" :aria-expanded="isUpdateOpen" @click="isUpdateOpen = !isUpdateOpen">{{ version }}</button>
+    <LanguageMenu />
     <SteamButton :aria-current="current === 'steam' ? 'page' : undefined" />
   </header>
 </template>
@@ -105,6 +107,27 @@ nav [aria-current] {
 }
 
 /* As the other links in this bar, which is lower than the site's. */
+.language :deep(details) {
+  align-items: stretch;
+}
+
+.language :deep(summary) {
+  height: auto;
+  padding: 0 10px;
+  border: 0;
+  color: var(--muted);
+  font-size: 13px;
+}
+
+.language :deep(summary):hover {
+  background: var(--raised);
+  color: var(--text);
+}
+
+.language :deep(.menu) {
+  top: 100%;
+}
+
 .steam-button {
   height: auto;
   margin-right: -12px;

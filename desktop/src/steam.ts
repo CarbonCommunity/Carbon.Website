@@ -2,6 +2,7 @@ import { randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { ipcMain, net, shell } from 'electron'
+import { locale } from '../../app/lib/languages'
 import type { SignedIn, SteamAnswer } from '../../app/tools/map-editor/model/desktop'
 import { bringUp, senderOf } from './windows'
 
@@ -147,7 +148,7 @@ export async function nameOf(id: string) {
 }
 
 const pageOf = (title: string, text: string) => `<!DOCTYPE html>
-<html lang="en">
+<html lang="${locale}">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width">
 <title>${title}</title>

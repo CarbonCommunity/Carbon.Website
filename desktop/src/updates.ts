@@ -1,7 +1,9 @@
 import { readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { app, ipcMain } from 'electron'
+import { app, dialog, ipcMain } from 'electron'
+import { isLanguage, type Language, language } from '../../app/lib/languages'
 import type { AppUpdate, ToolId, Waits, Work } from '../../app/tools/map-editor/model/desktop'
+import { writeLanguage } from './language'
 import { CantWrite, clean, isNewer, newest, prepare, putInPlace, type Release } from './portable'
 import { isTool, openTools, senderOf, tellAll, windowOf } from './windows'
 
@@ -18,8 +20,10 @@ export const isRelease = app.isPackaged && app.getVersion() !== '0.0.0'
 
 /** The version that is downloaded and only has to be put in place. */
 let ready = ''
-/** Set once the app closes for the new version, until it is closed or somebody decides to stay. */
+/** Set once the app closes for the new version or another language, until it is closed or somebody decides to stay. */
 let isRestarting = false
+/** What it opens in after that, when somebody picked another one. */
+let newLanguage: Language | null = null
 let update: AppUpdate | null = null
 /** The newer version, once there is one. */
 let found: Release | null = null
@@ -80,13 +84,23 @@ function tell(change: Partial<AppUpdate>) {
 export function stay() {
   if (!isRestarting) return
   isRestarting = false
+  newLanguage = null
   rmSync(note(), { force: true })
   if (update) tell({ isLeaving: false, left: UNUSED })
 }
 
-/** Installs the new version if that is why the app closes. Gives whether it is. */
+/** Starts again if that is why the app closes: in the new version, or in another language. Gives whether it is. */
 export function installIfAsked() {
   if (!isRestarting) return false
+  if (newLanguage) {
+    try {
+      writeLanguage(newLanguage)
+    } catch {
+      // Then it stays as it is.
+    }
+  }
+  // Putting a new version in place starts the app, too.
+  if (!ready) app.relaunch({ args: [...process.argv.slice(1).filter((x) => x.startsWith('--') || !app.isPackaged).filter((x) => x !== '--updated'), '--updated'] })
   app.quit()
   return true
 }
@@ -115,19 +129,37 @@ function keep(id: ToolId) {
 }
 
 const PROBLEMS: Partial<Record<ToolId, string>> = {
-  'map-editor': 'The newest changes to your map couldn’t be kept on this computer. Save it with Ctrl S, then update.',
-  'layout-designer': 'Your layouts couldn’t be saved. Save them as a file in the Layout Designer, then update.',
-  'control-panel': 'Some files you changed aren’t saved on the server yet. Save or close them in the Control Panel, then update.',
+  'map-editor': 'The newest changes to your map couldn’t be kept on this computer. Save it with Ctrl S, then try again.',
+  'layout-designer': 'Your layouts couldn’t be saved. Save them as a file in the Layout Designer, then try again.',
+  'control-panel': 'Some files you changed aren’t saved on the server yet. Save or close them in the Control Panel, then try again.',
 }
 
 async function restart() {
   if (!ready || !update || update.isLeaving) return
   tell({ isLeaving: true, problem: '' })
+  const problem = await closeAll()
+  if (problem) tell({ isLeaving: false, left: AGAIN, problem })
+}
+
+let isChanging = false
+async function changeLanguage(id: Language) {
+  if (id === language || isChanging || isRestarting || update?.isLeaving) return
+  isChanging = true
+  newLanguage = id
+  const problem = await closeAll()
+  isChanging = false
+  if (!problem) return
+  newLanguage = null
+  dialog.showMessageBoxSync({ type: 'warning', message: 'The language didn’t change yet', detail: problem })
+}
+
+/** Closes all windows, to open them again after a restart. Gives why that isn't possible now. */
+async function closeAll(): Promise<string> {
   // All of them first: once a window is closed, there is no way back.
   const tools = openTools()
   const kept = await Promise.all(tools.map(keep))
   const failed = tools.find((_x, i) => !kept[i])
-  if (failed) return tell({ isLeaving: false, left: AGAIN, problem: PROBLEMS[failed] ?? 'Something isn’t saved yet.' })
+  if (failed) return PROBLEMS[failed] ?? 'Something isn’t saved yet.'
   try {
     writeFileSync(note(), JSON.stringify({ version: ready, tools } satisfies Restart))
   } catch {
@@ -141,8 +173,9 @@ async function restart() {
     const isClosed = new Promise<void>((resolve) => window.once('closed', resolve))
     window.close()
     while (isRestarting && windowOf(id) === window) await Promise.race([isClosed, new Promise((resolve) => setTimeout(resolve, 100))])
-    if (!isRestarting) return
+    if (!isRestarting) break
   }
+  return ''
 }
 
 let last = Date.now()
@@ -233,6 +266,7 @@ export function startUpdates() {
     const id = openTools().find((x) => windowOf(x) === senderOf(event))
     if (id && isWaiting(work?.waits)) noteWork(() => works.set(id, { isInUse: !!work.isInUse, waits: work.waits }))
   })
+  ipcMain.on('set-language', (_event, id: unknown) => isLanguage(id) && void changeLanguage(id))
   ipcMain.on('watch-update', (event) => event.sender.send('update', update))
   if (!isRelease) return
 

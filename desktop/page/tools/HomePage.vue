@@ -60,7 +60,7 @@ async function look() {
   }
   const plain = (name: string) => name.replace(/\.map$/i, '')
   const list: Listed[] = []
-  if (last) list.push({ key: 'last', name: last.name || 'Unnamed map', time: last.time, about: 'Go on where you stopped,', picture: show(lastPicture.value), link: 'last' })
+  if (last) list.push({ key: 'last', name: last.name || 'Unnamed map', time: last.time, about: `Go on where you stopped, ${since(last.time)}`, picture: show(lastPicture.value), link: 'last' })
   // Saved and closed, the last one is the same as its file.
   const isListed = (name: string) => list.some((x) => x.name === name)
   for (const x of files) {
@@ -68,17 +68,17 @@ async function look() {
     // Pictures go by the name of the file. With two of the same name, either could be meant.
     const [found, ...others] = recent.filter((y) => plain(y.handle.name) === x.name)
     const isSure = !others.length && !files.some((y) => y !== x && y.name === x.name)
-    list.push({ key: x.id, name: x.name, time: x.used, about: `${x.folder}, opened`, picture: isSure ? show(found?.picture) : undefined, file: x.id })
+    list.push({ key: x.id, name: x.name, time: x.used, about: `${x.folder}, opened ${since(x.used)}`, picture: isSure ? show(found?.picture) : undefined, file: x.id })
   }
   for (const x of recent) {
     const name = plain(x.handle.name)
     if (files.some((y) => y.name === name) || (last?.isChanged === false && name === last.name)) continue
-    list.push({ key: x.key, name, time: x.time, about: 'Opened', picture: show(x.picture), link: `recent=${encodeURIComponent(x.key)}` })
+    list.push({ key: x.key, name, time: x.time, about: `Opened ${since(x.time)}`, picture: show(x.picture), link: `recent=${encodeURIComponent(x.key)}` })
   }
   for (const x of kept) {
     if (x.isLast && last && x.time === last.time) continue
     const isSaved = x.isChanged === false && isListed(x.name)
-    if (!isSaved) list.push({ key: x.map, name: x.name || 'Unnamed map', time: x.time, about: 'Kept by the editor,', picture: show(x.picture), link: `kept=${encodeURIComponent(x.map)}`, kept: x.map })
+    if (!isSaved) list.push({ key: x.map, name: x.name || 'Unnamed map', time: x.time, about: `Kept by the editor, ${since(x.time)}`, picture: show(x.picture), link: `kept=${encodeURIComponent(x.map)}`, kept: x.map })
   }
   maps.value = list.sort((a, b) => b.time - a.time)
   isReady.value = true
@@ -146,7 +146,7 @@ onBeforeUnmount(() => {
           <li v-for="x in maps" :key="x.key">
             <component :is="x.link ? 'a' : 'button'" :href="x.link && `/tools/map-editor/#${x.link}`" :type="x.link ? undefined : 'button'" @click="x.file && desktop.openMap(x.file)">
               <span class="picture"><img v-if="x.picture" :src="x.picture" alt="" /><Mountain v-else :size="20" /></span>
-              <span class="what"><b>{{ x.name }}</b><small>{{ x.about }} {{ since(x.time) }}</small></span>
+              <span class="what"><b>{{ x.name }}</b><small>{{ x.about }}</small></span>
             </component>
             <button v-if="x.kept" type="button" class="forget" :class="{ asked: asked === x.kept }" :title="asked === x.kept ? undefined : `Delete ${x.name} and its earlier versions. A saved file stays.`" :aria-label="asked === x.kept ? undefined : `Delete ${x.name}`" @click="forget(x)" @blur="asked = ''"><template v-if="asked === x.kept">Delete it</template><Trash2 v-else :size="15" /></button>
           </li>

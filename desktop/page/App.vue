@@ -1,10 +1,14 @@
 <script setup lang="ts">
 import { sceneOf } from '@/lib/scenes'
+import { defineAsyncComponent } from 'vue'
+import { report } from '@/lib/report'
 import PageScene from '@/shell/PageScene.vue'
 import AppBar from './AppBar.vue'
 import ScreenPicker from './ScreenPicker.vue'
 import { PAGES } from './tool'
 import UpdateNotice from './UpdateNotice.vue'
+
+const ReportTranslation = defineAsyncComponent(() => import('@/shell/ReportTranslation.vue'))
 
 const current = PAGES.find((x) => x.path === location.pathname) ?? PAGES[0]!
 document.title = current.name
@@ -20,4 +24,5 @@ const scene = sceneOf(current.id === 'home' ? '/tools/' : current.path)
   </div>
   <UpdateNotice />
   <ScreenPicker />
+  <ReportTranslation v-if="report.isLoaded" />
 </template>
