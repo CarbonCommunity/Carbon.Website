@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Box, Download, Eye, FolderOpen, Footprints, Keyboard, Map as MapIcon, MapPin, Maximize, Minimize, PanelsTopLeft, RotateCw, Ship, Shirt, SlidersHorizontal, Video, X } from '@lucide/vue'
+import { Box, Eye, FolderOpen, Footprints, Keyboard, Map as MapIcon, MapPin, Maximize, Minimize, PanelsTopLeft, RotateCw, Ship, Shirt, SlidersHorizontal, Video, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useKeptViews } from '../../map-editor/model/kept-views'
 import CameraPanel from '../../map-editor/ui/CameraPanel.vue'
@@ -45,7 +45,6 @@ import { useWorld, type MapPermissions } from './world/use-world'
 /** The 3D map of a server. Looks and works like the Map Editor, whose panels it has: only the tools aren't there, and the letters fly. */
 const props = defineProps<{ connection: ServerConnection; permissions?: MapPermissions }>()
 
-const PLUGIN_URL = '/plugins/WebPanelMap.cs'
 /** How far from a monument the camera stops, in metres. */
 const MONUMENT_DISTANCE = 220
 const DEEP_SEA_DISTANCES: Record<DeepSeaKind, number> = { island: 420, city: 330, ship: 130, entrance: 700, exit: 700 }
@@ -499,14 +498,9 @@ function setHour(value: number) {
 
 <template>
   <section ref="root" class="map-editor viewer" :class="{ covering: isCovering }" aria-label="3D map">
-    <div v-if="world && (!hasWholeMap || isOutdated) && !isNoticeClosed" class="notice">
-      <p v-if="isOutdated"><strong>The server’s map doesn’t match this page.</strong> Some things may be missing or wrong until Carbon is updated. If the server has the WebPanelMap plugin, remove it, Carbon doesn’t need it anymore.</p>
-      <p v-else-if="!isAllowed('map_view')"><strong>Your account doesn’t have the map_view permission.</strong> You see the shape of the land. Monuments, ground colors, rivers, roads and the server’s time need it.</p>
-      <p v-else>
-        <strong>The server’s Carbon is too old for the whole map.</strong> You see the shape of the land and the monuments. For ground colors, rivers, roads, trees and the server’s time, update Carbon. Until then the WebPanelMap plugin in
-        <code>carbon/plugins</code> does the same, except on Carbon Vanilla.
-      </p>
-      <a v-if="isAllowed('map_view') && !isOutdated" class="button small" :href="PLUGIN_URL" download="WebPanelMap.cs"><Download :size="15" /> WebPanelMap.cs</a>
+    <div v-if="world && (isOutdated || !isAllowed('map_view')) && !isNoticeClosed" class="notice">
+      <p v-if="isOutdated"><strong>The server’s map doesn’t match this page.</strong> Some things may be missing or wrong until Carbon is updated.</p>
+      <p v-else><strong>Your account doesn’t have the map_view permission.</strong> You see the shape of the land. Monuments, ground colors, rivers, roads and the server’s time need it.</p>
       <button v-if="isAllowed('map_view') && isOnline" type="button" class="button small quiet" @click="load"><RotateCw :size="15" /> Check again</button>
       <button type="button" class="button small quiet close" aria-label="Close this note" @click="isNoticeClosed = true"><X :size="16" /></button>
     </div>
@@ -662,11 +656,6 @@ function setHour(value: number) {
 .notice strong {
   color: var(--text);
   font-weight: 600;
-}
-
-.notice code {
-  color: var(--text);
-  font-size: 0.92em;
 }
 
 .notice .close {

@@ -1,7 +1,7 @@
 import type { Reader, ServerConnection } from '../../../server/types'
 import { placeName } from './places'
 
-/** Version of Carbon's map calls this viewer speaks, Map3DVersion in WebControlPanel.Rpc.Map3D.cs. The WebPanelMap plugin has the same calls for older Carbon versions. */
+/** Version of Carbon's map calls this viewer speaks, Map3DVersion in WebControlPanel.Rpc.Map3D.cs. */
 export const PROTOCOL_VERSION = 1
 
 export const enum TerrainMapKind {
@@ -348,7 +348,7 @@ function readBlob(read: Reader): Uint8Array {
   return read.bytes(read.int32())
 }
 
-/** The map calls, and the two that older Carbon versions have without the WebPanelMap plugin. */
+/** The map calls, and the two that older Carbon versions have. */
 export class MapDataClient {
   private readonly terrainRequests = new Map<TerrainMapKind, { done: (map: Promise<TerrainMapData> | null) => void; fail: () => void }>()
   private stopListening: (() => void) | null = null
