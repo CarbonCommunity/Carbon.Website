@@ -65,7 +65,7 @@ function click(event: MouseEvent) {
       <GameIcon v-for="(x, i) in placed" :key="x.id" class="slice" :class="{ picked: i === wheel.picked }" :path="x.icon" :style="{ '--x': x.left, '--y': x.top, '--size': x.size }" />
       <div class="middle">
         <GameIcon class="large" :path="slice.icon" />
-        <strong>{{ slice.name }}</strong>
+        <strong :class="{ long: slice.name.length > 16 }">{{ slice.name }}</strong>
         <p>{{ slice.about }}</p>
         <div v-if="skinOf && skinOf.count > 1" class="skins"><button type="button" title="The skin before (Q)" @click.stop="build.nextSkin(-1)"><kbd>Q</kbd></button><span>{{ skinOf.name }}</span><button type="button" title="The next skin (E)" @click.stop="build.nextSkin(1)"><kbd>E</kbd></button></div>
         <ul><li v-for="x in slice.cost" :key="x.item"><b>{{ x.amount.toLocaleString('en-US') }}</b> x {{ x.item }}</li></ul>
@@ -93,9 +93,9 @@ function click(event: MouseEvent) {
   cursor: default;
 }
 
-/* One --u is a pixel of the game on a screen 1080 pixels high. */
+/* Half as high as the map, and --u is a pixel of the game in it. The game's own is larger, but there it's all there is on the screen. */
 .wheel {
-  --u: min(100cqh / 920, 100cqw / 780);
+  --u: calc(min(max(50cqh, 400px), 96cqh, 94cqw) / 760);
 
   position: relative;
   width: calc(var(--u) * 760);
@@ -139,7 +139,7 @@ path.picked {
   left: 50%;
   display: grid;
   justify-items: center;
-  width: calc(var(--u) * 340);
+  width: calc(var(--u) * 440);
   color: var(--cream);
   text-align: center;
   translate: -50%;
@@ -159,6 +159,10 @@ strong {
   white-space: nowrap;
 }
 
+strong.long {
+  font-size: calc(var(--u) * 42);
+}
+
 p {
   display: grid;
   align-content: start;
@@ -166,7 +170,7 @@ p {
   min-height: calc(var(--u) * 66);
   margin: calc(var(--u) * 4) 0 0;
   color: rgb(247 235 225 / 0.66);
-  font-size: calc(var(--u) * 24);
+  font-size: max(13px, var(--u) * 24);
   font-weight: 700;
   line-height: 1.25;
 }
@@ -181,7 +185,7 @@ p:has(+ *) {
   grid-template-columns: auto minmax(calc(var(--u) * 150), auto) auto;
   align-items: center;
   margin-top: calc(var(--u) * 8);
-  font-size: calc(var(--u) * 21);
+  font-size: max(13px, var(--u) * 21);
   font-weight: 700;
 }
 
@@ -193,13 +197,13 @@ p:has(+ *) {
 .skins kbd {
   display: grid;
   place-items: center;
-  width: calc(var(--u) * 28);
-  height: calc(var(--u) * 28);
+  width: max(20px, var(--u) * 28);
+  height: max(20px, var(--u) * 28);
   border: 0;
   background: var(--cream);
   color: #2b2724;
   font: inherit;
-  font-size: calc(var(--u) * 18);
+  font-size: max(12px, var(--u) * 18);
   box-shadow: none;
 }
 
@@ -214,7 +218,7 @@ ul {
   margin: calc(var(--u) * 6) 0 0;
   padding: 0;
   color: rgb(247 235 225 / 0.72);
-  font-size: calc(var(--u) * 18);
+  font-size: max(12px, var(--u) * 18);
   list-style: none;
 }
 
