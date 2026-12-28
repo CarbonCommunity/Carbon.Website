@@ -233,6 +233,9 @@ function createMarkdown() {
 
 const md = createMarkdown()
 
+/** What a page is made of, for finding its text. */
+export const pageTokens = (source: string, file: string) => md.parse(source, { file })
+
 /** `file` is the path in site/. */
 export async function renderMarkdown(source: string, file: string) {
   await loadLanguages(source)
