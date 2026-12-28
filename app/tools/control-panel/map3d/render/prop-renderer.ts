@@ -4,6 +4,7 @@ import type { RenderItem, TemplateData } from '../../../rust-files/unity/scene-e
 import type { MaterialEntry } from '../../../rust-files/render/material-factory'
 import { fadeLength } from '../../../rust-files/render/fade'
 import { type MergedGroup, STATIC_CELL } from '../../../rust-files/render/static-merge'
+import type { DepthFirst } from './depth-first'
 import { type GeometryPool, PooledDraw, type PooledRange } from './geometry-pool'
 import type { Impostor, ImpostorPart, Impostors } from './impostors'
 import type { Occlusion } from './occlusion'
@@ -58,6 +59,8 @@ const NEWS_INTERVAL = 90
 const VIEW_TURN = 0.9986
 /** Content wholly under the ground (train tunnels) only draws this close to the camera. */
 export const BURIED_RANGE = 110
+/** Things of one kind that take up this much of a square as high as the picture have their depth drawn first. It is one more draw. */
+const FIRST = 0.01
 /** Trees whose coarsest model has fewer triangles than this don't need cards. */
 const CARD_TRIANGLES = 60
 const CARD_RADIUS = 1.5
@@ -246,6 +249,9 @@ class InstancedBatch {
   object: THREE.InstancedMesh
   /** The same, holding what casts shadows into view instead of what is in view. */
   caster: THREE.InstancedMesh | null = null
+  /** Its depth, for drawing that before anything else. Null where that can't be. */
+  first: THREE.InstancedMesh | null = null
+  isFirst = false
   segments = 0
   instances = 0
   /** False until its shaders are compiled; draws nothing until then. */
@@ -503,6 +509,7 @@ const isWholeReady = (lod: LodState) => !lod.whole || lod.whole.ready * 2 >= lod
  */
 export class PropRenderer {
   readonly group = new THREE.Group()
+  private readonly firstGroup = new FixedGroup('Depth of props')
   private readonly batchGroup = new FixedGroup('Instanced props')
   private readonly staticGroup = new FixedGroup('Merged props')
   private readonly casterGroup = new FixedGroup('Shadow casters')
@@ -544,11 +551,12 @@ export class PropRenderer {
 
   constructor(
     private settings: PropSettings,
-    private readonly pool: GeometryPool
+    private readonly pool: GeometryPool,
+    private readonly depthFirst: DepthFirst
   ) {
     this.group.name = 'Props'
     this.casterGroup.visible = false
-    this.group.add(this.batchGroup, this.staticGroup, this.casterGroup)
+    this.group.add(this.firstGroup, this.batchGroup, this.staticGroup, this.casterGroup)
   }
 
   setImpostors(impostors: Impostors) {
@@ -840,6 +848,10 @@ export class PropRenderer {
           this.batches.set(key, batch)
           created.push(batch)
           this.batchGroup.put(batch.object)
+          if (this.depthFirst.canHave(entry.material) && !item.isShadowOnly) {
+            batch.first = this.depthFirst.create(batch.object)
+            this.firstGroup.put(batch.first)
+          }
           this.geometryUsers.set(geometryKey, (this.geometryUsers.get(geometryKey) ?? 0) + 1)
         }
         batch.segments++
@@ -855,7 +867,7 @@ export class PropRenderer {
     }
     this.updateStats()
     return {
-      objects: created.map((b) => b.object),
+      objects: created.flatMap((b) => (b.first ? [b.object, b.first] : [b.object])),
       isBuried: record.isBuried && record.segments.length > 0,
       reveal: () => {
         for (const batch of created) {
@@ -1204,6 +1216,16 @@ export class PropRenderer {
     }
   }
 
+  /** Picks what has its depth drawn first: what fills enough of the picture to hide something. */
+  private pickFirst(camera: THREE.Vector3) {
+    const lens = (Math.PI * this.lens ** 2) / 4
+    const areaOf = (x: number, y: number, z: number, r: number) => (lens * r * r) / ((x - camera.x) ** 2 + (y - camera.y) ** 2 + (z - camera.z) ** 2)
+    for (const batch of this.touched) {
+      const wanted = FIRST * (batch.isFirst ? BACKGROUND_HELD : 1)
+      batch.isFirst = !!batch.first && batch.area(areaOf, wanted) >= wanted
+    }
+  }
+
   private readPlanes(frustum: THREE.Frustum, slack: number) {
     frustum.planes.forEach(({ normal, constant }, i) => {
       this.planes[i * 4] = normal.x
@@ -1471,8 +1493,16 @@ export class PropRenderer {
         this.drawnStatics.push(s)
       }
     }
-    this.isWorthIt = !occlusion || this.drawnStatics.length < statics.length * WORTH || statics.length < WORTH_LEAST
+    // A player's base has nothing merged in it, so there it goes by the instances.
+    let [left, all] = [this.drawnStatics.length, statics.length]
+    if (all < WORTH_LEAST) {
+      all = this.inReach.pickedCount
+      left = 0
+      for (const batch of touched) left += batch.written
+    }
+    this.isWorthIt = !occlusion || left < all * WORTH || all < WORTH_LEAST
     if (this.least) this.dropFaint(this.inReach.position)
+    this.pickFirst(this.inReach.position)
     for (const batch of touched) {
       batch.end(this.batchGroup)
     }
@@ -1483,11 +1513,19 @@ export class PropRenderer {
   /** Hands three.js the objects that draw this frame. */
   private listDrawn() {
     const batches: THREE.Object3D[] = []
+    const first: THREE.Object3D[] = []
     for (const batch of this.touched) {
       if (batch.object.count > 0) {
         batches.push(batch.object)
+        if (batch.first && batch.isFirst) {
+          this.depthFirst.use(batch.first, batch.object)
+          first.push(batch.first)
+        } else {
+          this.depthFirst.leave(batch.object)
+        }
       }
     }
+    this.firstGroup.children = first
     this.batchGroup.children = batches
     this.staticGroup.children = this.listStatics(this.drawnStatics, (s) => s.draw)
   }
@@ -1737,6 +1775,7 @@ export class PropRenderer {
         casters.push(batch.caster)
       }
     }
+    this.firstGroup.children = []
     this.batchGroup.children = []
     this.casterGroup.children = casters
     this.casterGroup.visible = true
@@ -1779,6 +1818,7 @@ export class PropRenderer {
     this.uploadQueue = []
     this.draws.clear()
     this.pool.dispose()
+    this.depthFirst.dispose()
     this.geometryUsers.clear()
     this.changed()
     this.updateStats()

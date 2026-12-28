@@ -7,6 +7,7 @@ import { DeepSeaLayer } from './deep-sea-layer'
 import { FrameBudget, WorkPriority } from './frame-budget'
 import { emptyProfile, frameProfiler, GpuTimer, type ProfileReport } from '../../../rust-files/render/frame-profiler'
 import { createTexture, detectCaps, dropPixels, type GpuCaps } from '../../../rust-files/render/gpu-textures'
+import { DepthFirst } from './depth-first'
 import { GeometryPool } from './geometry-pool'
 import { GrassRenderer } from './grass-renderer'
 import { Impostors } from './impostors'
@@ -375,7 +376,7 @@ export class MapScene {
     this.warmup = new ShaderWarmup(this.renderer, this.scene, this.camera, this.budget)
     this.tuning = new ProgramTuning(this.renderer)
 
-    this.props = new PropRenderer(this.propSettings(), new GeometryPool(this.renderer))
+    this.props = new PropRenderer(this.propSettings(), new GeometryPool(this.renderer), new DepthFirst(reversed))
     this.root.add(this.props.group)
     this.occlusion = new Occlusion(this.renderer)
     this.props.occlusion = this.occlusion
