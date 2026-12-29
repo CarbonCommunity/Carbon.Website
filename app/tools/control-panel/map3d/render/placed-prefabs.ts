@@ -47,6 +47,10 @@ export class PlacedPrefabs {
     return this.byPath.get(path) ?? []
   }
 
+  has(key: number) {
+    return key < this.count
+  }
+
   private find(key: number) {
     const { set, from } = this.sets.findLast((x) => x.from <= key)!
     return { set, i: key - from }

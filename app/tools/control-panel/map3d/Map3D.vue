@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Box, Clapperboard, Eye, FolderOpen, Footprints, Keyboard, Map as MapIcon, MapPin, Maximize, Minimize, PanelsTopLeft, RotateCw, Ship, Shirt, SlidersHorizontal, Video, X } from '@lucide/vue'
+import { Box, Clapperboard, Eye, FolderOpen, Footprints, Keyboard, ListTree, Map as MapIcon, MapPin, Maximize, Minimize, PanelsTopLeft, RotateCw, Ship, Shirt, SlidersHorizontal, Video, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useKeptViews } from '../../map-editor/model/kept-views'
 import CameraPanel from '../../map-editor/ui/CameraPanel.vue'
@@ -28,6 +28,9 @@ import DemoBar from './demos/DemoBar.vue'
 import DemosPanel from './demos/DemosPanel.vue'
 import { useDemos } from './demos/use-demos'
 import MonumentList from './MonumentList.vue'
+import type { ThingId } from './nearby/finder'
+import NearbyPanel from './nearby/NearbyPanel.vue'
+import PickedFrame from './nearby/PickedFrame.vue'
 import MapNote from './MapNote.vue'
 import WaitScreen from './WaitScreen.vue'
 import WalkSight from './WalkSight.vue'
@@ -87,6 +90,9 @@ const spot = shallowRef<Spot | null>(null)
 const compass = useTemplateRef('compass')
 const mapNote = useTemplateRef('mapNote')
 const strip = useTemplateRef('strip')
+/** What is picked in the list of what is around the camera. */
+const picked = shallowRef<{ id: ThingId; name: string; color: string } | null>(null)
+const pickedFrame = useTemplateRef('pickedFrame')
 /** Not deep: it holds a whole 3D scene. */
 let tools: MapTools | null = null
 let isGone = false
@@ -121,6 +127,7 @@ async function draw() {
       },
       onAim: (text) => (prompt.value = text),
       onSpot: (at) => (spot.value = at),
+      onFrame: (frame) => pickedFrame.value?.put(frame),
     })
     tools.navigation.onPace = (speed) => {
       settings.flySpeed = speed
@@ -150,7 +157,7 @@ function stop(ranOut = false) {
   tools = null
   scene.value = null
   shown = ''
-  spot.value = null
+  spot.value = picked.value = null
   isWalking.value = isNoclip.value = false
   waitProgress.value = null
   drawn?.dispose()
@@ -211,6 +218,7 @@ watch(world, (info) => {
   const key = worldKey(info)
   if (key === shown) return
   shown = key
+  picked.value = null
   const pose = isWalking.value ? null : loadCamera(key)
   if (pose) tools.navigation.pose = pose
 }, { flush: 'sync' })
@@ -224,6 +232,14 @@ const live = useLive({
 })
 // Whether it comes from the server or from a recording.
 watch([scene, live.isShown], ([drawn, isShown]) => drawn && tools?.showLive(isShown ? live.feed : null))
+
+watch(() => picked.value?.id ?? null, (id) => tools?.pick(id), { flush: 'sync' })
+const middle = () => (world.value ? (tools?.liveView(0) ?? null) : null)
+
+function goToThing(id: ThingId) {
+  void tools?.finder.goTo(id, tools.navigation)
+  if (isNarrow.value) workspace.close('nearby')
+}
 
 // ---------- Panels ----------
 
@@ -409,7 +425,7 @@ const toggleWalk = () => world.value && tools?.walk(!isWalking.value)
 const seeAll = () => world.value && (isAtDeepSea.value ? tools?.navigation.seeAll(DEEP_SEA.size, DEEP_SEA) : tools?.navigation.seeAll(world.value.size))
 
 /** What the keys open, as in the Map Editor. */
-const WINDOW_KEYS: Record<string, WindowId | undefined> = { h: 'places', r: 'demos', c: 'clothes', ',': 'graphics', '?': 'keys' }
+const WINDOW_KEYS: Record<string, WindowId | undefined> = { h: 'places', n: 'nearby', r: 'demos', c: 'clothes', ',': 'graphics', '?': 'keys' }
 
 function onKey(event: KeyboardEvent) {
   const target = event.target as HTMLElement
@@ -448,6 +464,7 @@ function onKey(event: KeyboardEvent) {
   else if ((event.code === 'KeyF' && (!event.shiftKey || isWalking.value)) || (event.key === 'F11' && root.value?.contains(target))) toggleFull()
   else if (event.code === 'Escape' && popup.value) popup.value = null
   else if (event.code === 'Escape' && isCovering.value) isCovering.value = false
+  else if (event.code === 'Escape' && picked.value) picked.value = null
   // Everything else moves who walks.
   else if (isWalking.value) return
   else if (event.code === 'Home' && !target.matches('input')) seeAll()
@@ -558,6 +575,7 @@ function setHour(value: number) {
 
     <div ref="layer" class="workspace" :class="{ fitted: isFitted }">
       <div ref="canvas" class="canvas" :style="isFitted ? { left: `${picture.x}px`, top: `${picture.y}px`, width: `${picture.width}px`, height: `${picture.height}px` } : undefined" />
+      <PickedFrame v-if="picked" ref="pickedFrame" :name="picked.name" :color="picked.color" :style="isFitted ? { left: `${picture.x}px`, top: `${picture.y}px`, width: `${picture.width}px`, height: `${picture.height}px` } : undefined" />
       <template v-if="!isHidden">
         <header class="top" @click="letGo">
           <div class="group">
@@ -576,6 +594,7 @@ function setHour(value: number) {
         <nav class="strip" aria-label="Panels" @click="letGo">
           <div class="open first">
             <button type="button" title="Monuments and other places (H)" :aria-pressed="workspace.isSeen('places')" @click="workspace.toggle('places')"><MapPin :size="18" />Places</button>
+            <button type="button" title="What is around the camera: players, vehicles, bases and everything else (N)" :aria-pressed="workspace.isSeen('nearby')" @click="workspace.toggle('nearby')"><ListTree :size="18" />Nearby</button>
             <button type="button" title="Record what happens and play it back (R)" :aria-pressed="workspace.isSeen('demos')" @click="workspace.toggle('demos')"><Clapperboard :size="18" />Demos<b v-if="demos.isRecording" title="Recording">{{ clock(demos.recordedTime) }}</b></button>
             <button v-if="!isTouch" type="button" title="The game’s own models, from the folder Rust is installed in" :aria-pressed="workspace.isSeen('models')" @click="workspace.toggle('models')"><Box :size="18" />Models</button>
             <button v-if="!isTouch" type="button" title="Clothes of the player (C)" :aria-pressed="workspace.isSeen('clothes')" @click="workspace.toggle('clothes')"><Shirt :size="18" />Clothes</button>
@@ -629,6 +648,7 @@ function setHour(value: number) {
       </div>
 
       <DockWindow id="places" title="Places" hotkey="H" :workspace="workspace"><MonumentList :world="world" :deep-sea="deepSea.places.value" :is-loading="isLoading || !world" @pick="goTo" /></DockWindow>
+      <DockWindow id="nearby" title="Nearby" hotkey="N" :workspace="workspace"><NearbyPanel v-model:picked="picked" :feed="live.feed" :finder="() => tools?.finder ?? null" :middle="middle" :is-shown="live.isShown.value" :note="live.note.value" :can-turn-on="isAllowed('map_entities') && !settings.live" :is-live="live.status.value === 'on' && !live.isHeld.value" @go="goToThing" @turn-on="settings.live = true" /></DockWindow>
       <template v-if="!isTouch">
         <DockWindow id="models" title="Rust’s models" :workspace="workspace"><GameFiles :bundles="bundles" /></DockWindow>
         <DockWindow id="clothes" title="Clothes" hotkey="C" :workspace="workspace"><ClothingPanel :client="hasModels ? bundles.files.client.value : null" :state="player" /></DockWindow>

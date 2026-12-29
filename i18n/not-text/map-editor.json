@@ -25,6 +25,7 @@
     "Rail 0",
     "Rail {x}",
     "Road {x}",
+    "Road {i}",
     "Powerline {x}"
   ],
   "app/tools/map-editor/guide/lessons.ts": [

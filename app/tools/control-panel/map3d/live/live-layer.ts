@@ -188,6 +188,18 @@ export class LiveLayer {
     return this.onMap?.isHidden(key) ?? false
   }
 
+  /** The things of the map that are entities, whoever draws them. */
+  keysOnMap() {
+    const keys = new Set<number>()
+    for (const { key } of this.things.values()) if (key !== null) keys.add(key)
+    return keys
+  }
+
+  /** Where something is in the picture right now. Read it before asking for the next one: the object is used again. */
+  placeOf(id: number) {
+    return this.poses.at(id, this.clock.time)
+  }
+
   // What the feed tells. Nothing is drawn before the next frame.
 
   private readonly startOver = () => {

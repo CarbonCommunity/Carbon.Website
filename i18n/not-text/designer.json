@@ -175,6 +175,10 @@
   "app/tools/rust-files/folder.ts": [
     "Bundles"
   ],
+  "app/tools/rust-files/gait.ts": [
+    "Reversing",
+    "Swimming"
+  ],
   "app/tools/rust-files/library.ts": [
     "Main Camera",
     "Sky Dome",

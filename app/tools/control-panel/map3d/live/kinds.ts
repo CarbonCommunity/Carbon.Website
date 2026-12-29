@@ -17,6 +17,9 @@ const COLORS: Record<LiveKind, string> = {
   resource: '#93a0a8',
   danger: '#e5492e',
 }
+/** The same for the page. */
+export const pageColorOf = (kind: LiveKind) => COLORS[kind]
+
 const colors = new Map<LiveKind, THREE.Color>()
 
 export function colorOf(kind: LiveKind) {
