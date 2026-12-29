@@ -7,6 +7,7 @@ import type { MapScene } from '../render/map-scene'
 import type { PlacedPrefabs } from '../render/placed-prefabs'
 import type { PropLoader } from '../render/prop-loader'
 import type { Shapes } from '../render/shapes'
+import { LiveAnimals } from './animals'
 import { BlockParts } from './block-parts'
 import { LiveBoxes, matrixOf } from './boxes'
 import { Bullets } from './bullets'
@@ -24,7 +25,7 @@ import { EntityStates } from './states'
 import { LiveStills } from './stills'
 
 /** Who draws something. 'map': the map has it already. */
-type Drawer = 'person' | 'mover' | 'door' | 'still' | 'map'
+type Drawer = 'person' | 'animal' | 'mover' | 'door' | 'still' | 'map'
 
 interface Thing {
   entity: LiveEntity
@@ -78,6 +79,7 @@ export class LiveLayer {
   private readonly marks = new Marks()
   private stills!: LiveStills
   private movers!: LiveMovers
+  private animals: LiveAnimals | null = null
   private doors: OpenDoors | null = null
   private onMap: OnMap | null = null
   private noises: Noises | null = null
@@ -111,6 +113,7 @@ export class LiveLayer {
       },
       onJump: this.jump,
       onEffect: this.play,
+      onActed: ({ id }, act) => this.animals?.tell(id, act, this.clock.stamp()),
     })
     scene.isExtraMoving = () => this.isMoving
     for (const entity of feed.entities.values()) this.add(entity)
@@ -118,7 +121,7 @@ export class LiveLayer {
 
   /** Something moves close enough to be looked at. */
   private get isMoving() {
-    return this.people.isMoving || this.movers.isMoving || !!this.doors?.isMoving || this.bullets.isMoving || this.marks.isMoving
+    return this.people.isMoving || !!this.animals?.isMoving || this.movers.isMoving || !!this.doors?.isMoving || this.bullets.isMoving || this.marks.isMoving
   }
 
   /** The game's files were opened or closed, or another map came: all of it is drawn anew. */
@@ -135,6 +138,7 @@ export class LiveLayer {
     if (files) {
       const noises = (this.noises = new Noises(files.client))
       this.onMap = new OnMap(files.placed)
+      this.animals = new LiveAnimals(scene, poses, files.client, files.shapes, (x) => states!.pathOf(x), (id) => this.waiting.add(id), (id) => this.shown(id, 'animal'))
       this.doors = new OpenDoors(scene, poses, files.client, files.shapes, noises.play, (id) => this.shown(id, 'door'), (id, isForGood) => {
         const thing = this.things.get(id)
         if (!thing) return
@@ -164,10 +168,11 @@ export class LiveLayer {
   private letGo() {
     this.stills?.dispose()
     this.movers?.dispose()
+    this.animals?.dispose()
     this.doors?.dispose()
     this.onMap?.dispose()
     this.noises?.dispose()
-    this.doors = this.onMap = this.noises = this.states = this.effects = null
+    this.animals = this.doors = this.onMap = this.noises = this.states = this.effects = null
   }
 
   /** More of the map came, which can have what is drawn here already. */
@@ -191,6 +196,7 @@ export class LiveLayer {
     this.poses.clear()
     this.stills.startOver()
     this.movers.clear()
+    this.animals?.clear()
     this.people.clear()
     this.onMap?.clear()
     this.bullets.clear()
@@ -218,7 +224,7 @@ export class LiveLayer {
   /** What is on it moves as well. */
   private wake(id: number, depth = 0) {
     const thing = this.things.get(id)
-    if (thing && thing.drawer !== 'mover' && thing.drawer !== 'person') this.woken.add(id)
+    if (thing && thing.drawer !== 'mover' && thing.drawer !== 'person' && thing.drawer !== 'animal') this.woken.add(id)
     if (depth < 6) for (const child of this.poses.childrenOf(id)) this.wake(child, depth + 1)
   }
 
@@ -230,6 +236,7 @@ export class LiveLayer {
     }
     this.woken.clear()
     this.swinging.clear()
+    this.animals?.settle()
     this.bullets.clear()
     this.marks.clear()
   }
@@ -241,7 +248,7 @@ export class LiveLayer {
     this.poses.delete(id)
     for (const child of this.poses.childrenOf(id)) this.waiting.add(child)
     for (const x of [this.waiting, this.swinging, this.woken]) x.delete(id)
-    for (const x of [this.stills, this.movers, this.people, this.doors]) x?.drop(id)
+    for (const x of [this.stills, this.movers, this.animals, this.people, this.doors]) x?.drop(id)
     if (thing.key === null) return
     // The map goes on showing what only went out of sight.
     if (isGoneForGood) this.onMap?.hide(thing.key)
@@ -277,11 +284,12 @@ export class LiveLayer {
     const isOpen = !thing.isStuck && !!this.doors && (entity.flags & ENTITY_FLAGS.open) !== 0 && isDoorPath(entity.shown.path.toLowerCase())
     const isShutting = !isOpen && !!this.doors?.shut(entity)
     const before = thing.drawer
-    const next = (thing.drawer = entity.person ? 'person' : isOpen || isShutting ? 'door' : !this.rests(entity) ? 'mover' : thing.key !== null && this.onMap!.isThere(thing.key, entity) && this.states!.isPlain(entity) ? 'map' : 'still')
+    const next = (thing.drawer = entity.person ? 'person' : this.animals?.put(entity) ? 'animal' : isOpen || isShutting ? 'door' : !this.rests(entity) ? 'mover' : thing.key !== null && this.onMap!.isThere(thing.key, entity) && this.states!.isPlain(entity) ? 'map' : 'still')
     if (entity.person) return this.people.put(entity)
     if (next === 'door') {
       if (isOpen) this.doors!.open(entity, isNews && before !== null)
-    } else if (next === 'mover') this.movers.put(entity)
+    } else if (next === 'animal') this.animals!.show(id)
+    else if (next === 'mover') this.movers.put(entity)
     else if (next === 'still') this.putStill(thing)
     else this.onMap!.show(thing.key!, () => this.shown(id, 'map'))
   }
@@ -292,7 +300,7 @@ export class LiveLayer {
     position.copy(place.position)
     rotation.copy(place.rotation)
     lieDown(entity.shown, position, rotation)
-    const isElsewhere = this.movers.has(entity.id) || !!this.doors?.has(entity.id) || (key !== null && !this.onMap!.isHidden(key))
+    const isElsewhere = this.movers.has(entity.id) || !!this.animals?.shows(entity.id) || !!this.doors?.has(entity.id) || (key !== null && !this.onMap!.isHidden(key))
     this.stills.put(entity, matrixOf({ position, rotation }, entity.scale), isElsewhere)
   }
 
@@ -308,6 +316,7 @@ export class LiveLayer {
     if (!thing || thing.drawer !== by) return
     if (by !== 'still') this.stills.drop(id)
     if (by !== 'mover') this.movers.drop(id)
+    if (by !== 'animal') this.animals?.hide(id)
     if (by !== 'door') this.doors?.drop(id)
     if (by !== 'map' && thing.key !== null) this.onMap?.hide(thing.key)
   }
@@ -333,6 +342,7 @@ export class LiveLayer {
       if (performance.now() - now > PLACE_TIME) break
     }
     this.people.update(seconds, time, clock.interval)
+    this.animals?.update(seconds, time, clock.interval)
     this.movers.update(time, camera)
     this.doors?.update(seconds, time)
     this.stills.update()

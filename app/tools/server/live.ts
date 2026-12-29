@@ -132,9 +132,11 @@ export type LiveRecord =
   | LiveEffectRecord
   /** Milliseconds of the server's frames that go into all of this, and how many watch. */
   | { type: 'cost'; average: number; longest: number; viewers: number }
+  /** An animal does something: the hash of the animation's name, or 0 when it's interrupted. */
+  | { type: 'acted'; id: number; act: number }
 
 /** In the order of the server's numbers. */
-const TYPES = ['start', 'refused', 'look', 'item', 'cellStart', 'cellDone', 'cellGone', 'entity', 'moved', 'walked', 'gone', 'effect', 'cost'] as const satisfies LiveRecord['type'][]
+const TYPES = ['start', 'refused', 'look', 'item', 'cellStart', 'cellDone', 'cellGone', 'entity', 'moved', 'walked', 'gone', 'effect', 'cost', 'acted'] as const satisfies LiveRecord['type'][]
 
 const BITS = { parent: 1, scale: 2, person: 4, dead: 8, wounded: 16, block: 32, wallpaper: 64, damage: 128 }
 const TURN = 32767
@@ -231,6 +233,9 @@ export function readLive(message: Uint8Array, take: (record: LiveRecord) => void
         break
       case 'cost':
         take({ type, average: float(), longest: float(), viewers: byte() })
+        break
+      case 'acted':
+        take({ type, id: id(), act: uint32() })
         break
       default:
         // Nothing after it can be read, as only the server knows how long it is.
@@ -335,6 +340,10 @@ export class LiveRecordWriter {
         to.float(record.average)
         to.float(record.longest)
         this.byte(record.viewers)
+        break
+      case 'acted':
+        this.id(record.id)
+        to.uint32(record.act)
         break
     }
   }

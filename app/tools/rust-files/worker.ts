@@ -26,7 +26,7 @@ let prepared: Promise<PreparedStore | null> = Promise.resolve(null)
 const CODE = import.meta.env.DEV ? '' : self.location.pathname.split('/').pop()!
 
 /** What takes long to gather and is small. The rest is in the game's files nearly as it is needed. */
-const KEPT = new Set<AssetMessage['type']>(['prefab', 'level', 'material', 'zones', 'parts', 'procedural', 'placedNames', 'wardrobe', 'catalog', 'worldRules', 'placed', 'spawnRules', 'growth', 'spread', 'effect', 'door', 'animations', 'fixedSize', 'ambience', 'climate', 'footsteps', 'materialKey', 'prefabFacts', 'stock', 'skinParts', 'entityLooks', 'blocks', 'colorSets'])
+const KEPT = new Set<AssetMessage['type']>(['prefab', 'level', 'material', 'zones', 'parts', 'procedural', 'placedNames', 'wardrobe', 'catalog', 'worldRules', 'placed', 'spawnRules', 'growth', 'spread', 'effect', 'door', 'gait', 'animations', 'fixedSize', 'ambience', 'climate', 'footsteps', 'materialKey', 'prefabFacts', 'stock', 'skinParts', 'entityLooks', 'blocks', 'colorSets'])
 
 /** What a request is kept under, or null when it isn't. Skins come and go, and aren't part of the game's files. */
 function keptAs({ id: _, ...request }: AssetMessage) {
@@ -241,6 +241,8 @@ async function handle(message: AssetMessage): Promise<{ result: unknown; transfe
       return { result: await library.blocks(), transfer }
     case 'colorSets':
       return { result: await library.colorSets(), transfer }
+    case 'gait':
+      return { result: await library.gait(message.path), transfer }
     case 'animations':
       return { result: await library.animations(message.path), transfer }
     case 'clip':

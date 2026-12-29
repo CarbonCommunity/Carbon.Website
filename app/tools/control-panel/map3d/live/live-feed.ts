@@ -23,6 +23,8 @@ export interface LiveListener {
   /** A recording went to another time, and all that is different was told just now: things are where they are at once, instead of having moved there. */
   onJump?(): void
   onEffect?(effect: LiveEffect): void
+  /** An animal begins to do something, by the hash of its name. 0 is an end to it. */
+  onActed?(entity: LiveEntity, act: number): void
   onCost?(cost: { average: number; longest: number; viewers: number }): void
   onRefused?(why: LiveRefusal): void
 }
@@ -184,6 +186,11 @@ export class LiveFeed {
       case 'effect': {
         const look = this.looks.get(record.look)
         if (look) this.tell((x) => x.onEffect?.({ ...record, look }))
+        break
+      }
+      case 'acted': {
+        const entity = this.entities.get(record.id)
+        if (entity) this.tell((x) => x.onActed?.(entity, record.act))
         break
       }
       case 'cost':

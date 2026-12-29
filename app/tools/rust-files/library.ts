@@ -13,6 +13,7 @@ import { backwards, endsOpen, type DoorData, type DoorMove, pickDoorClips, readD
 import { dimmed, type EntityLooks, plainMaterial, splitState } from './entity-state'
 import { type EffectData, type EffectSound, readEffect, readEmitters } from './effect'
 import type { FontData } from './font'
+import { type Gait, readGait } from './gait'
 import { joined, type Nested } from './nested'
 import { CLASS_RECTTRANSFORM, findCanvases, type InterfaceData, InterfaceReader, type InterfaceSprite } from './interface'
 import type { Skin, Skinnable } from './skin'
@@ -302,6 +303,12 @@ export abstract class AssetLibrary {
     const named = await Promise.all(clips.map(async (x) => ({ ...x, name: await this.clipName(x.key) })))
     // Some animators still name clips the game no longer comes with.
     return named.filter((x) => x.name)
+  }
+
+  /** How an animal moves. Null for what has no animator of its own. */
+  async gait(path: string): Promise<Gait | null> {
+    const found = await this.prefabRoot(splitState(path.toLowerCase()).path)
+    return found && readGait(this.db, found.file, found.root)
   }
 
   /** What a skin of a building block has under conditions. Null for what isn't one. */

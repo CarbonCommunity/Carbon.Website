@@ -15,6 +15,7 @@ import type { EntityLooks } from './entity-state'
 import type { FontData } from './font'
 import type { InterfaceData } from './interface'
 import type { FigureData, FigureRequest, Garment } from './figure'
+import type { Gait } from './gait'
 import type { HeldData } from './held'
 import type { LibraryInfo, ProceduralAssets, TerrainTextureSet } from './library'
 import type { GameSkin, Skin } from './skin'
@@ -85,6 +86,7 @@ export type AssetRequest =
   | { type: 'entityLooks'; path: string }
   | { type: 'blocks' }
   | { type: 'colorSets' }
+  | { type: 'gait'; path: string }
   | { type: 'animations'; path: string }
   | { type: 'clip'; key: string }
   | { type: 'soundOf'; key: string }
@@ -136,6 +138,7 @@ export interface AssetResults {
   spread: GrowthRule[]
   effect: EffectData | null
   door: DoorData | null
+  gait: Gait | null
   animations: AnimationInfo[]
   clip: ClipData | null
   soundOf: Sound | null
