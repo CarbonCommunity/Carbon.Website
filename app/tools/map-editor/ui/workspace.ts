@@ -2,7 +2,7 @@ import { computed, reactive, ref, shallowRef, watch } from 'vue'
 import { language } from '../../../lib/languages'
 
 /** Where the editor's panels are. The map fills everything, they lie on top along its edges, unless it is fitted between them. Only their rectangles change, so nothing in them starts over when one is moved. */
-export type WindowId = 'tool' | 'prefabs' | 'shots' | 'objects' | 'map' | 'graphics' | 'clothes' | 'keys' | 'check' | 'reports' | 'share' | 'test' | 'places' | 'models' | 'demos'
+export type WindowId = 'tool' | 'prefabs' | 'shots' | 'objects' | 'map' | 'graphics' | 'clothes' | 'keys' | 'check' | 'reports' | 'share' | 'test' | 'places' | 'models' | 'demos' | 'nearby'
 export type Side = 'left' | 'right' | 'bottom'
 
 const SIDES = ['left', 'right', 'bottom'] as const
@@ -54,7 +54,7 @@ const SMALL = 1500
 /** As tall as what is in them. The others take all the room there is. */
 const FITTING: ReadonlySet<WindowId> = new Set(['tool', 'map', 'graphics', 'check', 'reports', 'share', 'test', 'models', 'demos'])
 /** What opens where the hierarchy is, one at a time. */
-const TAKING_TURNS: ReadonlySet<WindowId> = new Set(['objects', 'places', 'map', 'graphics', 'clothes', 'keys', 'check', 'reports', 'share', 'test', 'demos'])
+const TAKING_TURNS: ReadonlySet<WindowId> = new Set(['objects', 'places', 'map', 'graphics', 'clothes', 'keys', 'check', 'reports', 'share', 'test', 'demos', 'nearby'])
 
 const panel = (id: WindowId, place: WindowState['place'], order: number, isOpen = false): WindowState => ({ id, isOpen, place, order, weight: 1, isCollapsed: false, x: 80 + order * 28, y: 60 + order * 28, width: 300, height: 460, z: order })
 /** Wide enough for all settings next to each other, in the middle. */
@@ -83,7 +83,7 @@ export const VIEWER: Layout = {
   key: 'map-viewer-windows',
   main: 'places',
   // On phones they would cover half of the map.
-  windows: (wide) => [panel('places', 'left', 0, wide >= NARROW), panel('models', 'left', 1, wide >= NARROW), settings(wide), panel('clothes', 'left', 3), panel('keys', 'left', 4), panel('demos', 'left', 5)],
+  windows: (wide) => [panel('places', 'left', 0, wide >= NARROW), panel('models', 'left', 1, wide >= NARROW), settings(wide), panel('clothes', 'left', 3), panel('keys', 'left', 4), panel('demos', 'left', 5), panel('nearby', 'left', 6)],
 }
 
 const defaults = (layout: Layout, { innerWidth: wide = 1920 }: { innerWidth?: number } = globalThis) => ({

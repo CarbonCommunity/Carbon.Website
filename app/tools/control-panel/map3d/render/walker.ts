@@ -1,5 +1,7 @@
-import type { CollisionWorld, Contact } from './collision-world'
+import * as THREE from 'three'
+import type { CollisionWorld } from './collision-world'
 import type { Movement } from './player-motion'
+import type { Contact, Floor } from './solid-triangles'
 
 /** What the walker is told to do. Turning is by yaw and pitch, in radians, facing +Z at 0 (Unity space). */
 export interface WalkInput {
@@ -54,6 +56,11 @@ const GROUND_THICK = 1.2
 /** Falling this long under the ground means there was nothing to land on. */
 const LOST_AFTER = 4
 const SPHERES = 4
+/** What faces up at least this much is stood on. */
+const FLOOR = 0.64
+
+const spot = new THREE.Vector3()
+const step = new THREE.Matrix4()
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const lerp = (a: number, b: number, t: number) => a + (b - a) * clamp(t, 0, 1)
@@ -100,6 +107,8 @@ export class Walker {
   private eyes = EYES
   /** What is left to smooth over of a step up or down. */
   private bump = 0
+  /** What moves and has them on it, also while they jump there. */
+  private floor: Floor | null = null
 
   constructor(private readonly ground: WalkGround) {}
 
@@ -112,8 +121,23 @@ export class Walker {
     this.eyes = EYES
     this.isJumping = this.wasInAir = this.isSwimming = this.isOnLadder = false
     this.groundTime = this.time
+    this.floor = null
     // The key that is still held from before doesn't count.
     this.wasJumpHeld = true
+  }
+
+  /** Goes along with what they are on. Returns how far that turned them (radians, to the right). */
+  ride() {
+    if (!this.floor) return 0
+    step.fromArray(this.floor.step)
+    for (const axis of ['', 'p'] as const) {
+      spot.set(this[`${axis}x`], this[`${axis}y`], this[`${axis}z`]).applyMatrix4(step)
+      this[`${axis}x`] = spot.x
+      this[`${axis}y`] = spot.y
+      this[`${axis}z`] = spot.z
+    }
+    spot.set(0, 0, 1).transformDirection(step)
+    return Math.atan2(spot.x, spot.z)
   }
 
   update(input: WalkInput, world: CollisionWorld | null, dt: number, eye: { x: number; y: number; z: number }) {
@@ -158,6 +182,7 @@ export class Walker {
     this.y = this.py = this.y + this.vy * dt
     this.z = this.pz = this.z + this.vz * dt
     this.isSwimming = false
+    this.floor = null
     this.eyes = lerp(this.eyes, EYES, towards(8, dt))
     this.bump = 0
     eye.x = this.x
@@ -185,6 +210,7 @@ export class Walker {
     const depth = terrain > this.y + 1.5 ? 0 : this.ground.waterAt(this.x, this.z, this.y) - this.y
     const wasSwimming = this.isSwimming
     this.isSwimming = depth > (wasSwimming ? SWIM_LEAVE : SWIM_ENTER)
+    if (this.isSwimming) this.floor = null
     if (this.isSwimming && !wasSwimming) {
       this.vx *= 0.1
       this.vy *= 0.1
@@ -411,6 +437,7 @@ export class Walker {
         this.ny = ny
         this.nz = nz
       }
+      if (ny > FLOOR) this.floor = contact.body ?? null
     }
     const into = this.vx * nx + this.vy * ny + this.vz * nz
     if (into < 0) {

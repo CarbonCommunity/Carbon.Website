@@ -242,9 +242,11 @@ The 3D map under **Map** shows your server as it is right now: players and NPCs 
 - It takes `map_entities`. Real players only show with `players_view`, and that goes for their bodies and shots too.
 - Only what is around the camera comes over, so go close to see more. The server does nothing for it while nobody watches, and **View** says how much of a server frame it takes.
 - With the folder Rust is installed in picked, you see the real models. Without it, things are plain boxes.
-- Animals and vehicles don't move their legs, wheels and rotors. Players stand, run and aim with their item like in the game, but you don't see them swing, reload or throw it.
+- Vehicles don't turn their wheels and rotors. Players stand, run, sit, sleep and aim with their item like in the game, but you don't see them swing, reload or throw it.
 
 Three settings in `carbon/config.webpanel.json` limit it, under `LiveMap`: `Enabled`, `MaxViewers` for how many people can watch at once, and `MaxRadius` for how far around the camera it goes.
+
+**Nearby**, or N, lists what is around the camera by kind, from near to far. What is attached to something is below it, like the seats of a boat and who sits on them. Click a line to put a frame around that thing on the map and to see more about it, and double-click to fly there.
 
 ### Record a demo
 

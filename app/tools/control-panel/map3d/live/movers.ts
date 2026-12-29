@@ -1,5 +1,7 @@
 import * as THREE from 'three'
+import type { LiveKind } from '../../../server/live'
 import type { MovingShadows } from '../render/moving-shadows'
+import type { MovingThing } from '../render/moving-solids'
 import type { MovingEffect } from '../render/effect-layer'
 import type { HeldShape, Shapes } from '../render/shapes'
 import { splitState } from '../../../rust-files/entity-state'
@@ -20,6 +22,8 @@ const MOST_SHADOWS = 12
 const SHADOW_RANGE = 140
 const SHADOW_LEAST = 0.4
 const SHADOWS_EVERY = 300
+/** These are in the way of people while they move. */
+const SOLID: ReadonlySet<LiveKind> = new Set(['vehicle', 'building', 'deployed', 'loot', 'resource', 'other'])
 
 interface Mover {
   entity: LiveEntity
@@ -249,6 +253,14 @@ export class LiveMovers {
   /** Those that show, for whoever draws what particles they have. Building blocks have none. */
   *emitting(): Iterable<MovingEffect> {
     for (const [id, { seats, at, isShown }] of this.all) if (isShown && seats.length && !seats[0].piece.at) yield { key: String(id), path: seats[0].piece.path, matrix: at }
+  }
+
+  /** Those that are in the way of who walks, piece by piece. */
+  *solids(): Iterable<MovingThing> {
+    for (const [id, { entity, seats, at, isShown, reach }] of this.all) {
+      if (!isShown || !SOLID.has(entity.look.kind)) continue
+      for (const [i, { piece }] of seats.entries()) yield { key: `${id}/${i}`, path: piece.path, matrix: piece.at ? part.multiplyMatrices(at, piece.at) : at, reach }
+    }
   }
 
   private chooseShadows(now: number, camera: THREE.PerspectiveCamera) {

@@ -65,12 +65,21 @@ interface Rotor {
   isAlwaysOn?: boolean
 }
 
+/** What turns while the entity is on, like the one the giant excavator digs with. */
+interface Wheel {
+  transform: bigint
+  axle: Triple
+  /** Degrees a second. */
+  speed: number
+}
+
 /** Everything in a prefab that goes by the state of its entity. */
 export interface Switches {
   list: Switch[]
   /** Levers and valves, which turn to one of two places. */
   levers: { transform: bigint; flags: number; on: any; off: any; hasPosition: boolean }[]
   rotors: Rotor[]
+  wheels: Wheel[]
   damage: Damage[]
   scripted: Set<bigint>
   /** What the prefab looks like it is when nobody says anything, as flags. */
@@ -167,7 +176,7 @@ function pointersIn(value: any, out: Set<bigint>, depth = 0) {
 
 /** Null for a prefab that always looks the same. */
 export async function readSwitches(db: AssetSource, file: AssetFile, root: AssetObject): Promise<Switches | null> {
-  const out: Switches = { list: [], levers: [], rotors: [], damage: [], scripted: new Set(), plain: 0 }
+  const out: Switches = { list: [], levers: [], rotors: [], wheels: [], damage: [], scripted: new Set(), plain: 0 }
   const pointed = new Set<bigint>()
   /** GameObject → what holds the particle systems below it. */
   const holders = new Map<bigint, bigint>()
@@ -240,6 +249,12 @@ export async function readSwitches(db: AssetSource, file: AssetFile, root: Asset
     pointersIn(data, pointed)
     burn(data, DAMAGE, null)
     for (const [i, spot] of (data.weakspots ?? []).entries()) burn(spot, SPOT_DAMAGE, i)
+    if ('wheelSpeed' in data && 'conveyorMaterial' in data) {
+      // The arm points along X, and its buckets go up at the far end. That the speed is in turns a second is a guess: only the client knows.
+      const wheel = ownId(data.wheel)
+      if (wheel !== null) out.wheels.push({ transform: wheel, axle: [0, 0, 1], speed: Number(data.wheelSpeed) * 360 })
+      return
+    }
     if ('mainRotor_blur' in data) {
       for (const [rotor, blur, axle] of [[data.mainRotor, data.mainRotor_blur, [0, 1, 0]], [data.tailRotor, data.tailRotor_blur, [1, 0, 0]]] as [PPtr, PPtr, Triple][])
         out.rotors.push({ blades: await transformOf(rotor), bladeMeshes: [], blur: await transformOf(blur), blurMesh: null, axle, isAlwaysOn: true })
@@ -273,19 +288,19 @@ export async function readSwitches(db: AssetSource, file: AssetFile, root: Asset
 
   for (const { wakes, plays } of out.damage) for (const id of wakes) if (holders.has(id)) plays.push(holders.get(id)!)
   for (const id of particles) if (pointed.has(id)) out.scripted.add(id)
-  return out.list.length || out.levers.length || out.rotors.length || out.damage.length || out.scripted.size ? out : null
+  return out.list.length || out.levers.length || out.rotors.length || out.wheels.length || out.damage.length || out.scripted.size ? out : null
 }
 
-export function looksOf({ list, levers, rotors, damage, scripted, plain }: Switches): EntityLooks {
-  let used = rotors.some((x) => !x.isAlwaysOn) ? FLAG_ON : 0
+export function looksOf({ list, levers, rotors, wheels, damage, scripted, plain }: Switches): EntityLooks {
+  let used = wheels.length || rotors.some((x) => !x.isAlwaysOn) ? FLAG_ON : 0
   for (const { flags, not } of list) used |= flags | not
   for (const { flags } of levers) used |= flags
   // The map can't have those right, as it doesn't know what the scripts of an entity do.
-  return { used: used >>> 0, plain: rotors.length || damage.length || scripted.size ? null : plain, damage: damage.map(({ spot, above, most }) => ({ spot, above, most })) }
+  return { used: used >>> 0, plain: rotors.length || wheels.length || damage.length || scripted.size ? null : plain, damage: damage.map(({ spot, above, most }) => ({ spot, above, most })) }
 }
 
 /** How everything is while an entity has these flags, and these of its damage. */
-export async function stateOf(file: AssetFile, { list, levers, rotors, damage, scripted }: Switches, flags: number, damaged: number): Promise<EntityState> {
+export async function stateOf(file: AssetFile, { list, levers, rotors, wheels, damage, scripted }: Switches, flags: number, damaged: number): Promise<EntityState> {
   const state: EntityState = { active: new Map(), enabled: new Map(), materials: new Map(), dark: new Map(), plays: new Map(), scripted, places: new Map(), told: new Map(), motions: new Map() }
   const dataOf = async (id: bigint) => {
     const found = file.getObject(id)
@@ -359,20 +374,21 @@ export async function stateOf(file: AssetFile, { list, levers, rotors, damage, s
     for (const id of wakes) state.active.set(id, isOn)
     for (const id of plays) state.plays.set(id, isOn)
   }
-  const isFlying = (flags & FLAG_ON) !== 0
+  const isOn = (flags & FLAG_ON) !== 0
+  if (isOn) for (const { transform, axle, speed } of wheels) state.motions.set(transform, (matrix) => spinAround(matrix, axle, speed))
   for (const { blades, bladeMeshes, blur, blurMesh, axle, isAlwaysOn } of rotors) {
     // In flight the game has a blurred disc instead of the blades, of a material that can't be drawn here. So the blades themselves turn.
     for (const id of bladeMeshes) state.enabled.set(id, true)
     if (blurMesh !== null) state.enabled.set(blurMesh, false)
     if (blur !== null) state.places.set(blur, { isGone: true })
-    if (blades !== null && (isFlying || isAlwaysOn)) state.motions.set(blades, (matrix) => spinAround(matrix, axle))
+    if (blades !== null && (isOn || isAlwaysOn)) state.motions.set(blades, (matrix) => spinAround(matrix, axle, ROTOR_SPEED))
   }
   return state
 }
 
 /** Turns what is at `matrix` around an axis of the whole prefab. */
-function spinAround(matrix: ArrayLike<number>, [x, y, z]: Triple): Motion {
+function spinAround(matrix: ArrayLike<number>, [x, y, z]: Triple, speed: number): Motion {
   const own = [0, 4, 8].map((i) => (matrix[i] * x + matrix[i + 1] * y + matrix[i + 2] * z) / (Math.hypot(matrix[i], matrix[i + 1], matrix[i + 2]) || 1))
   const length = Math.hypot(...own) || 1
-  return { kind: 'spin', axis: own.map((v) => v / length) as Triple, speed: ROTOR_SPEED }
+  return { kind: 'spin', axis: own.map((v) => v / length) as Triple, speed }
 }

@@ -17,6 +17,7 @@ import { Occlusion } from './occlusion'
 import { PathRenderer } from './path-renderer'
 import { PostProcessing } from './post-processing'
 import { CollisionWorld } from './collision-world'
+import type { MovingThing } from './moving-solids'
 import { Ambience, CALM, type Place } from './ambience'
 import type { WeatherId } from '../../../rust-files/climate'
 import { Lightning, LIGHTNING_LOOK } from './lightning'
@@ -190,15 +191,9 @@ interface Flight {
 }
 /** This far under the ground (m), in a place without daylight, nothing of the surface can be seen. */
 const DEEP = 15
-/** Nothing in the deep sea is higher than this above the water (m). */
-const LAND_FROM = 120
 /** From this far above the ground (m) nobody sees where rain lands. */
 const RAIN_LANDS = 150
-/** There has to be this much room above a place to stand on (m). */
-const HEADROOM = 2
 const LAND_TIME = 6
-/** Whoever steps down from higher than this (m) looks ahead afterwards. */
-const LEVEL_FROM = 6
 /** The game counts a quarter of every distance in the deep sea. */
 const DEEP_SEA_FARTHER = 4
 /** What reaches less far down than this (m) belongs to the surface. */
@@ -704,27 +699,20 @@ export class MapScene {
     this.precipitation.setLooks(found)
   }
 
-  /** Whoever steps down waits for what is solid below them, for this long at most (s). */
+  /** Whoever begins to walk waits for what is solid around them, for this long at most (s). */
   private landing = 0
-  /** Where the camera was when they did (Unity space). */
-  private landFrom = 0
 
-  /** Puts who walks on what is below the camera. */
+  /** Puts whoever walks where the camera is, which can be in the ground or right above it. */
   private land(dt: number) {
-    const { walker, collision, field } = this
+    const { walker, collision } = this
     this.landing -= dt
     if (collision && !collision.covers(walker.x, walker.z) && this.landing > 0) return
     this.landing = 0
-    const { x, z } = walker
-    if (field?.isOutlying(x, z)) return this.landAtSea(x, z)
-    const land = this.walkGround(x, -z)
-    // Inside the ground there is nothing to stand on, but in a tunnel or cave there is.
-    const isBelow = this.landFrom < land - 1 && ((this.loader?.volumes.typeAt(x, this.landFrom, z) ?? 0) & ~VolumeType.Dry) !== 0
-    const from = isBelow ? this.landFrom : Math.max(this.landFrom, land + 0.5)
-    const floor = this.floorBelow(x, from, z, isBelow ? LAND_FROM : from - land)
-    walker.place(x, floor ?? (isBelow ? from - EYES : land), z)
-    // From high up one looks down at the map, and would look at one's feet here.
-    if (from - walker.y > LEVEL_FROM) this.walkPitch = Math.max(0, this.walkPitch)
+    const { x, y, z } = walker
+    // With legs that reach through the floor below they would end up under it.
+    const floor = this.floorBelow(x, y + EYES, z, EYES)
+    if (floor === null) this.placeWalker(x, y, z)
+    else walker.place(x, floor, z)
   }
 
   /** The first thing below that is flat enough to stand on. */
@@ -734,20 +722,6 @@ export class MapScene {
       if (Math.abs(hit.ny) > 0.65) return from - hit.distance
     }
     return null
-  }
-
-  /** Over the deep sea there is no land, only models: on what is lowest and still out of the water, or into the sea. */
-  private landAtSea(x: number, z: number) {
-    const { walker, collision } = this
-    const sea = this.field!.oceanLevel
-    let ground = sea - 1.1
-    let above = Infinity
-    for (let from = sea + LAND_FROM, hit; (hit = collision?.raycast(x, from, z, 0, -1, 0, from - sea)); from -= hit.distance + 0.1) {
-      const y = from - hit.distance
-      if (Math.abs(hit.ny) > 0.65 && above - y > HEADROOM) ground = y
-      above = y
-    }
-    walker.place(x, ground, z)
   }
 
   /** Flying through everything while walking. */
@@ -798,8 +772,8 @@ export class MapScene {
   }
 
   /**
-   * Starts or stops first-person walking. Starting takes the mouse (pointer lock) where allowed, and begins on the ground
-   * below the camera. `isHere` leaves the camera where it got to.
+   * Starts or stops first-person walking. Starting takes the mouse (pointer lock) where allowed, and begins right where the
+   * camera is, also in the air. `isHere` leaves the camera where it got to.
    */
   setWalking(on: boolean, isHere = false) {
     if (on === this.walking) return
@@ -833,7 +807,6 @@ export class MapScene {
       } else {
         this.walker.place(x, y - EYES, -z)
         this.landing = LAND_TIME
-        this.landFrom = y
       }
       this.player.enter(-this.walkYaw)
       this.walk(0)
@@ -950,10 +923,13 @@ export class MapScene {
         world.invalidate()
       }
       world.update(this.walker.x, this.walker.z)
+      world.moving.update(this.walker.x, this.walker.y, this.walker.z)
+      this.walkYaw -= this.walker.ride()
+      input.yaw = -this.walkYaw
     }
     if (this.landing > 0) this.land(dt)
-    // The view stays where it was until then.
-    if (this.landing > 0) return
+    // Until then they only look around.
+    if (this.landing > 0) return void this.camera.rotation.set(this.walkPitch, this.walkYaw, 0, 'YXZ')
     if (this.isNoclip) this.walker.fly(input, dt, eye)
     else this.walker.update(input, world, dt, eye)
     this.camera.position.set(eye.x, eye.y, -eye.z)
@@ -1574,7 +1550,7 @@ export class MapScene {
       loader.motion.isMoving = this.showsMotion
       this.root.add(loader.motion.group)
     }
-    this.collision = new CollisionWorld(loader, (x, z, radius) => this.paths?.solidsNear(x, z, radius) ?? [])
+    this.collision = new CollisionWorld(loader, (x, z, radius) => this.paths?.solidsNear(x, z, radius) ?? [], () => this.movingThings())
     this.player.setFiles(client, loader)
     this.others.setFiles(client, loader)
 
@@ -1980,6 +1956,9 @@ export class MapScene {
 
   /** Whether what others add to the picture moves, close enough to be looked at. */
   isExtraMoving = () => false
+
+  /** What others add to the picture that is solid, and doesn't stay where it is. */
+  movingThings: () => Iterable<MovingThing> = () => []
 
   /** Set before the assets are loaded: what moves by itself in the game is kept apart, so it can. */
   hasMotion = false

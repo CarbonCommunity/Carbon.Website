@@ -1043,6 +1043,11 @@ export class PropLoader implements PathResources {
     return this.read(() => this.client.mesh(key)).catch(() => null)
   }
 
+  /** What is solid of a prefab, wherever that is. */
+  async collidersOf(path: string) {
+    return (await this.prefab(path))?.colliders ?? null
+  }
+
   /**
    * Placed prefabs (WorldData) or resources: indexed per prefab and cell, loaded as the camera nears them.
    * There can be hundreds of thousands, so they go in a few at a time.

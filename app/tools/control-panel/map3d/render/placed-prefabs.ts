@@ -47,6 +47,10 @@ export class PlacedPrefabs {
     return this.byPath.get(path) ?? []
   }
 
+  has(key: number) {
+    return key < this.count
+  }
+
   private find(key: number) {
     const { set, from } = this.sets.findLast((x) => x.from <= key)!
     return { set, i: key - from }
@@ -60,6 +64,11 @@ export class PlacedPrefabs {
   positionOf(key: number): [number, number, number] {
     const { set, i } = this.find(key)
     return [set.positions[i * 3], set.positions[i * 3 + 1], set.positions[i * 3 + 2]]
+  }
+
+  rotationOf(key: number): [number, number, number, number] {
+    const { set, i } = this.find(key)
+    return [set.rotations[i * 4], set.rotations[i * 4 + 1], set.rotations[i * 4 + 2], set.rotations[i * 4 + 3]]
   }
 
   matrixOf(key: number) {

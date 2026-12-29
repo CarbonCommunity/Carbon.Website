@@ -348,6 +348,11 @@ export class AssetClient {
     return this.request(this.textures, { type: 'gait', path })
   }
 
+  /** How people sit on something. Null for what nobody can get on. */
+  mount(path: string) {
+    return this.request(this.textures, { type: 'mount', path })
+  }
+
   /** What a prefab's animators can play, or the clips in a file. */
   animations(path: string) {
     return this.request(this.textures, { type: 'animations', path })

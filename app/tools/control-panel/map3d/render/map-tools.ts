@@ -9,6 +9,7 @@ import { EffectLayer, type PlacedEffect } from './effect-layer'
 import type { LiveFeed } from '../live/live-feed'
 import { LiveLayer } from '../live/live-layer'
 import { viewpointOf } from '../live/viewpoint'
+import { Finder, type Frame, type ThingId } from '../nearby/finder'
 import type { MapScene } from './map-scene'
 import { Navigation } from './navigation'
 import { PlacedPrefabs } from './placed-prefabs'
@@ -44,13 +45,13 @@ export class MapTools {
   private settings: ToolSettings = { grid: false, contours: false, zones: false, zoneRange: 600 }
   private size = 0
   /** Everything below belongs to this one. */
-  private loader: PropLoader | null = null
-  private placed: PlacedPrefabs | null = null
-  private shapes: Shapes | null = null
+  loader: PropLoader | null = null
+  placed: PlacedPrefabs | null = null
+  shapes: Shapes | null = null
   private doors: Doors | null = null
   private zones: ZoneLayer | null = null
   /** What is on the server right now, while it's shown. */
-  private live: LiveLayer | null = null
+  live: LiveLayer | null = null
   /** Fire, smoke and sparks. */
   private effects: EffectLayer | null = null
   private showsEffects = true
@@ -60,6 +61,10 @@ export class MapTools {
   /** They are worked out a little every frame. */
   private zoning: Generator<void, void> | null = null
   private zonesChecked = 0
+  /** What is around the camera. */
+  readonly finder: Finder
+  /** Has a frame around it. */
+  private picked: ThingId | null = null
   private readonly pointer = new THREE.Vector2()
   private isOver = false
   private spotTime = 0
@@ -73,11 +78,14 @@ export class MapTools {
       onAim: (text: string) => void
       /** The place under the pointer, or where someone walks. */
       onSpot: (spot: Spot | null) => void
+      /** Where what is picked is on screen, every frame. Null while it can't be seen from here. */
+      onFrame: (frame: Frame | null) => void
     }
   ) {
     scene.terrainOverlay = this.lines
     scene.onFrame = this.update
     this.navigation = new Navigation(scene, { isViewer: true })
+    this.finder = new Finder(scene, () => this)
     const canvas = scene.renderer.domElement
     canvas.addEventListener('pointermove', this.onMove)
     canvas.addEventListener('pointerleave', this.onLeave)
@@ -138,6 +146,12 @@ export class MapTools {
     this.lines.draw(this.size, this.settings.grid && this.size ? gridOf(this.size).square : 0, this.settings.contours)
   }
 
+  /** Puts a frame around something, or takes it away. */
+  pick(id: ThingId | null) {
+    this.picked = id
+    if (!id) this.events.onFrame(null)
+  }
+
   walk(isOn: boolean) {
     this.navigation.walk(isOn)
   }
@@ -169,6 +183,10 @@ export class MapTools {
     this.updateZones()
     scene.camera.getWorldDirection(this.looking)
     this.events.onTurn(Math.atan2(this.looking.x, -this.looking.z), Math.asin(THREE.MathUtils.clamp(-this.looking.y, -1, 1)))
+    if (this.picked) {
+      const { clientWidth, clientHeight } = scene.renderer.domElement
+      this.events.onFrame(this.finder.frame(this.picked, clientWidth, clientHeight))
+    }
     const now = performance.now()
     if (now - this.spotTime < SPOT_TIME) return
     this.spotTime = now

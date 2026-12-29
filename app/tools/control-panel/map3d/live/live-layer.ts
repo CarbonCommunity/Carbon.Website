@@ -99,7 +99,7 @@ export class LiveLayer {
     private readonly scene: MapScene,
     readonly feed: LiveFeed
   ) {
-    this.people = new LivePeople(scene, this.poses)
+    this.people = new LivePeople(scene, this.poses, (id) => feed.entities.get(id))
     for (const x of [this.boxes[0].group, this.boxes[1].group, this.bullets.mesh, this.marks.group]) scene.root.add(x)
     this.setFiles(null)
     this.stopListening = feed.listen({
@@ -116,6 +116,7 @@ export class LiveLayer {
       onActed: ({ id }, act) => this.animals?.tell(id, act, this.clock.stamp()),
     })
     scene.isExtraMoving = () => this.isMoving
+    scene.movingThings = () => this.movers.solids()
     for (const entity of feed.entities.values()) this.add(entity)
   }
 
@@ -185,6 +186,18 @@ export class LiveLayer {
   /** Whether a thing of the map is drawn here instead. */
   isTaken(key: number) {
     return this.onMap?.isHidden(key) ?? false
+  }
+
+  /** The things of the map that are entities, whoever draws them. */
+  keysOnMap() {
+    const keys = new Set<number>()
+    for (const { key } of this.things.values()) if (key !== null) keys.add(key)
+    return keys
+  }
+
+  /** Where something is in the picture right now. Read it before asking for the next one: the object is used again. */
+  placeOf(id: number) {
+    return this.poses.at(id, this.clock.time)
   }
 
   // What the feed tells. Nothing is drawn before the next frame.
@@ -373,6 +386,7 @@ export class LiveLayer {
   dispose() {
     this.stopListening()
     this.scene.isExtraMoving = () => false
+    this.scene.movingThings = () => []
     this.letGo()
     this.people.dispose()
     for (const x of [...this.boxes, this.bullets, this.marks]) x.dispose()
