@@ -116,6 +116,7 @@ export class LiveLayer {
       onActed: ({ id }, act) => this.animals?.tell(id, act, this.clock.stamp()),
     })
     scene.isExtraMoving = () => this.isMoving
+    scene.movingThings = () => this.movers.solids()
     for (const entity of feed.entities.values()) this.add(entity)
   }
 
@@ -373,6 +374,7 @@ export class LiveLayer {
   dispose() {
     this.stopListening()
     this.scene.isExtraMoving = () => false
+    this.scene.movingThings = () => []
     this.letGo()
     this.people.dispose()
     for (const x of [...this.boxes, this.bullets, this.marks]) x.dispose()
