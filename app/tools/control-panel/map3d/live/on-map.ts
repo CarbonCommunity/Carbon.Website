@@ -3,6 +3,8 @@ import type { LiveEntity } from './live-feed'
 
 /** Two of the same prefab this close together are the same thing (m). */
 const SAME_PLACE = 0.5
+/** Turned by no more than this it stands as the map has it, as the cosine of half the angle. */
+const SAME_WAY = Math.cos(Math.PI / 180)
 
 /** What the map has already of what the server tells: recyclers, doors and lamps of monuments. Only one of the two may be in the picture. */
 export class OnMap {
@@ -30,13 +32,19 @@ export class OnMap {
   /** The key of the same thing on the map, or null. */
   find(entity: LiveEntity) {
     for (const path of new Set([entity.look.path, entity.shown.path])) {
-      for (const key of this.keys.get(path.toLowerCase()) ?? []) if (this.isThere(key, entity)) return key
+      for (const key of this.keys.get(path.toLowerCase()) ?? []) if (this.isNear(key, entity)) return key
     }
     return null
   }
 
-  /** Whether something is where the map has it. It can have been moved since. */
-  isThere(key: number, { place: { position: { x, y, z } } }: LiveEntity) {
+  /** Whether something is as the map has it. It can have been moved since, or turned, like the arm of the giant excavator. */
+  isThere(key: number, entity: LiveEntity) {
+    const [ax, ay, az, aw] = this.placed.rotationOf(key)
+    const [bx, by, bz, bw] = entity.place.rotation
+    return this.isNear(key, entity) && Math.abs(ax * bx + ay * by + az * bz + aw * bw) > SAME_WAY
+  }
+
+  private isNear(key: number, { place: { position: { x, y, z } } }: LiveEntity) {
     const at = this.placed.positionOf(key)
     return Math.hypot(at[0] - x, at[1] - y, at[2] - z) < SAME_PLACE
   }

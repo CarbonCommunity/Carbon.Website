@@ -62,6 +62,11 @@ export class PlacedPrefabs {
     return [set.positions[i * 3], set.positions[i * 3 + 1], set.positions[i * 3 + 2]]
   }
 
+  rotationOf(key: number): [number, number, number, number] {
+    const { set, i } = this.find(key)
+    return [set.rotations[i * 4], set.rotations[i * 4 + 1], set.rotations[i * 4 + 2], set.rotations[i * 4 + 3]]
+  }
+
   matrixOf(key: number) {
     const { set, i } = this.find(key)
     return new THREE.Matrix4().compose(
