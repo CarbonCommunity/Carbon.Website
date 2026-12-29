@@ -99,7 +99,7 @@ export class LiveLayer {
     private readonly scene: MapScene,
     readonly feed: LiveFeed
   ) {
-    this.people = new LivePeople(scene, this.poses)
+    this.people = new LivePeople(scene, this.poses, (id) => feed.entities.get(id))
     for (const x of [this.boxes[0].group, this.boxes[1].group, this.bullets.mesh, this.marks.group]) scene.root.add(x)
     this.setFiles(null)
     this.stopListening = feed.listen({

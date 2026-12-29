@@ -16,6 +16,7 @@ import type { FontData } from './font'
 import type { InterfaceData } from './interface'
 import type { FigureData, FigureRequest, Garment } from './figure'
 import type { Gait } from './gait'
+import type { Mount } from './mounts'
 import type { HeldData } from './held'
 import type { LibraryInfo, ProceduralAssets, TerrainTextureSet } from './library'
 import type { GameSkin, Skin } from './skin'
@@ -87,6 +88,7 @@ export type AssetRequest =
   | { type: 'blocks' }
   | { type: 'colorSets' }
   | { type: 'gait'; path: string }
+  | { type: 'mount'; path: string }
   | { type: 'animations'; path: string }
   | { type: 'clip'; key: string }
   | { type: 'soundOf'; key: string }
@@ -139,6 +141,7 @@ export interface AssetResults {
   effect: EffectData | null
   door: DoorData | null
   gait: Gait | null
+  mount: Mount | null
   animations: AnimationInfo[]
   clip: ClipData | null
   soundOf: Sound | null

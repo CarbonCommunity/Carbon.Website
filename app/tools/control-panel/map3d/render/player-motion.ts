@@ -27,9 +27,24 @@ export interface Movement {
   /** With what they hold: aiming it, or letting it hang down. */
   isAiming?: boolean
   isRelaxed?: boolean
+  /** On all fours, after they were hurt. */
+  isCrawling?: boolean
+  /** What all of the body does instead of standing, walking and so on. */
+  rests?: Rest
 }
 
-/** A clip somewhere in a plane of speeds. `slow` is how many times longer it takes there. */
+/** Someone who sits somewhere, or lies there, or falls: the names of clips, with how much of each. */
+export interface Rest {
+  clips: [name: string, weight: number][]
+  /** Its clip goes once around with them instead of over time, as for someone who shoots from a seat. */
+  isTurning?: boolean
+  /** Nothing about them moves, not even their breath. */
+  isLifeless?: boolean
+  /** Where they look counts from the way the seat faces, and the body goes with that. */
+  isSeated?: boolean
+}
+
+/** A clip somewhere in a plane of speeds. `slow` is how many times longer it takes there, below 0 for one that goes backwards. */
 interface Spot {
   clip: ClipData
   at: [forward: number, right: number]
@@ -44,7 +59,7 @@ interface Turn {
   yaw: Float32Array
 }
 
-type State = 'stand' | 'crouch' | 'swim' | 'climb' | 'jump' | 'fall' | 'turn'
+type State = 'stand' | 'crouch' | 'crawl' | 'swim' | 'climb' | 'jump' | 'fall' | 'turn' | 'rest'
 
 /** Something the body does. A new one fades in over those before it. */
 interface Layer {
@@ -57,6 +72,8 @@ interface Layer {
   /** Which clips, and how much of each. */
   parts: { clip: ClipData; weight: number; slow: number; turn?: Turn }[]
   isCrouched: boolean
+  /** For those that rest: its first clip, by which they are told apart. */
+  name?: string
 }
 
 const DEGREES = Math.PI / 180
@@ -83,7 +100,9 @@ const HIPS_BEHIND = 0.2
 /** With something to aim the upper spine goes all the way to where they look, up to this far upwards. The spine below it comes along a part of the way. */
 const AIM_UP = 45 * DEGREES
 const AIM_BELOW = 0.1
-const FADES: Record<State, number> = { stand: 0.18, crouch: 0.2, swim: 0.25, climb: 0.3, jump: 0.05, fall: 0.248, turn: TURN_FADE }
+const FADES: Record<State, number> = { stand: 0.18, crouch: 0.2, crawl: 0.25, swim: 0.25, climb: 0.3, jump: 0.05, fall: 0.248, turn: TURN_FADE, rest: 0.25 }
+/** As fast as someone gets on all fours (m/s). */
+const CRAWL = 0.72
 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v))
 const towards = (rate: number, dt: number) => 1 - Math.exp(-rate * dt)
@@ -133,18 +152,19 @@ export class PlayerMotion {
   /** Something besides breathing goes on. */
   isMoving = true
   private readonly parents: Int16Array
-  private readonly bone: Record<'pelvis' | 'spine1' | 'spine2' | 'spine3' | 'spine4' | 'neck' | 'head', number>
+  private readonly bone: Record<'pelvis' | 'spine1' | 'spine2' | 'spine3' | 'spine4' | 'neck' | 'head' | 'left' | 'right', number>
   private readonly legs: { hip: number; knee: number; foot: number; lift: number }[]
   private layers: Layer[] = []
-  private readonly spots: Record<'stand' | 'crouch' | 'swim' | 'climb' | 'jump', Spot[]>
+  private readonly spots: Record<'stand' | 'crouch' | 'crawl' | 'swim' | 'climb' | 'jump', Spot[]>
   private readonly turns: { stand: Turn[]; crouch: Turn[] }
   private readonly fall: ClipData
   /** Of the body, forward and to the right. */
   private forward = 0
   private right = 0
   private pitch = 0
-  /** How far the view is turned from the feet. */
+  /** How far the view is turned from the feet, and how much of that a clip did already. */
   private twist = 0
+  private turned = 0
   private lowered = 0
   private waited = 0
   private isPlaced = false
@@ -156,14 +176,14 @@ export class PlayerMotion {
 
   constructor(
     bones: FigureBone[],
-    clips: Record<string, ClipData>
+    private readonly clips: Record<string, ClipData>
   ) {
     this.parents = Int16Array.from(bones, (x) => x.parent)
     this.rotations = Float32Array.from(bones.flatMap((x) => x.rotation))
     this.positions = Float32Array.from(bones.flatMap((x) => x.position))
     this.holding = new Holding(bones.length)
     const index = (name: string) => bones.findIndex((x) => x.name === name)
-    this.bone = { pelvis: index('pelvis'), spine1: index('spine1'), spine2: index('spine2'), spine3: index('spine3'), spine4: index('spine4'), neck: index('neck'), head: index('head') }
+    this.bone = { pelvis: index('pelvis'), spine1: index('spine1'), spine2: index('spine2'), spine3: index('spine3'), spine4: index('spine4'), neck: index('neck'), head: index('head'), left: index('l_upperarm'), right: index('r_upperarm') }
     this.legs = ['l', 'r'].map((side) => ({ hip: index(`${side}_hip`), knee: index(`${side}_knee`), foot: index(`${side}_foot`), lift: 0 }))
 
     const spot = (clip: string, forward: number, right: number, slow = 1): Spot => ({ clip: clips[clip], at: [forward, right], slow })
@@ -173,6 +193,17 @@ export class PlayerMotion {
       stand: [spot('3p_idle_unarmed', 0, 0), ...around('3p_jog', 2.7, 1.9), ...around('3p_jog', 1.7, 1.2, 1.33), spot('3p_sprint', 5, 0), spot('3p_jog_N', 3.84, 0.03, 0.83)],
       // The game has these by the part of the full speed.
       crouch: [spot('3p_crouch_idle', 0, 0), ...around('3p_crouch', 1.7, 1.2)],
+      crawl: [
+        spot('downed_idle', 0, 0),
+        spot('downed_N', CRAWL, 0),
+        spot('downed_N', -CRAWL, 0, -1),
+        spot('downed_E', 0, CRAWL),
+        spot('downed_W', 0, -CRAWL),
+        spot('downed_NE', CRAWL * 0.7, CRAWL * 0.7),
+        spot('downed_NW', CRAWL * 0.7, -CRAWL * 0.7),
+        spot('downed_NE', -CRAWL * 0.7, -CRAWL * 0.7, -1),
+        spot('downed_NW', -CRAWL * 0.7, CRAWL * 0.7, -1),
+      ].filter((x) => x.clip),
       swim: [
         spot('3p_swim_treadWater', 0, 0),
         spot('3p_swim_treadWater_S', -0.75, 0),
@@ -207,12 +238,17 @@ export class PlayerMotion {
     }
   }
 
+  /** How high the head is above where the body stands. */
+  get headHeight() {
+    return this.find(this.bone.head).at[1]
+  }
+
   /** Starts over at another place, facing a way. */
   place(yaw: number) {
     this.yaw = yaw
     this.layers = []
     this.isPlaced = false
-    this.forward = this.right = this.pitch = this.lowered = this.waited = 0
+    this.forward = this.right = this.pitch = this.lowered = this.waited = this.turned = 0
     for (const leg of this.legs) leg.lift = 0
     this.holding.startOver()
   }
@@ -248,12 +284,13 @@ export class PlayerMotion {
     this.choose(dt, move, isStill)
     this.advance(dt, move)
     this.pose()
-    this.holding.apply(dt, move, Math.hypot(this.forward, this.right), 1 - this.share('swim', 'climb'), this.rotations, this.positions)
+    this.turned = move.rests?.isTurning ? this.shoulders : 0
+    this.holding.apply(dt, move, Math.hypot(this.forward, this.right), 1 - this.share('swim', 'climb', 'crawl'), this.rotations, this.positions)
     this.swim(move)
     this.stand(dt, move, groundAt)
     this.look(move)
     const top = this.layers[this.layers.length - 1]
-    const isResting = top.state === 'stand' || top.state === 'crouch' || (top.state === 'climb' && Math.abs(move.vy) < 0.05)
+    const isResting = top.state === 'rest' || top.state === 'crawl' || top.state === 'stand' || top.state === 'crouch' || (top.state === 'climb' && Math.abs(move.vy) < 0.05)
     this.isMoving = !isStill || this.layers.length > 1 || this.holding.isFading || !isResting || Math.abs(wrap(move.yaw - this.yaw)) > 0.5 * DEGREES || Math.abs(move.pitch - this.pitch) > 0.01
   }
 
@@ -350,9 +387,13 @@ export class PlayerMotion {
 
   /** On the move the body faces where they look. Standing, it only comes along when it has to. */
   private follow(dt: number, move: Movement, isStill: boolean) {
+    if (move.rests) {
+      this.yaw = move.rests.isSeated ? 0 : move.yaw
+      return
+    }
     const off = wrap(move.yaw - this.yaw)
     const isFree = !isStill && !move.isOnLadder
-    if (isFree || move.isSwimming || move.airTime > FALL_AFTER) this.yaw += off * towards(12, dt)
+    if (isFree || move.isSwimming || move.isCrawling || move.airTime > FALL_AFTER) this.yaw += off * towards(12, dt)
     const most = move.isOnLadder ? 60 * DEGREES : TWIST_MOST
     const left = wrap(move.yaw - this.yaw)
     if (Math.abs(left) > most) this.yaw += left - Math.sign(left) * most
@@ -366,7 +407,9 @@ export class PlayerMotion {
 
   private choose(dt: number, move: Movement, isStill: boolean) {
     const { top } = this
+    if (move.rests && this.rest(move.rests)) return
     const isUp = top?.state === 'jump' || top?.state === 'fall'
+    if (move.isCrawling && this.spots.crawl.length) return this.go('crawl')
     if (move.isSwimming) return this.go('swim')
     if (move.isOnLadder) return this.go('climb')
     if (move.isJumping && !isUp) {
@@ -392,7 +435,20 @@ export class PlayerMotion {
     this.go(stance)
   }
 
-  private go(state: Exclude<State, 'turn'>) {
+  /** False when these files don't have its clips. */
+  private rest({ clips }: Rest) {
+    const parts = clips.flatMap(([name, weight]) => (this.clips[name] ? [{ clip: this.clips[name], weight, slow: 1 }] : []))
+    if (!parts.length) return false
+    const [[name]] = clips
+    if (this.top?.state !== 'rest' || this.top.name !== name) {
+      this.start('rest', parts)
+      this.top!.name = name
+    }
+    this.top!.parts = parts
+    return true
+  }
+
+  private go(state: Exclude<State, 'turn' | 'rest'>) {
     const { top } = this
     if (top?.state === state) return
     // Steps go on where they were when someone ducks.
@@ -416,7 +472,7 @@ export class PlayerMotion {
 
   private advance(dt: number, move: Movement) {
     const top = this.top!
-    if (top.state === 'stand' || top.state === 'crouch') top.parts = blend(this.spots[top.state], this.forward, this.right)
+    if (top.state === 'stand' || top.state === 'crouch' || top.state === 'crawl') top.parts = blend(this.spots[top.state], this.forward, this.right)
     else if (top.state === 'swim') {
       // Up and down is part of the way ahead when looking there.
       const forward = this.forward * Math.cos(move.pitch) + move.vy * Math.sin(move.pitch)
@@ -424,7 +480,7 @@ export class PlayerMotion {
     } else if (top.state === 'climb') top.parts = blend(this.spots.climb, clamp(move.vy / 0.85, -1, 1), clamp(this.right / 0.85, -1, 1))
 
     for (const layer of this.layers) {
-      const duration = layer.parts.reduce((sum, x) => sum + x.weight * x.clip.duration * x.slow, 0)
+      const duration = layer.parts.reduce((sum, x) => sum + x.weight * x.clip.duration * Math.abs(x.slow), 0)
       let rate = 1
       if (layer.state === 'turn') {
         const off = Math.abs(wrap(move.yaw - this.yaw)) / DEGREES
@@ -437,6 +493,12 @@ export class PlayerMotion {
       layer.phase += (dt * rate) / Math.max(0.05, duration)
       if (layer.state === 'jump' || layer.state === 'turn') layer.phase = Math.min(1, layer.phase)
       else layer.phase %= 1
+      if (layer === top && layer.state === 'rest' && move.rests) {
+        // It goes around to the left.
+        const around = (this.yaw - move.yaw) / (Math.PI * 2)
+        if (move.rests.isTurning) layer.phase = around - Math.floor(around)
+        else if (move.rests.isLifeless) layer.phase = before
+      }
       // The clip turns the pelvis and steps the feet around it. The body takes the turn over, so its feet stay put.
       if (layer.state === 'turn' && layer === top) this.yaw = wrap(this.yaw + turnOf(layer, layer.phase) - turnOf(layer, before))
       if (layer !== this.layers[0]) layer.weight = Math.min(1, layer.weight + dt / layer.fade)
@@ -469,7 +531,7 @@ export class PlayerMotion {
       const { weight, parts, phase } = this.layers[i]
       const part = i === 0 ? left : left * weight
       left -= part
-      for (const x of parts) if (x.weight * part > 0.001) samples.push({ clip: x.clip, weight: x.weight * part, phase, back: x.turn ? -sampleYaw(x.turn, phase) : 0 })
+      for (const x of parts) if (x.weight * part > 0.001) samples.push({ clip: x.clip, weight: x.weight * part, phase: x.slow < 0 ? 1 - phase : phase, back: x.turn ? -sampleYaw(x.turn, phase) : 0 })
     }
     const total = samples.reduce((sum, x) => sum + x.weight, 0)
     const isSet = new Set<number>()
@@ -505,6 +567,12 @@ export class PlayerMotion {
       const l = Math.hypot(rotations[i], rotations[i + 1], rotations[i + 2], rotations[i + 3]) || 1
       for (let j = i; j < i + 4; j++) rotations[j] /= l
     }
+  }
+
+  /** How far the upper body is turned from the feet by the clips alone. */
+  private get shoulders() {
+    const [x, , z] = minus(this.find(this.bone.right).at, this.find(this.bone.left).at)
+    return Math.atan2(-z, x)
   }
 
   /** The clips lie in the water at their own height. The head belongs where the eyes are. */
@@ -571,9 +639,10 @@ export class PlayerMotion {
     const off = (this.twist = clamp(wrap(yaw - this.yaw), -TWIST_MOST, TWIST_MOST))
     const { spine1, spine2, spine3, spine4, neck, head } = this.bone
     const { spine, spineShare: aimed } = this.holding
+    const rest = wrap(off - this.turned)
     // Who looks along a barrel has the head turned that way by the clip.
     const free = 1 - aimed
-    for (const [bone, part] of [[spine1, 0.08], [spine2, 0.12], [spine3, 0.15], [spine4, 0.15 * free], [neck, 0.2 * free], [head, 0.3 * free]] as const) this.turnBone(bone, about(UP, off * part))
+    for (const [bone, part] of [[spine1, 0.08], [spine2, 0.12], [spine3, 0.15], [spine4, 0.15 * free], [neck, 0.2 * free], [head, 0.3 * free]] as const) this.turnBone(bone, about(UP, rest * part))
     // Lying in the water the head is up already.
     const amount = this.pitch * (1 - this.share('swim'))
     const side = rotate(about(UP, off), RIGHT)

@@ -25,8 +25,10 @@ export interface OtherPlayer {
 /** Where someone is: on foot, or in the air where their camera is. */
 export interface PlayerPlace extends Movement {
   isFlying: boolean
-  /** Asleep, hurt or dead: on the back, or face down. */
-  lies?: 'back' | 'front'
+  /** Asleep, hurt or dead: along the ground, whichever way that goes. */
+  lies?: boolean
+  /** Which way their seat faces, and is tilted. Their own yaw and pitch count from there. */
+  seat?: THREE.Quaternion
   /** They stand on something above the land, such as a floor. Without it the land right below counts as well. */
   isAboveLand?: boolean
 }
@@ -57,9 +59,8 @@ const QUIET = 60
 /** Who has a body is looked at this often (ms), and nobody loses it before this many others are closer. */
 const CHOOSE_EVERY = 500
 const SPARE_BODIES = 6
-/** Hips above the feet, half of how thick someone is, and how much higher or lower than them the ground below someone who lies may be (m). */
+/** Hips above the feet, and how much higher or lower than them the ground below someone who lies may be (m). */
 const HIPS = 0.9
-const HALF_BODY = 0.13
 const UNEVEN = 0.7
 /** Everything of someone who holds something long is within this far (m). */
 const REACH_HOLDING = 3
@@ -67,8 +68,9 @@ const REACH_HOLDING = 3
 export type FindGround = (x: number, y: number, z: number, isAboveLand?: boolean) => number | null
 const nowhere = () => null
 
-/** The name is this high above the feet (m). */
+/** The name is this high above the feet (m), or above the head of someone who doesn't stand. */
 const ABOVE = 2.15
+const ABOVE_HEAD = 0.45
 
 interface Someone {
   player: OtherPlayer
@@ -87,7 +89,8 @@ interface Someone {
   worn: string
   asked: number
   away: number
-  lies: PlayerPlace['lies']
+  /** What the body was last seen doing instead of being on foot. */
+  rests: string
 }
 
 /** The others who are on the same map, each with a body and a name over it. */
@@ -104,6 +107,7 @@ export class OtherPlayers {
   private readonly eyes = new THREE.BoxGeometry(0.24, 0.07, 0.1).translate(0, 1.65, 0.13)
   private readonly dark = new THREE.MeshStandardMaterial({ color: '#15160f', roughness: 0.4 })
   private readonly at = new THREE.Vector3()
+  private readonly turn = new THREE.Quaternion()
   private movedAt = 0
 
   constructor(
@@ -169,7 +173,7 @@ export class OtherPlayers {
     const far = document.createElement('small')
     tag.append(document.createElement('span'), far)
     this.container().append(tag)
-    const someone: Someone = { player, group, plain, tag, far, now: null, body: null, motion: null, item: null, held: '', given: 0, worn: '', asked: 0, away: Infinity, lies: undefined }
+    const someone: Someone = { player, group, plain, tag, far, now: null, body: null, motion: null, item: null, held: '', given: 0, worn: '', asked: 0, away: Infinity, rests: '' }
     this.all.set(player.id, someone)
     return someone
   }
@@ -324,7 +328,7 @@ export class OtherPlayers {
       else if (x.body) this.shadows().remove(x.body.whole)
       const { name, state, isQuiet } = x.player
       const hasName = !!name && (!isQuiet || away < QUIET)
-      if (hasName) this.at.set(now.x, now.y + (now.lies ? 0.5 : ABOVE), -now.z).project(camera)
+      if (hasName) this.at.set(now.x, now.y + this.nameHeight(x, now), -now.z).project(camera)
       const isInFront = hasName && !this.isHidden && this.at.x > -1 && this.at.x < 1 && this.at.y > -1 && this.at.y < 1 && away > TOO_CLOSE && this.isAhead(camera, now)
       x.tag.hidden = !isInFront
       if (!isInFront) continue
@@ -333,6 +337,11 @@ export class OtherPlayers {
       const more = [state, far].filter(Boolean).join(', ')
       if (x.far.textContent !== more) x.far.textContent = more
     }
+  }
+
+  private nameHeight({ body, motion }: Someone, { rests, isCrawling, lies }: PlayerPlace) {
+    if ((rests || isCrawling) && body?.isPosed) return motion!.headHeight + ABOVE_HEAD
+    return lies ? ABOVE_HEAD * 2 : ABOVE
   }
 
   private readonly ahead = new THREE.Vector3()
@@ -367,52 +376,40 @@ export class OtherPlayers {
 
   private pose(x: Someone, now: PlayerPlace, away: number, dt: number, groundAt: FindGround) {
     const { body, motion, group } = x
-    if (now.lies) return this.lay(x, now, now.lies, groundAt)
-    if (x.lies) {
-      x.lies = undefined
-      group.rotation.x = 0
-      motion?.place(now.yaw)
+    const rests = now.isCrawling ? 'crawl' : (now.rests?.clips[0][0] ?? '')
+    if (rests !== x.rests) {
+      // Which way they face counts from somewhere else then, and those far away wouldn't get there step by step.
+      if (now.seat || group.userData.isSeated || away > LIVELY) motion?.place(now.yaw)
+      if (body) body.isPosed = false
+      x.rests = rests
+      group.userData.isSeated = !!now.seat
     }
-    if (!body || !motion) {
-      group.position.set(now.x, now.y, now.z)
-      group.rotation.y = now.yaw
-      return
-    }
-    if (away < LIVELY || !body.isPosed) {
+    let { yaw } = now
+    if (body && motion && (away < LIVELY || !body.isPosed)) {
       motion.update(dt, now, groundAt)
       pose(body.bones, motion.rotations, motion.positions)
       body.isPosed = true
-      group.position.set(motion.x, motion.y, motion.z)
-      group.rotation.y = motion.yaw
-    } else {
-      group.position.set(now.x, now.y, now.z)
-      group.rotation.y = now.yaw
-    }
+      yaw = motion.yaw
+    } else if (now.seat) yaw = 0
+    group.position.set(now.x, now.y, now.z)
+    if (now.seat) group.quaternion.copy(now.seat).multiply(this.turn.setFromAxisAngle(group.up, yaw))
+    else group.rotation.set(0, yaw, 0)
+    if (now.lies) this.lay(group, now, groundAt)
+    // The plain one has no clips.
+    x.plain.rotation.x = now.lies ? Math.PI / 2 : 0
+    if (!body) return
     const { x: atX, y, z } = group.position
     this.shadows().move(body.whole, this.at.set(atX, y + MIDDLE, -z), x.item ? REACH_HOLDING : REACH)
   }
 
-  /** On the ground, along the way it goes there. Bodies have no clip for it here, so they lie as they would stand. */
-  private lay(x: Someone, now: PlayerPlace, lies: 'back' | 'front', groundAt: FindGround) {
-    const { body, motion, group } = x
-    if (body && motion && (!body.isPosed || x.lies !== lies)) {
-      motion.place(now.yaw)
-      motion.update(0, { ...now, vx: 0, vy: 0, vz: 0, pitch: 0, airTime: 0, isDucking: false, isJumping: false, isOnLadder: false, isSwimming: false }, null)
-      pose(body.bones, motion.rotations, motion.positions)
-      body.isPosed = true
-    }
-    x.lies = lies
+  /** Tilts someone along the ground below them. */
+  private lay(group: THREE.Group, { x, y, z, yaw }: PlayerPlace, groundAt: FindGround) {
     // To the head.
-    const side = lies === 'back' ? -1 : 1
-    const [sin, cos] = [Math.sin(now.yaw) * side, Math.cos(now.yaw) * side]
-    const ends = [1, -1].map((end) => groundAt(now.x + sin * end * HIPS, now.y, now.z + cos * end * HIPS))
-    const isKnown = ends.every((height) => height !== null && Math.abs(height - now.y) < UNEVEN)
-    const slope = isKnown ? Math.atan2(ends[0]! - ends[1]!, HIPS * 2) : 0
-    group.rotation.set(side * (Math.PI / 2 - slope), now.yaw, 0)
-    const along = Math.cos(slope) * HIPS
-    const middle = isKnown ? (ends[0]! + ends[1]!) / 2 : now.y
-    group.position.set(now.x - sin * along, middle + HALF_BODY - Math.sin(slope) * HIPS, now.z - cos * along)
-    if (body) this.shadows().move(body.whole, this.at.set(now.x, now.y, -now.z), REACH)
+    const [sin, cos] = [Math.sin(yaw), Math.cos(yaw)]
+    const ends = [1, -1].map((end) => groundAt(x + sin * end * HIPS, y, z + cos * end * HIPS))
+    if (ends.some((height) => height === null || Math.abs(height - y) > UNEVEN)) return
+    group.rotation.x = -Math.atan2(ends[0]! - ends[1]!, HIPS * 2)
+    group.position.y = (ends[0]! + ends[1]!) / 2
   }
 
   dispose() {

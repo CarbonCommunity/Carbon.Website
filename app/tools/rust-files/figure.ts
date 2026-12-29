@@ -1,5 +1,7 @@
 import type { AssetFile, AssetObject } from './asset-source'
+import { swappedClips } from './animations'
 import type { AssetLibrary } from './library'
+import { GALLOPING, SEATED } from './mounts'
 import { type AssetKey, assetKey } from './unity/asset-database'
 import { type ClipData, crc32, joinClips } from './unity/clip'
 import type { MaterialData } from './unity/material'
@@ -70,7 +72,10 @@ export interface FigureData {
 
 const PLAYER = 'assets/prefabs/player/player_model.prefab'
 /** What someone on foot can do. The rest is gestures, vehicles and weapons. */
-const MOVES = /^3p_(idle_unarmed|idle_turn_(left|right)_\d+|crouch_(idle|[NESW]{1,2}|turn_(left|right)_\d+)|jog_[NESW]{1,2}|sprint|jump(_[NESW]|_midair)?|swim_N|swim_treadWater(_[NESW]{1,2})?|climb_(up|down|left|right|idle))$/
+const MOVES = /^3p_(idle_unarmed|idle_turn_(left|right)_\d+|crouch_(idle|[NESW]{1,2}|turn_(left|right)_\d+)|jog_[NESW]{1,2}|sprint|jump(_[NESW]|_midair)?|swim_N|swim_treadWater(_[NESW]{1,2})?|climb_(up|down|left|right|idle)|freefall)$|^downed_(idle|N|NE|E|W|NW)$/
+const SITS = new Set([...Object.values(SEATED), GALLOPING])
+/** The clips of those who lie there aren't in the player's own animator, but in others that take its place. By their field in the player's script. */
+const LYING = { SleepGesture: 'sleep', StandToIncapacitatedGesture: 'wounded' }
 const CONTENT = 'shared/content.bundle'
 /** Standing around in the inventory screen: the file and the clips in it. The game goes through the first four. */
 const IDLE_CLIPS: [path: string, names: string[]][] = [
@@ -304,7 +309,7 @@ export class FigureReader {
     return { bones: figure.bones, parts: figure.parts, idle: await this.idle(figure.bones), missing, leanBack: worn.reduce((most, x) => Math.max(most, x.wearable?.ExtraLeanBack ?? 0), 0) }
   }
 
-  /** The clips that move someone on foot, by name. Their tracks name bones by index, which are the same for every figure. */
+  /** The clips that move someone, by name, with 'sleep' and 'wounded' for those who lie there. Their tracks name bones by index, which are the same for every figure. */
   async moves(): Promise<Record<string, ClipData>> {
     const bones = await this.skeleton()
     if (!bones.length) {
@@ -312,7 +317,16 @@ export class FigureReader {
     }
     const out: Record<string, ClipData> = {}
     for (const { name, key } of await this.library.animations(PLAYER)) {
-      const clip = MOVES.test(name) && !out[name] ? await this.library.clip(key).catch(() => null) : null
+      const clip = (MOVES.test(name) || SITS.has(name)) && !out[name] ? await this.library.clip(key).catch(() => null) : null
+      if (clip) {
+        out[name] = onBones(clip, bones)
+      }
+    }
+    const player = (await this.model(PLAYER))!
+    const script = await this.playerModel(player)
+    for (const [field, name] of Object.entries(LYING)) {
+      const key = (await swappedClips(this.db, player.file, script[field], (x) => this.library.clipName(x))).get('gesture_loop')
+      const clip = key ? await this.library.clip(key).catch(() => null) : null
       if (clip) {
         out[name] = onBones(clip, bones)
       }
