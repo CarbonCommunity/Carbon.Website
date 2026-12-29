@@ -1,0 +1,38 @@
+name: Feature request
+description: Something new for carbonmod.gg or Carbon Suite, or a better way to do what is there.
+type: Feature
+labels: [enhancement]
+body:
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Control Panel
+        - Layout Designer
+        - Asset Explorer
+        - Map Editor
+        - Profiler
+        - Server Browser
+        - Changelog Generator
+        - Carbon Suite itself (install, updates, windows)
+        - The website
+        - Somewhere else
+    validations:
+      required: true
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you want to do
+      description: And what makes it hard or impossible now.
+    validations:
+      required: true
+  - type: textarea
+    id: idea
+    attributes:
+      label: How it could work
+      description: Sketches, screenshots and examples from other tools help.
+  - type: textarea
+    id: now
+    attributes:
+      label: How you do it now

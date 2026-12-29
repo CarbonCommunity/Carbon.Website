@@ -1,0 +1,31 @@
+name: Documentation
+description: A guide or reference page that is wrong, unclear, out of date or missing.
+labels: [documentation]
+body:
+  - type: input
+    id: page
+    attributes:
+      label: Page
+      description: Its address. Leave this empty if the page doesn't exist yet.
+      placeholder: https://carbonmod.gg/owners/install
+  - type: dropdown
+    id: kind
+    attributes:
+      label: What is the matter with it
+      options:
+        - It is wrong
+        - It is unclear
+        - It is out of date
+        - Something is missing
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What you found, or what you were looking for
+    validations:
+      required: true
+  - type: textarea
+    id: suggestion
+    attributes:
+      label: What it should say

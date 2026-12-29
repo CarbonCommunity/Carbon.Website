@@ -1,0 +1,8 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Problem with Carbon itself
+    url: https://github.com/CarbonCommunity/Carbon/issues
+    about: Carbon on your server, its modules and its hooks have a repository of their own.
+  - name: Question
+    url: https://discord.gg/carbonmod
+    about: For help with your server or a plugin, ask on Discord.

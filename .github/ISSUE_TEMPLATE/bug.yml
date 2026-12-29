@@ -1,0 +1,58 @@
+name: Bug
+description: Something on carbonmod.gg or in Carbon Suite that is broken or does the wrong thing.
+type: Bug
+labels: [bug]
+body:
+  - type: dropdown
+    id: where
+    attributes:
+      label: Where
+      options:
+        - Control Panel
+        - Layout Designer
+        - Asset Explorer
+        - Map Editor
+        - Profiler
+        - Server Browser
+        - Changelog Generator
+        - Carbon Suite itself (install, updates, windows)
+        - The website
+        - Somewhere else
+    validations:
+      required: true
+  - type: dropdown
+    id: runs-in
+    attributes:
+      label: Does it happen in the browser or in Carbon Suite?
+      options:
+        - Browser
+        - Carbon Suite
+        - Both
+    validations:
+      required: true
+  - type: textarea
+    id: what
+    attributes:
+      label: What happens
+      description: And what you expected instead. Screenshots and videos help, you can drop them in here.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: How to make it happen
+      placeholder: |
+        1. Open …
+        2. Click …
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Browser and system
+      placeholder: Chrome on Windows 11
+  - type: textarea
+    id: more
+    attributes:
+      label: Anything else
+      description: Error messages, or the map or file it happens with. Everyone can read this, so leave out passwords and the address of your server.
