@@ -113,6 +113,14 @@ export class Ground {
     return i < 0 ? T.Ocean | T.Offshore : this.topology[i]
   }
 
+  /** How high the water of a river is there. Null without one. */
+  riverAt(x: number, z: number) {
+    if (!(this.topologyAt(x, z) & T.River)) return null
+    const { res, data } = this.grids.water
+    const at = (v: number) => Math.min(res - 1, Math.max(0, Math.round((v / this.size + 0.5) * (res - 1))))
+    return heightOf(data[at(z) * res + at(x)])
+  }
+
   /** All topologies within some metres. */
   topologiesNear(x: number, z: number, radius: number) {
     const { res, cell, topology } = this
