@@ -21,9 +21,9 @@ const CLASS_OVERRIDE = 221
 const CLASS_STATE = 1102
 const CLASS_BLENDTREE = 206
 
-/** The clips of every Animator and Animation below a prefab's root. Without names: those are in the clips. */
-export async function readAnimators(db: AssetSource, file: AssetFile, root: AssetObject): Promise<Omit<AnimationInfo, 'name'>[]> {
-  const out = new Map<string, Omit<AnimationInfo, 'name'>>()
+/** Every Animator and Animation below a prefab's root, with the path of the object each is on. */
+export async function animatorsOf(file: AssetFile, root: AssetObject): Promise<{ part: AssetObject; data: any; below: string }[]> {
+  const out: { part: AssetObject; data: any; below: string }[] = []
   const visit = async (info: AssetObject, below: string, isRoot: boolean): Promise<void> => {
     if (info.classID !== CLASS_TRANSFORM) {
       return
@@ -40,15 +40,8 @@ export async function readAnimators(db: AssetSource, file: AssetFile, root: Asse
     const path = isRoot ? '' : below ? `${below}/${object.m_Name}` : object.m_Name
     for (const { component } of object.m_Component ?? []) {
       const part = component.m_FileID === 0 ? file.getObject(component.m_PathID) : undefined
-      let keys: AssetKey[] = []
-      if (part?.classID === CLASS_ANIMATOR) {
-        keys = await clipsOfController(db, file, (await file.read(part)).m_Controller)
-      } else if (part?.classID === CLASS_ANIMATION) {
-        const data = await file.read(part)
-        keys = await keysOf(db, file, [data.m_Animation, ...(data.m_Animations ?? [])])
-      }
-      for (const key of keys) {
-        out.set(`${key}|${path}`, { key, below: path })
+      if (part?.classID === CLASS_ANIMATOR || part?.classID === CLASS_ANIMATION) {
+        out.push({ part, data: await file.read(part), below: path })
       }
     }
     for (const child of transform.m_Children ?? []) {
@@ -59,6 +52,18 @@ export async function readAnimators(db: AssetSource, file: AssetFile, root: Asse
     }
   }
   await visit(root, '', true)
+  return out
+}
+
+/** The clips of all of them. Without names: those are in the clips. */
+export async function readAnimators(db: AssetSource, file: AssetFile, root: AssetObject): Promise<Omit<AnimationInfo, 'name'>[]> {
+  const out = new Map<string, Omit<AnimationInfo, 'name'>>()
+  for (const { part, data, below } of await animatorsOf(file, root)) {
+    const keys = part.classID === CLASS_ANIMATOR ? await clipsOfController(db, file, data.m_Controller) : await keysOf(db, file, [data.m_Animation, ...(data.m_Animations ?? [])])
+    for (const key of keys) {
+      out.set(`${key}|${below}`, { key, below })
+    }
+  }
   return [...out.values()]
 }
 

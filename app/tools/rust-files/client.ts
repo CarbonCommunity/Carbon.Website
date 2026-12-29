@@ -343,6 +343,11 @@ export class AssetClient {
     return this.request(this.textures, { type: 'colorSets' })
   }
 
+  /** How an animal walks and runs, and what else it can be told to do. */
+  gait(path: string) {
+    return this.request(this.textures, { type: 'gait', path })
+  }
+
   /** What a prefab's animators can play, or the clips in a file. */
   animations(path: string) {
     return this.request(this.textures, { type: 'animations', path })
