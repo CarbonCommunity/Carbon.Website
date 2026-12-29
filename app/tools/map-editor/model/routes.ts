@@ -97,11 +97,14 @@ export function evenly(nodes: Vec3[], gap: number): Vec3[] {
   return out
 }
 
+/** Rivers go on below the sea. One that stopped right at it would end in a step. */
+const RIVER_END = -1
+
 /** Heights along a route: even enough to drive on, or always downhill for water. */
 export function settle(nodes: Vec3[], heightAt: (x: number, z: number) => number, kind: RouteKind): Vec3[] {
   const loop = isLoop(nodes)
   const count = loop ? nodes.length - 1 : nodes.length
-  let heights = nodes.slice(0, count).map(([x, , z]) => Math.max(heightAt(x, z), kind === 'river' ? 0 : 1.5))
+  let heights = nodes.slice(0, count).map(([x, , z]) => Math.max(heightAt(x, z), kind === 'river' ? RIVER_END : 1.5))
   if (kind === 'river') {
     for (let i = 1; i < count; i++) heights[i] = Math.min(heights[i], heights[i - 1] - 0.01)
   }
