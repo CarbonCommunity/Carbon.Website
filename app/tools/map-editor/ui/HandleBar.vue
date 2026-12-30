@@ -1,14 +1,15 @@
 <script setup lang="ts">
 import { Axis3d, CircleDot, Crosshair, Globe, Grid3x3, Magnet, Move3d, Rotate3d, Scale3d } from '@lucide/vue'
-import { computed, inject } from 'vue'
-import { editorKey } from '../editor'
+import { computed } from 'vue'
 import { FAR } from '../model/ranges'
+import type { HandleMode, Snap } from '../model/snap'
 import PickMenu from './PickMenu.vue'
 import RangeField from './RangeField.vue'
 
 /** What the arrows on the map do, for objects as well as for the points of a road. */
-const editor = inject(editorKey)!
-const { gizmo, nodes, snap, tool } = editor
+const props = defineProps<{ snap: Snap; /** Whether the handles show. */ isInUse: boolean; /** They are for points of a road. */ isForPoints?: boolean }>()
+const emit = defineEmits<{ pick: [] }>()
+const gizmo = defineModel<HandleMode>('gizmo', { required: true })
 const HANDLES = [
   { id: 'move', name: 'Move', key: 'W', icon: Move3d },
   { id: 'turn', name: 'Turn', key: 'E', icon: Rotate3d },
@@ -24,12 +25,11 @@ const SPACES = [
   { id: 'grid', name: 'Grid', about: 'The arrows point along the map, and things land on the lines of a grid (X)', icon: Grid3x3 },
 ] as const
 /** Points of a road aren't turned any way, and have no origin besides themselves. */
-const spaces = computed(() => (nodes.value.size ? SPACES.filter((x) => x.id !== 'local') : SPACES))
-const isInUse = computed(() => tool.value === 'select' || nodes.value.size > 0)
+const spaces = computed(() => (props.isForPoints ? SPACES.filter((x) => x.id !== 'local') : SPACES))
 
 function pick(id: (typeof HANDLES)[number]['id']) {
   gizmo.value = id
-  if (!nodes.value.size) tool.value = 'select'
+  emit('pick')
 }
 </script>
 
@@ -42,7 +42,7 @@ function pick(id: (typeof HANDLES)[number]['id']) {
       <button type="button" class="snap" title="Move and turn in even steps (N)" :aria-pressed="snap.isOn" @click="snap.isOn = !snap.isOn"><Magnet :size="15" /> Snap</button>
     </div>
     <div class="line where">
-      <PickMenu v-if="!nodes.size" v-model="snap.pivot" label="Where the handles are" :items="PIVOTS" />
+      <PickMenu v-if="!isForPoints" v-model="snap.pivot" label="Where the handles are" :items="PIVOTS" />
       <PickMenu v-model="snap.space" label="Which way the handles point" :items="spaces" />
     </div>
     <div v-if="snap.isOn || snap.space === 'grid'" class="by">
