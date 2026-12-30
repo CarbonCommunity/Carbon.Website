@@ -1,7 +1,8 @@
 ---
 layout: landing
 title: Carbon 3.0
-description: What is new in Carbon 3.0, what Carbon Vanilla is, how Carbon runs on Rust's new engine, and what you have to do.
+description: A Control Panel and a Map Editor in your browser, faster starts, a Carbon without Oxide, and support for Rust's new engine. See what is new and what you have to do.
+image: /three/social.jpg
 ---
 
 <script setup>
@@ -9,6 +10,15 @@ import CarbonThree from '@/three/CarbonThree.vue'
 </script>
 
 <CarbonThree>
+<template #panel>
+
+```console
+c.webpanel.setowner 76561198000000000
+c.webpanel.setrelay true
+c.webpanel.setenabled true
+```
+
+</template>
 <template #carbon>
 
 <!-- only: carbon -->

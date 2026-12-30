@@ -31,7 +31,7 @@ const DESCRIPTION = 'Carbon is a free modding framework for Rust servers. It run
 
 useHead(() => {
   const { title, description } = page.value
-  const { titleTemplate } = frontmatter.value
+  const { titleTemplate, image } = frontmatter.value
   const isMissing = layout.value === 'missing'
   return {
     title: titleTemplate ? `${title} | ${titleTemplate}` : `${title} · Carbon`,
@@ -42,6 +42,8 @@ useHead(() => {
         : [
             { property: 'og:title', content: title },
             { property: 'og:description', content: description || DESCRIPTION },
+            // Without its own picture, a page has the one from nuxt.config.ts.
+            ...(image ? [{ property: 'og:image', content: HOST + image }] : []),
           ]),
     ],
     link: isMissing ? [] : [{ rel: 'canonical', href: HOST + prefix + route.path }],

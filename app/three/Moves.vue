@@ -32,6 +32,16 @@ const cases = [
     link: { text: 'Extensions', href: '/devs/extensions' },
   },
   {
+    who: 'I use the Control Panel already',
+    answer: 'Sign in with Steam',
+    steps: [
+      'Passwords go away, and the update deletes the accounts that had one. Write down first what each account may do.',
+      'Type c.webpanel.setowner and your Steam ID into the server console.',
+      'Open the server in the Control Panel, sign in with Steam and add everyone again under Accounts.',
+    ],
+    link: { text: 'Update the Control Panel', href: '/owners/web-panel#when-you-update-to-a-carbon-without-passwords' },
+  },
+  {
     who: 'I want Carbon Vanilla',
     answer: 'Install the other archive',
     steps: [

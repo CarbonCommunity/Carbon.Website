@@ -4,8 +4,13 @@ import { computed, ref } from 'vue'
 import { findRelease, major, useReleases } from '../lib/releases'
 import Rotor from '../shell/Rotor.vue'
 import Backdrop from './Backdrop.vue'
+import ControlPanel from './ControlPanel.vue'
 import Inside from './Inside.vue'
+import MapEditor from './MapEditor.vue'
 import Moves from './Moves.vue'
+import News from './News.vue'
+import Restart from './Restart.vue'
+import Tools from './Tools.vue'
 
 const releases = useReleases()
 const stable = computed(() => findRelease(releases.value, 'production_build'))
@@ -16,15 +21,17 @@ const turns = ref(0)
 const plugin = ref<'carbon' | 'vanilla'>('vanilla')
 
 const owners = [
-  { what: 'It starts faster', how: 'Carbon used to wait a fixed second once its hooks were in, and it searched the whole hook list for every hook a plugin asked for. Both are gone.' },
   { what: 'Updates wait for Rust', how: 'Before it installs a new version, Carbon checks which Rust that version needs. If yours is older, it keeps the one you have and says so. If Carbon’s own server is down, it finds updates on GitHub.' },
   { what: 'You can see what changed', how: 'Every build lists the changes since the one before it, on its release page.', link: 'https://github.com/CarbonCommunity/Carbon/releases' },
-  { what: 'A new Control Panel', how: 'Rebuilt from zero along with this website. Console, players, plugins, permissions, a map and the profiler, in your browser.', link: '/tools/control-panel/' },
+  { what: 'Maps bring more with them', how: 'Loot, shops, wires, pictures on signs, and routes for the cargo ship and Bradleys are saved in the map file. Carbon sets them up, without a plugin.', link: '/owners/custom-maps' },
+  { what: 'Fixes in the admin panel', how: 'Bans with an end date work, and a click no longer acts on a player that another admin picked. You also find players who haven’t been back since the wipe, to change their permissions.', link: '/owners/admin-panel' },
 ]
 const developers = [
   { what: 'One plugin for every edition', how: 'VanillaPlugin has hooks, commands and interfaces without any Oxide. What you build on it runs on all three editions.', link: '/devs/editions' },
   { what: 'Access without a permission system', how: '[Access("name")] asks for a permission where there are permissions, and for a server owner where there are none. Bring your own system and it asks that.', link: '/devs/permissions' },
   { what: 'Packages', how: 'Put a DLL in carbon/managed/packages and it can add plugin types, file formats, hooks and settings. Oxide support is built that way, with nothing a package of yours couldn’t use.', link: '/devs/internals/extension-points' },
+  { what: 'All of C# 14', how: 'Everything in C# 14 works in your plugins, and they compile 28% faster.' },
+  { what: 'Write plugins in the browser', how: 'The editor in the Control Panel knows the game, Carbon and Oxide. It suggests every hook with its parameters and shows errors before you save.', link: '/owners/web-panel#write-plugins' },
   { what: 'One source, two engines', how: 'Rust on Unity and Rust on Ferrite get the same Carbon version, from the same code, with the same list of hooks.', link: '/devs/internals/ferrite' },
 ]
 </script>
@@ -39,7 +46,7 @@ const developers = [
         <span aria-hidden="true">0</span>
       </h1>
       <div>
-        <p class="lead">Carbon, taken apart and put back together. Your Oxide plugins keep running. Oxide itself is now a part you can leave out. And Carbon is ready for Rust’s new engine.</p>
+        <p class="lead">Carbon, taken apart and put back together. Your Oxide plugins keep running, your server starts faster, and Carbon is ready for Rust’s new engine. With it come a Control Panel and a Map Editor for your browser.</p>
         <div class="release">
           <p v-if="isOut"><strong>Out now.</strong> The stable version is {{ stable?.version }}.</p>
           <p v-else><strong>Coming with the Rust update on 7 January 2027.</strong> Until then, {{ edge?.version }} is on the Edge channel if you want to try it on a test server.</p>
@@ -51,17 +58,27 @@ const developers = [
       </div>
     </header>
 
+    <News />
+
+    <ControlPanel><slot name="panel" /></ControlPanel>
+
+    <MapEditor />
+
+    <Tools />
+
+    <Restart />
+
     <section class="band split">
       <div>
         <h2>One block became parts</h2>
-        <p class="intro">In 2.0, Oxide’s code sat all through Carbon’s. In 3.0 it’s a package on top of a small core. Everything else about 3.0 follows from that.</p>
+        <p class="intro">In 2.0, Oxide’s code sat all through Carbon’s. In 3.0 it’s a package on top of a small core. That’s why there can be a Carbon without Oxide, packages of your own, and one Carbon for two engines.</p>
         <p class="intro">For your plugins it makes no difference. The normal download still has both.</p>
       </div>
       <Inside />
     </section>
 
     <section class="band better">
-      <h2>What gets better</h2>
+      <h2>What else gets better</h2>
       <div class="columns">
         <div v-for="group in [{ title: 'On your server', items: owners }, { title: 'In your code', items: developers }]" :key="group.title">
           <h3>{{ group.title }}</h3>
@@ -164,49 +181,16 @@ const developers = [
   </div>
 </template>
 
+<style src="./sections.css"></style>
+
 <style scoped>
 .three-page {
+  --gap: clamp(72px, 8.5vw, 128px);
   position: relative;
   isolation: isolate;
   display: grid;
-  gap: clamp(88px, 11vw, 168px);
+  gap: var(--gap);
   padding-bottom: 24px;
-}
-
-.band {
-  width: 100%;
-  max-width: var(--page);
-  margin: 0 auto;
-  padding-inline: 24px;
-}
-
-h2 {
-  font-size: clamp(32px, 4.4vw, 56px);
-  font-stretch: 116%;
-  font-weight: 700;
-  line-height: 1.05;
-  letter-spacing: -0.032em;
-}
-
-.intro {
-  max-width: 38rem;
-  margin-top: 20px;
-  color: var(--muted);
-  font-size: 18px;
-  line-height: 1.6;
-}
-
-.split {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-  gap: 72px;
-  align-items: center;
-}
-
-.buttons {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
 }
 
 /* ---------- Hero ---------- */
@@ -320,7 +304,6 @@ h1 button :deep(svg) {
 /* ---------- Vanilla ---------- */
 
 .vanilla {
-  scroll-margin-top: var(--bar);
   padding-block: clamp(56px, 7vw, 104px);
   background: var(--bg-sunken);
 }
@@ -331,35 +314,6 @@ h1 button :deep(svg) {
 
 .vanilla .split {
   align-items: start;
-}
-
-.facts {
-  margin: 32px 0 28px;
-  border-top: 1px solid var(--line-strong);
-}
-
-.facts > div {
-  display: grid;
-  grid-template-columns: 8rem minmax(0, 1fr);
-  gap: 20px;
-  padding: 14px 0;
-  border-bottom: 1px solid var(--line);
-}
-
-.facts dt {
-  font-weight: 600;
-}
-
-.facts dd {
-  margin: 0;
-  color: var(--muted);
-  line-height: 1.6;
-}
-
-.facts a {
-  color: var(--text);
-  text-decoration: underline;
-  text-underline-offset: 3px;
 }
 
 .stack {
@@ -392,20 +346,13 @@ h1 button :deep(svg) {
   box-shadow: inset 3px 0 var(--edition-vanilla);
 }
 
-.note {
-  margin-top: 12px;
-  color: var(--faint);
-  font-size: 14px;
-}
-
 /* ---------- Ferrite: the one light part of the site ---------- */
 
 .ferrite {
   --muted: #55504a;
   --line: #d2ccc2;
   --line-strong: #b0a99e;
-  scroll-margin-top: var(--bar);
-  margin-top: calc(clamp(88px, 11vw, 168px) * -1);
+  margin-top: calc(var(--gap) * -1);
   padding-block: clamp(56px, 7vw, 104px);
   background: #ece8e2;
   color: #1a1917;
@@ -503,13 +450,13 @@ td:last-child {
   color: #ece8e2;
 }
 
-#what-you-have-to-do {
-  scroll-margin-top: calc(var(--bar) + 32px);
+.vanilla,
+.ferrite {
+  scroll-margin-top: var(--bar);
 }
 
 @media (max-width: 960px) {
   .hero,
-  .split,
   .columns {
     grid-template-columns: minmax(0, 1fr);
     gap: 40px;
@@ -517,15 +464,6 @@ td:last-child {
 }
 
 @media (max-width: 640px) {
-  .band {
-    padding-inline: 20px;
-  }
-
-  .facts > div {
-    grid-template-columns: minmax(0, 1fr);
-    gap: 2px;
-  }
-
   /* Each row becomes a small block with the column names in it. */
   thead {
     display: none;

@@ -8,7 +8,7 @@ const shots = ['forest', 'base', 'jungle', 'oilrig']
 
 <template>
   <div class="backdrop" aria-hidden="true">
-    <img v-for="(shot, index) in shots" :key="shot" :src="`/carbon-3/${shot}.webp`" alt="" width="1280" height="720" :style="{ animationDelay: `${index * 10 - 2}s` }" />
+    <img v-for="(shot, index) in shots" :key="shot" :src="`/three/${shot}.webp`" alt="" width="1280" height="720" :style="{ animationDelay: `${index * 10 - 2}s` }" />
   </div>
 </template>
 
