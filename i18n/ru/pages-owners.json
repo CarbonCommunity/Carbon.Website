@@ -181,6 +181,7 @@
   "Covers": "Что в нём",
   "Crafting has four values": "У создания предметов четыре значения",
   "Crates and barrels hold the items you chose, and fill up again if you want them to": "В ящиках и бочках лежат выбранные вами предметы, и они наполняются снова, если вы этого хотите",
+  "What you put in the air stays there, also after a restart. **Needs no support** on the side shows that and turns it off, so that it breaks like anything else that nothing holds. Back on the ground it turns off by itself.": "То, что вы поставили в воздухе, там и останется, даже после перезапуска. **Не нужна опора** сбоку показывает это и отключает, и тогда предмет сломается, как всё, что ничто не держит. На земле это отключается само.",
   "Ctrl Z takes back what you did, and also brings back what you removed.": "Ctrl Z отменяет сделанное и возвращает то, что вы удалили.",
   "Custom maps": "Свои карты",
   "Deleted files don't come back": "Удалённые файлы не вернуть",

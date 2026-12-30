@@ -268,6 +268,7 @@ Press **Edit** on the map, or T, to change what is on your server. Players see i
 - Click things to select them, or drag a box around them. Move, turn and scale them with the same handles and keys as in the [Map Editor](/tools/map-editor/).
 - What you selected shows on the side. Change its health, owner, skin, code or fuel there, and turn its flags on and off.
 - **All fields** opens every value the game keeps for it. They come straight from the game's code, and a wrong one can break the thing.
+- What you put in the air stays there, also after a restart. **Needs no support** on the side shows that and turns it off, so that it breaks like anything else that nothing holds. Back on the ground it turns off by itself.
 - Ctrl Z takes back what you did, and also brings back what you removed.
 
 While you edit, the letters pick tools, so hold the right mouse button to fly. Press **?** for all keys.

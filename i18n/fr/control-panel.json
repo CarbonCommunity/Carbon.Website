@@ -558,7 +558,7 @@
   "It needs the map_terrain permission. The server owner sets it for your account in config.webpanel.json.": "Il lui faut la permission map_terrain. Le propriétaire du serveur la règle pour votre compte dans config.webpanel.json.",
   "It shows once the server is connected.": "Cela s'affiche une fois le serveur connecté.",
   "It starts over at the end": "Elle recommence à la fin",
-  "It stays where it is, whatever is below it": "Il reste où il est, quoi qu’il y ait en dessous",
+  "It stays where it is, also in the air. This turns on by itself when you put something where nothing holds it. When it’s off, such a thing breaks as soon as something next to it changes": "Il reste où il est, même en l’air. S’active tout seul quand vous posez quelque chose là où rien ne le soutient. Désactivé, un tel objet se casse dès que quelque chose change à côté",
   "It stopped working on the server, whose console says why. Everything else goes on.": "Cela a cessé de marcher sur le serveur, dont la console dit pourquoi. Tout le reste continue.",
   "It stops at the end": "Elle s'arrête à la fin",
   "It takes {average} ms of a server frame.": "Cela prend {average} ms d'une image du serveur.",

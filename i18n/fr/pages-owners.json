@@ -181,6 +181,7 @@
   "Covers": "Couvre",
   "Crafting has four values": "La fabrication a quatre valeurs",
   "Crates and barrels hold the items you chose, and fill up again if you want them to": "Les caisses et les barils contiennent les objets que vous avez choisis, et se remplissent à nouveau si vous le voulez",
+  "What you put in the air stays there, also after a restart. **Needs no support** on the side shows that and turns it off, so that it breaks like anything else that nothing holds. Back on the ground it turns off by itself.": "Ce que vous posez en l’air y reste, même après un redémarrage. **Sans besoin de soutien**, sur le côté, l’indique et permet de le désactiver, pour que l’objet se casse comme tout ce que rien ne soutient. De retour au sol, cela se désactive tout seul.",
   "Ctrl Z takes back what you did, and also brings back what you removed.": "Ctrl Z annule ce que vous avez fait, et ramène aussi ce que vous avez retiré.",
   "Custom maps": "Cartes personnalisées",
   "Deleted files don't come back": "Les fichiers supprimés ne reviennent pas",

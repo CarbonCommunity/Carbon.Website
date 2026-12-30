@@ -558,7 +558,7 @@
   "It needs the map_terrain permission. The server owner sets it for your account in config.webpanel.json.": "它需要 map_terrain 权限。由服主在 config.webpanel.json 里为你的账号设置。",
   "It shows once the server is connected.": "服务器连接后就会显示。",
   "It starts over at the end": "播完后会从头开始",
-  "It stays where it is, whatever is below it": "不管下面有什么，它都留在原处",
+  "It stays where it is, also in the air. This turns on by itself when you put something where nothing holds it. When it’s off, such a thing breaks as soon as something next to it changes": "它会留在原处，悬空也不例外。把东西放到没有支撑的地方时会自动开启。关闭时，这样的东西只要旁边一有变化就会损坏",
   "It stopped working on the server, whose console says why. Everything else goes on.": "它在服务器上停止了工作，原因见服务器控制台。其他一切照常。",
   "It stops at the end": "播完后会停止",
   "It takes {average} ms of a server frame.": "它占用服务器每帧 {average} ms。",

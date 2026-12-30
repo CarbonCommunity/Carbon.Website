@@ -560,7 +560,7 @@
   "It needs the map_terrain permission. The server owner sets it for your account in config.webpanel.json.": "Dafür braucht es die Berechtigung map_terrain. Der Owner des Servers setzt sie für dein Konto in config.webpanel.json.",
   "It shows once the server is connected.": "Es erscheint, sobald der Server verbunden ist.",
   "It starts over at the end": "Fängt am Ende von vorn an",
-  "It stays where it is, whatever is below it": "Es bleibt, wo es ist, egal was darunter ist",
+  "It stays where it is, also in the air. This turns on by itself when you put something where nothing holds it. When it’s off, such a thing breaks as soon as something next to it changes": "Es bleibt, wo es ist, auch in der Luft. Schaltet sich von selbst ein, wenn du etwas dorthin setzt, wo nichts es hält. Ist es aus, zerbricht so etwas, sobald sich daneben etwas ändert",
   "It stopped working on the server, whose console says why. Everything else goes on.": "Auf dem Server funktioniert es nicht mehr, und seine Konsole sagt, warum. Alles andere läuft weiter.",
   "It stops at the end": "Stoppt am Ende",
   "It takes {average} ms of a server frame.": "Es braucht {average} ms von einem Frame des Servers.",
