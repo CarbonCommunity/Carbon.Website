@@ -237,6 +237,12 @@ export class LiveLayer {
     this.wake(id)
   }
 
+  /** The size that something held has on the server by now. */
+  setScale(id: number, scale: number) {
+    const held = this.held.get(id)
+    if (held) held.given = scale
+  }
+
   /** It stays there until the server says the same, or doesn't for a while. */
   release(ids: Iterable<number>) {
     for (const id of ids) {
