@@ -181,6 +181,7 @@
   "Covers": "内容",
   "Crafting has four values": "制作有四个值",
   "Crates and barrels hold the items you chose, and fill up again if you want them to": "箱子和桶里装着你选的物品，需要的话还会重新装满",
+  "What you put in the air stays there, also after a restart. **Needs no support** on the side shows that and turns it off, so that it breaks like anything else that nothing holds. Back on the ground it turns off by itself.": "放在空中的东西会一直留在那里，重启后也一样。侧边的 **不需要支撑** 会显示这一点，也可以关闭它，这样它就会像其他没有支撑的东西一样损坏。放回地面后会自动关闭。",
   "Ctrl Z takes back what you did, and also brings back what you removed.": "Ctrl Z 会撤销你做的操作，也会恢复你移除的东西。",
   "Custom maps": "自定义地图",
   "Deleted files don't come back": "删除的文件无法恢复",

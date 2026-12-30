@@ -567,7 +567,7 @@
   "It needs the map_terrain permission. The server owner sets it for your account in config.webpanel.json.": "Нужно разрешение map_terrain. Владелец сервера задаёт его для вашего аккаунта в config.webpanel.json.",
   "It shows once the server is connected.": "Появится, когда сервер подключится.",
   "It starts over at the end": "В конце начинается сначала",
-  "It stays where it is, whatever is below it": "Остаётся на месте, что бы ни было снизу",
+  "It stays where it is, also in the air. This turns on by itself when you put something where nothing holds it. When it’s off, such a thing breaks as soon as something next to it changes": "Остаётся на месте, даже в воздухе. Включается само, когда вы ставите что-то туда, где его ничто не держит. Если выключено, такой предмет сломается, как только рядом что-то изменится",
   "It stopped working on the server, whose console says why. Everything else goes on.": "На сервере это перестало работать, причина указана в его консоли. Всё остальное продолжает работать.",
   "It stops at the end": "В конце останавливается",
   "It takes {average} ms of a server frame.": "Это занимает {average} мс кадра сервера.",

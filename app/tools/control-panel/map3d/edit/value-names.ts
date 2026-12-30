@@ -9,7 +9,7 @@ export const VALUE_NAMES: Record<string, { name: string; about?: string }> = {
   temperature: { name: 'Temperature' },
   name: { name: 'Name' },
   grade: { name: 'Material' },
-  grounded: { name: 'Needs no support', about: 'It stays where it is, whatever is below it' },
+  grounded: { name: 'Needs no support', about: 'It stays where it is, also in the air. This turns on by itself when you put something where nothing holds it. When it’s off, such a thing breaks as soon as something next to it changes' },
   code: { name: 'Code', about: 'Of its code lock: 4 digits, or empty for none. Those who had the old one have to type the new one' },
   guestCode: { name: 'Guest code', about: 'Of its code lock: 4 digits, or empty for none' },
   slots: { name: 'Slots' },
