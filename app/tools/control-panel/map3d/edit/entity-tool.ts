@@ -167,7 +167,7 @@ export class EntityTool {
     canvas.addEventListener('wheel', this.onWheel, { capture: true, passive: false })
     window.addEventListener('keydown', this.onHeld)
     window.addEventListener('keyup', this.onHeld)
-    editor.holder = { placeOf: (id) => this.shapes.placeOf(id), hold: (moves) => this.hold(moves), release: (ids) => this.live?.release(ids) }
+    editor.holder = { placeOf: (id) => this.shapes.placeOf(id), hold: (moves) => this.hold(moves), accept: (moves) => this.accept(moves), release: (ids) => this.live?.release(ids) }
     editor.focus = () => this.focus()
     editor.ground = () => this.ground()
     editor.copyHere = () => this.copyHere()
@@ -732,6 +732,11 @@ export class EntityTool {
       const rotation = turnOf(place)
       live?.hold(id, { position: vectorOf(place), rotation }, place.scale, isPerson ? yawOf(rotation) : null)
     }
+  }
+
+  /** Where they are now comes with everything else that moves, but not every Carbon tells of a new size where no player has been. */
+  private accept(moves: EntityMove[]) {
+    for (const { id, parts, place } of moves) if (parts & MOVED.scale) this.live?.setScale(id, place.scale)
   }
 
   /** The server hears where they are while they are on their way, and so do the players around. */

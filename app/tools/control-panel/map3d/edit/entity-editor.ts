@@ -21,6 +21,8 @@ export interface Holder {
   /** Where the map shows it right now. */
   placeOf: (id: number) => WorldPlace | null
   hold: (moves: EntityMove[]) => void
+  /** The server took them. */
+  accept: (moves: EntityMove[]) => void
   release: (ids: number[]) => void
 }
 
@@ -193,7 +195,7 @@ export class EntityEditor {
     while (this.unsent.size) {
       const moves = [...this.unsent.values()].slice(0, MOST_ENTITIES)
       for (const { id } of moves) this.unsent.delete(id)
-      await moveEntities(this.server, moves).catch((error) => this.say(error))
+      await moveEntities(this.server, moves).then(() => this.holder?.accept(moves), (error) => this.say(error))
       this.holder?.release(moves.map((x) => x.id).filter((x) => !this.unsent.has(x)))
     }
   }
