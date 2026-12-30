@@ -15,6 +15,7 @@ import { LiveClock } from './clock'
 import { lieDown, reachOf } from './kinds'
 import type { LiveEffect, LiveEntity, LiveFeed } from './live-feed'
 import { DUST, FLAME, markOf, Marks, SHOT } from './marks'
+import { type LiveServer, Missing } from './missing'
 import { LiveMovers } from './movers'
 import { Noises } from './noises'
 import { OnMap } from './on-map'
@@ -85,6 +86,7 @@ export class LiveLayer {
   private animals: LiveAnimals | null = null
   private doors: OpenDoors | null = null
   private onMap: OnMap | null = null
+  private missing: Missing | null = null
   private noises: Noises | null = null
   private states: EntityStates | null = null
   private effects: EffectLayer | null = null
@@ -102,7 +104,8 @@ export class LiveLayer {
 
   constructor(
     private readonly scene: MapScene,
-    readonly feed: LiveFeed
+    readonly feed: LiveFeed,
+    private readonly server: LiveServer
   ) {
     this.people = new LivePeople(scene, this.poses, (id) => feed.entities.get(id))
     for (const x of [this.boxes[0].group, this.boxes[1].group, this.bullets.mesh, this.marks.group]) scene.root.add(x)
@@ -144,6 +147,7 @@ export class LiveLayer {
     if (files) {
       const noises = (this.noises = new Noises(files.client))
       this.onMap = new OnMap(files.placed)
+      this.missing = new Missing(files.placed, this.onMap, this.server)
       this.animals = new LiveAnimals(scene, poses, files.client, files.shapes, (x) => states!.pathOf(x), (id) => this.waiting.add(id), (id) => this.shown(id, 'animal'))
       this.doors = new OpenDoors(scene, poses, files.client, files.shapes, noises.play, (id) => this.shown(id, 'door'), (id, isForGood) => {
         const thing = this.things.get(id)
@@ -172,13 +176,22 @@ export class LiveLayer {
 
   /** What the files gave goes back. */
   private letGo() {
+    this.leaveMap()
     this.stills?.dispose()
     this.movers?.dispose()
     this.animals?.dispose()
     this.doors?.dispose()
     this.onMap?.dispose()
     this.noises?.dispose()
-    this.animals = this.doors = this.onMap = this.noises = this.states = this.effects = null
+    this.animals = this.doors = this.onMap = this.missing = this.noises = this.states = this.effects = null
+  }
+
+  /** The map shows by itself again what is where it has it. */
+  private leaveMap() {
+    for (const thing of this.things.values()) {
+      if (thing.key !== null) this.onMap?.leave(thing.key, thing.entity)
+      thing.key = null
+    }
   }
 
   /** More of the map came, which can have what is drawn here already. */
@@ -267,6 +280,7 @@ export class LiveLayer {
 
   private readonly startOver = () => {
     for (const thing of this.things.values()) this.doors?.drop(thing.entity.id)
+    this.leaveMap()
     this.things.clear()
     for (const x of [this.waiting, this.swinging, this.woken, this.held]) x.clear()
     this.poses.clear()
@@ -274,7 +288,8 @@ export class LiveLayer {
     this.movers.clear()
     this.animals?.clear()
     this.people.clear()
-    this.onMap?.clear()
+    this.onMap?.startOver()
+    this.missing?.startOver()
     this.bullets.clear()
     this.marks.clear()
   }
@@ -330,11 +345,7 @@ export class LiveLayer {
     for (const child of this.poses.childrenOf(id)) this.waiting.add(child)
     for (const x of [this.waiting, this.swinging, this.woken, this.held]) x.delete(id)
     for (const x of [this.stills, this.movers, this.animals, this.people, this.doors]) x?.drop(id)
-    if (thing.key === null) return
-    this.onMap?.free(thing.key)
-    // The map goes on showing what only went out of sight.
-    if (isGoneForGood) this.onMap?.hide(thing.key)
-    else this.onMap?.show(thing.key)
+    if (thing.key !== null) this.onMap?.leave(thing.key, thing.entity, isGoneForGood)
   }
 
   private breakDown({ id, look, shown, person }: LiveEntity) {
@@ -429,6 +440,7 @@ export class LiveLayer {
     this.movers.update(time, camera)
     this.doors?.update(seconds, time)
     this.stills.update()
+    this.missing?.update(now)
     this.onMap?.update()
     for (const x of this.boxes) x.update()
     if (now - this.flamed > FLAME_EVERY) this.burn(now)

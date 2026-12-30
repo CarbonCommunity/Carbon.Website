@@ -2,9 +2,10 @@ import type { PlacedPrefabs } from '../render/placed-prefabs'
 import type { LiveEntity } from './live-feed'
 
 /** Two of the same prefab this close together are the same thing (m). */
-const SAME_PLACE = 0.5
+export const SAME_PLACE = 0.5
 /** Turned by no more than this it stands as the map has it, as the cosine of half the angle. */
 const SAME_WAY = Math.cos(Math.PI / 180)
+const SAME_SCALE = 0.005
 
 /** What the map has already of what the server tells: recyclers, doors and lamps of monuments. Only one of the two may be in the picture. */
 export class OnMap {
@@ -12,14 +13,18 @@ export class OnMap {
   private readonly keys = new Map<string, number[]>()
   /** Which entity each is. Of two lamps side by side each has its own. */
   private readonly owners = new Map<number, number>()
-  private hidden = new Set<number>()
+  /** What something else draws, and what is gone or somewhere else by now. The latter stays in here until the server has it there again. */
+  private readonly hidden: Set<number>
   /** Who waits until the map draws something again. */
   private after: (() => void)[] = []
   private isDirty = false
   private isBusy = false
   private isGone = false
 
-  constructor(private readonly placed: PlacedPrefabs) {}
+  constructor(private readonly placed: PlacedPrefabs) {
+    // What was gone before Live was turned off still is.
+    this.hidden = new Set(placed.wishOf('live'))
+  }
 
   /** More of the map came. */
   add(keys: Iterable<number>) {
@@ -47,15 +52,23 @@ export class OnMap {
     return found
   }
 
-  free(key: number) {
+  /** An entity is gone, or only out of sight: then the map goes on showing it, unless it was somewhere else than the map has it. */
+  leave(key: number, entity: LiveEntity, isGone = false) {
     this.owners.delete(key)
+    if (isGone || !this.isInPlace(key, entity)) this.hide(key)
+    else this.show(key)
   }
 
   /** Whether something is as the map has it. It can have been moved since, or turned, like the arm of the giant excavator. */
   isThere(key: number, entity: LiveEntity) {
     const [ax, ay, az, aw] = this.placed.rotationOf(key)
     const [bx, by, bz, bw] = entity.place.rotation
-    return this.farFrom(key, entity) < SAME_PLACE && Math.abs(ax * bx + ay * by + az * bz + aw * bw) > SAME_WAY
+    return this.isInPlace(key, entity) && Math.abs(ax * bx + ay * by + az * bz + aw * bw) > SAME_WAY
+  }
+
+  /** The server doesn't say how large something is that it spawned, so the map has it in its usual size. */
+  private isInPlace(key: number, entity: LiveEntity) {
+    return this.farFrom(key, entity) < SAME_PLACE && (this.placed.spawnedIdOf(key) === null || Math.abs(entity.scale - 1) < SAME_SCALE)
   }
 
   private farFrom(key: number, { place: { position: { x, y, z } } }: LiveEntity) {
@@ -65,6 +78,11 @@ export class OnMap {
 
   isHidden(key: number) {
     return this.hidden.has(key)
+  }
+
+  /** An entity is it, or it is out of the picture. */
+  isKnown(key: number) {
+    return this.owners.has(key) || this.hidden.has(key)
   }
 
   hide(key: number) {
@@ -80,11 +98,8 @@ export class OnMap {
     if (onShown) this.after.push(onShown)
   }
 
-  /** The server starts over: until it says otherwise the map is right about everything. */
-  clear() {
-    if (this.hidden.size) this.isDirty = true
-    this.hidden.clear()
-    this.owners.clear()
+  /** The server starts over, so nobody waits for anything anymore. */
+  startOver() {
     this.after = []
   }
 
@@ -103,7 +118,6 @@ export class OnMap {
   dispose() {
     if (this.isGone) return
     this.isGone = true
-    if (this.hidden.size || this.isBusy) void this.placed.lift([], 'live').catch(() => {})
-    this.hidden = new Set()
+    void this.placed.lift(this.hidden, 'live').catch(() => {})
   }
 }

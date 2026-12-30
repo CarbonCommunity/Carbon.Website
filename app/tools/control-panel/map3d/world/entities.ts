@@ -21,6 +21,7 @@ const SAME_PLACE = 0.5
 const ATTACHED = 0.05
 
 interface Spawned {
+  prefabId: number
   path: string
   position: Vec3
   /** Degrees. */
@@ -81,7 +82,15 @@ function toSet(list: Spawned[]): PrefabSet {
     eulerToQuaternion(...rotation, set.rotations, i * 4)
   })
   set.scales.fill(1)
+  const ids = new Map(list.map((x) => [x.path, x.prefabId]))
+  set.prefabIds = paths.map((x) => ids.get(x)!)
   return set
+}
+
+/** Where the server has some prefabs right now, in a part of the world. Null when there are more than it says. */
+export async function placesNow(server: ServerConnection, prefabIds: number[], area: { x: number; z: number; radius: number }) {
+  const { total, places } = await entityPlaces(server, { area }, prefabIds, MAX_PLACES)
+  return total > places.length ? null : places
 }
 
 /** A part of the world to look in, when it isn't all of it. */
@@ -117,7 +126,7 @@ export async function* loadFixtures(server: ServerConnection, world: PrefabSet |
     const place = waiting.get(netId)
     if (!place) return
     waiting.delete(netId)
-    if (distance(position, place.position) < ATTACHED) out.push({ path: byId.get(place.prefabId)!.name, position, rotation })
+    if (distance(position, place.position) < ATTACHED) out.push({ prefabId: place.prefabId, path: byId.get(place.prefabId)!.name, position, rotation })
   }
 
   // Only a search and an entity's details say which way it is turned.

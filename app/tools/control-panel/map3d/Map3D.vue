@@ -48,6 +48,7 @@ import { closeMemory, openMemory } from './render/memory-budget'
 import { outfit } from './outfit'
 import { flySettings, loadSettings, saveSettings, viewerSettings, walkSettings } from './settings'
 import { useDeepSea } from './world/deep-sea'
+import { placesNow } from './world/entities'
 import { DEEP_SEA, type DeepSeaKind, type DeepSeaPlace, isInDeepSea } from './world/deep-sea-bounds'
 import { useMapFromAbove } from './world/from-above'
 import type { Monument } from './world/map-data'
@@ -230,15 +231,20 @@ watch(world, (info) => {
   if (pose) tools.navigation.pose = pose
 }, { flush: 'sync' })
 
+const liveView = () => (world.value && step.value === 'ready' ? (tools?.liveView(isTouch ? LIVE_RADIUS_TOUCH : LIVE_RADIUS) ?? null) : null)
 const live = useLive({
   connection: () => props.connection,
   isOnline: () => isOnline.value,
   isAllowed: () => isAllowed('map_entities'),
   isWanted: () => settings.live,
-  view: () => (world.value && step.value === 'ready' ? (tools?.liveView(isTouch ? LIVE_RADIUS_TOUCH : LIVE_RADIUS) ?? null) : null),
+  view: liveView,
 })
 // Whether it comes from the server or from a recording.
-watch([scene, live.isShown], ([drawn, isShown]) => drawn && tools?.showLive(isShown ? live.feed : null))
+watch([scene, live.isShown], ([drawn, isShown]) => drawn && tools?.showLive(isShown ? live.feed : null, {
+  // What is played back is from another time.
+  view: () => (live.status.value === 'on' && !live.isHeld.value ? liveView() : null),
+  places: (prefabIds, area) => placesNow(props.connection, prefabIds, area),
+}))
 
 watch(() => picked.value?.id ?? null, (id) => tools?.pick(id), { flush: 'sync' })
 const middle = () => (world.value ? (tools?.liveView(0) ?? null) : null)
