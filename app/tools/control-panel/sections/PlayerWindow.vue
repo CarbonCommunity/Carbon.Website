@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Backpack, Ban, Crown, Droplet, ExternalLink, HeartPulse, KeyRound, LogOut, Plus, Utensils, X } from '@lucide/vue'
+import { Backpack, Ban, Crown, Droplet, ExternalLink, Eye, EyeOff, HeartPulse, KeyRound, LogOut, Plus, Utensils, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import CopyButton from '../../../content/CopyButton.vue'
 import { lazy } from '../../../lib/lazy'
@@ -75,7 +75,11 @@ function back() {
 }
 
 const name = computed(() => props.player.name || props.player.steamId)
-const address = computed(() => (props.player.address === 'hidden' ? '' : props.player.address.replace(/:\d+$/, '')))
+/** Empty for accounts that may not see it. */
+const ip = computed(() => (props.player.address === 'hidden' ? '' : props.player.address.replace(/:\d+$/, '')))
+/** Only on request, as others may see this screen in a stream or a screenshot. */
+const isIpShown = ref(false)
+const address = computed(() => (isIpShown.value ? ip.value : '••••••••••••••'))
 const hasBorrowed = computed(() => props.player.ownerSteamId !== '0' && props.player.ownerSteamId !== props.player.steamId)
 const team = computed(() => props.player.team?.members.map((steamId) => ({ steamId, player: props.everyone.find((x) => x.steamId === steamId) })) ?? [])
 
@@ -130,7 +134,11 @@ async function ban() {
           <ul class="status numbers">
             <li><i :class="{ online: isOnline }" />{{ isOnline ? `Online for ${duration(player.connectedSeconds)}, ${player.ping} ms` : 'Sleeping' }}</li>
             <li>Steam ID <b>{{ player.steamId }}</b><CopyButton :text="player.steamId" label="Copy the Steam ID" /></li>
-            <li v-if="address">IP <b>{{ address }}</b><CopyButton :text="address" label="Copy the IP address" /></li>
+            <li v-if="ip" class="ip">
+              <span>IP <b :aria-hidden="!isIpShown">{{ address }}</b></span>
+              <button type="button" class="eye" :aria-pressed="isIpShown" aria-label="Show the IP address" :title="isIpShown ? 'Hide the IP address' : 'Show the IP address'" @click="isIpShown = !isIpShown"><EyeOff v-if="isIpShown" :size="16" /><Eye v-else :size="16" /></button>
+              <CopyButton :text="ip" label="Copy the IP address" />
+            </li>
             <li v-if="hasBorrowed">Game owned by <a class="link" :href="`https://steamcommunity.com/profiles/${player.ownerSteamId}`" target="_blank" rel="noopener" title="Borrowed through family sharing">{{ player.ownerSteamId }}</a></li>
             <li v-if="player.violationLevel > 0" title="Rust’s own cheat checks add to this">Violations <b>{{ player.violationLevel.toFixed(1) }}</b></li>
           </ul>
@@ -316,9 +324,33 @@ h3,
   height: 22px;
 }
 
+.status .ip {
+  gap: 0;
+}
+
 .status b {
   color: var(--text);
   font-weight: 400;
+}
+
+/* About as wide as most, so that the button stays under the pointer. */
+.ip b {
+  display: inline-block;
+  min-width: 12ch;
+  margin-left: 3px;
+}
+
+.eye {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  color: var(--faint);
+}
+
+.eye:hover {
+  background: var(--raised);
+  color: var(--text);
 }
 
 .status i,
