@@ -9,6 +9,9 @@
   "app/tools/control-panel/ServerView.vue": [
     "Alt + {i}"
   ],
+  "app/tools/control-panel/clusters/permission-sync.ts": [
+    "group {group} has "
+  ],
   "app/tools/control-panel/files/FileTree.vue": [
     "(pointer: coarse)",
     "Enter",
@@ -296,7 +299,9 @@
     "Carbon 3.0.0/linux/2026.12.18.0 [main] [v3.0.0] on Rust 128733/2618.281.1 (12/18/2026)",
     "Monument",
     "Old Faithful",
-    "Meet at the dome, bring the diesel"
+    "Meet at the dome, bring the diesel",
+    "Couldn't find that group.",
+    "Group {name} has {members} users:\n  {members2}"
   ],
   "app/tools/server/demo/clans.ts": [
     "*"

@@ -11,6 +11,8 @@ const LAST_KEY = 'rcon-lastserver'
 
 /** One saved server, in the shape the first Control Panel wrote. Older saves can miss fields. */
 export interface SavedServer {
+  /** Made up when it was added, and stays when its address changes. Clusters go by it. */
+  Id: string
   /** Its ID when it goes through the relay. */
   Address: string
   /** For WebRCON, and for Bridge on a Carbon from before signing in with Steam. Empty otherwise. */
@@ -70,10 +72,13 @@ export interface Servers {
 
 const FLAGS: ProfileFlags = { CallMemory: true, AdvancedMemory: true, Timings: true, Calls: true, GCEvents: true, StackWalkAllocations: true }
 
+const newId = () => Array.from(crypto.getRandomValues(new Uint8Array(8)), (x) => x.toString(16).padStart(2, '0')).join('')
+
 /** Fills in what an old save doesn't have and keeps fields it has that aren't known here. */
 function complete(saved: Partial<SavedServer>): SavedServer {
   return {
     ...saved,
+    Id: saved.Id || newId(),
     Address: saved.Address ?? '',
     Password: saved.Password ?? '',
     ServerId: saved.ServerId ?? '',
@@ -158,7 +163,8 @@ function takeOver(text: string | null) {
     const index = known.findIndex((x) => isSame(x.saved, saved))
     if (index < 0) return create(saved)
     const [entry] = known.splice(index, 1)
-    Object.assign(entry.saved, complete(saved))
+    // A page from before servers had an ID saves without it.
+    Object.assign(entry.saved, complete({ ...saved, Id: saved.Id || entry.saved.Id }))
     return entry
   })
   for (const entry of known) entry.connection?.close()
@@ -265,6 +271,7 @@ const servers: Servers = {
   addDemo,
   duplicate(entry) {
     const saved = JSON.parse(JSON.stringify(entry.saved)) as SavedServer
+    saved.Id = ''
     // The copy is often for another server, and this would refuse that one.
     saved.ServerId = ''
     saved.LastSeen = null
@@ -292,7 +299,7 @@ const servers: Servers = {
     for (const saved of parse(text)) {
       // Exported without passwords, it is still the same server.
       if (list.some((x) => !x.isDemo && isSame(x.saved, saved.Password ? saved : { ...saved, Password: x.saved.Password }))) continue
-      insert(create(saved))
+      insert(create(list.some((x) => x.saved.Id === saved.Id) ? { ...saved, Id: '' } : saved))
       count++
     }
     save()
@@ -304,7 +311,9 @@ const servers: Servers = {
 function load() {
   isLoaded = true
   try {
-    for (const saved of parse(localStorage.getItem(KEY))) insert(create(saved))
+    const saved = parse(localStorage.getItem(KEY))
+    for (const x of saved) insert(create(x))
+    if (saved.some((x) => !x.Id)) saveSoon()
   } catch {
     // Something else wrote to the key. Leaving it alone until the list changes keeps it recoverable.
   }

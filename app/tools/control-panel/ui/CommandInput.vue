@@ -5,7 +5,7 @@ import { commandSuggester, type Suggestion } from '../command-suggestions'
 import { usePanel } from '../panel'
 
 /** The console's command line: suggests commands, and goes back to earlier ones. */
-const props = defineProps<{ id: string; history: string[] }>()
+const props = defineProps<{ id: string; history: string[]; /** One of several on the page, so it leaves the focus where it is. */ isOneOfMany?: boolean }>()
 const text = defineModel<string>({ required: true })
 
 const { session } = usePanel()
@@ -107,7 +107,7 @@ watch(text, (value) => {
 })
 
 onMounted(() => {
-  if (matchMedia('(hover: hover)').matches) input.value?.focus({ preventScroll: true })
+  if (!props.isOneOfMany && matchMedia('(hover: hover)').matches) input.value?.focus({ preventScroll: true })
 })
 </script>
 

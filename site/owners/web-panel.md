@@ -321,6 +321,46 @@ There is no recycle bin. Deleting a plugin's `.cs` file also unloads the plugin.
 
 Links to other places aren't followed. `config.webpanel.json` and `config.webpanel.devices.json` hold the keys of the panel, so they don't open, and the `carbon` folder around them can't be moved or deleted.
 
+## Clusters
+
+A cluster is a few servers from your list that you look after together. You see them all on one page, and give them the same plugins, configs, files and permissions.
+
+With at least two servers in the Control Panel, press **New cluster** below the list. Tick the servers and choose the main one, which the others are made like when you sync. Your clusters are saved in your browser, like the list itself.
+
+### Watch all of them
+
+The **Dashboard** shows each server with its players, and its console and chat as they happen. Below each one you can run a command or write in its chat. The field at the top sends to all of them at once. For a command it asks first.
+
+A server you added with WebRCON shows here too, but it can't be synced.
+
+### Make them the same
+
+**Plugins**, **Configs**, **Files** and **Permissions** list what is different from the main server. Click **Different** to see what exactly.
+
+1. Under **Copy from**, choose the server that has it right. It is the main server unless you change it.
+2. Tick what the other servers should get.
+3. Press **Sync**. The panel says what it changed, and what didn't work on which server.
+4. If that wasn't what you wanted, press **Undo**. It is there until you close the message, sync again or reload the page.
+
+Nothing happens on its own. When you change the main server later, open the cluster and sync again.
+
+If something is meant to be different on each server, like a config with the name of the server in it, press the eye at the end of its line. It then stays out of the list, under **Left out**.
+
+- **Plugins**: Carbon loads them on the other servers right away. A plugin you unloaded somewhere stays unloaded there.
+- **Configs**: their plugins load again to read them, unless you turn **Reload their plugins** off.
+- **Files**: **Pick files** chooses the files and folders to compare. At first those are the translations and the settings of the modules. Only text up to 5 MB can be copied.
+- **Permissions**: compares groups, or players you search for. **Members too** also puts the same players into the groups. The groups `default`, `admin` and `moderator` keep their members, because the server fills them itself. The title, rank and parent of a group aren't copied, and a group is never deleted.
+
+::: warning What the main server doesn't have gets deleted
+Lines marked **Extra** are on another server, but not on the main one. Syncing a plugin, config or file like that deletes it. They are only ticked if you tick them yourself, and the panel names them before it starts.
+:::
+
+A server writes some files itself, like those in `carbon/data`, and can replace your copy while it runs. Restart it after syncing those.
+
+A permission belongs to a plugin. If a server doesn't have that plugin, the line says **Plugin missing**, so sync the plugins first.
+
+It takes `files_view` and `files_edit` on each server to sync files, with `plugins_view` and `plugins_edit` so that plugins load again after their config changed. Permissions take `permissions_view` and `permissions_edit`. New groups and their members need `console_view` and `console_input` as well. The owner has all of them.
+
 ## Every setting
 
 The file is `carbon/config.webpanel.json`. After a change, run `c.webpanel.loadcfg`.

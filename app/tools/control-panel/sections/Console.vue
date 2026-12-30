@@ -5,12 +5,11 @@ import { clock, number } from '../format'
 import { usePanel } from '../panel'
 import { isError, type LogEntry } from '../session'
 import { useTextSize } from '../text-size'
-import { messageOf, toast } from '../toasts'
 import CommandInput from '../ui/CommandInput.vue'
 import Notice from '../ui/Notice.vue'
 import VirtualList from '../ui/VirtualList.vue'
+import { useCommandSender } from '../use-command-sender'
 
-const HISTORY = 60
 /** Carbon can cut longer commands off without a word. */
 const SAFE_LENGTH = 256
 
@@ -21,7 +20,7 @@ const { onWheel, lineHeight, style: textStyle, percent, reset } = useTextSize()
 const search = ref('')
 /** The Overview leads to the errors. */
 const level = ref<'all' | 'warnings' | 'errors'>(detail.value === 'errors' ? 'errors' : 'all')
-const command = ref('')
+const { text: command, run } = useCommandSender(() => list.value?.toEnd())
 
 const matches = {
   all: () => true,
@@ -39,20 +38,6 @@ const lines = computed(() => {
 /** Lines with a lower ID are from before the last restart. */
 const currentRun = computed(() => session.logs.value.findLast((x) => x.isRestart)?.id ?? -1)
 const isFiltered = computed(() => level.value !== 'all' || search.value.trim() !== '')
-
-function run() {
-  const text = command.value.trim()
-  if (!text) return
-  try {
-    session.run(text)
-  } catch (error) {
-    toast('bad', `The command wasn’t sent. ${messageOf(error)}`)
-    return
-  }
-  entry.saved.CommandHistory = [text, ...entry.saved.CommandHistory.filter((x) => x !== text)].slice(0, HISTORY)
-  command.value = ''
-  list.value?.toEnd()
-}
 
 function save() {
   const text = lines.value.map((x) => `${new Date(x.time * 1000).toISOString()} ${x.isInput ? '>' : `[${x.type}]`} ${x.message}`).join('\n')

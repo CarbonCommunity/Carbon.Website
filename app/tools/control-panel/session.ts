@@ -68,11 +68,13 @@ export class Session {
   private readonly scope = effectScope(true)
   private mapRequest: Promise<void> | null = null
   private hasRestarted = false
+  /** Answers the page itself waits for. They don't belong in the console. */
+  private readonly awaited = new Set<{ isAnswer: (message: string) => boolean; take: (message: string) => void }>()
   /** The console from before the connection was lost, until the server's own history is in. */
   private logsBefore: LogEntry[] | null = null
 
   constructor(readonly link: ServerLink) {
-    link.on('ConsoleLog', (r) => this.addLog(calls.readLog(r)))
+    link.on('ConsoleLog', (r) => this.hear(calls.readLog(r)))
     link.on('ChatLog', (r) => {
       this.chat.value.push({ ...calls.readChat(r), id: nextId++ })
       if (this.chat.value.length > MAX_CHAT) this.chat.value.splice(0, 100)
@@ -253,6 +255,30 @@ export class Session {
   run(command: string) {
     calls.consoleInput(this.link, command)
     this.addLog({ message: command, type: 'Log', time: Math.floor(Date.now() / 1000) }, true)
+  }
+
+  private hear(line: calls.LogLine) {
+    for (const question of this.awaited) if (question.isAnswer(line.message)) return question.take(line.message)
+    this.addLog(line)
+  }
+
+  /** Runs a command for the page. Neither it nor its answer shows up in the console. Null when no such answer came. */
+  askConsole(command: string, isAnswer: (message: string) => boolean, timeout = 5000) {
+    return new Promise<string | null>((resolve) => {
+      const end = (message: string | null) => {
+        clearTimeout(timer)
+        this.awaited.delete(question)
+        resolve(message)
+      }
+      const question = { isAnswer, take: end }
+      const timer = setTimeout(end, timeout, null)
+      this.awaited.add(question)
+      try {
+        calls.consoleInput(this.link, command)
+      } catch {
+        end(null)
+      }
+    })
   }
 
   refreshInfo = () => calls.serverInfo(this.link)

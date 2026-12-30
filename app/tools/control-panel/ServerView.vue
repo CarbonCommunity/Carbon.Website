@@ -381,16 +381,16 @@ main.waiting {
 }
 </style>
 
-<!-- With a server open, a small screen is all the panel's. The site's bar is back on the list of servers. -->
+<!-- With a server or a cluster open, a small screen is all the panel's. The site's bar is back on the list of servers. -->
 <style>
 @media (max-width: 800px), (max-height: 500px) and (pointer: coarse) {
-  :root:has(.panel > .server) {
+  :root:has(.panel > :is(.server, .cluster)) {
     --bar: 0px;
     /* Pulling down would load the page again and drop the connection. */
     overscroll-behavior-y: none;
   }
 
-  :root:has(.panel > .server) .scenes > .bar {
+  :root:has(.panel > :is(.server, .cluster)) .scenes > .bar {
     display: none;
   }
 }

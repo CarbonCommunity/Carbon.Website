@@ -275,6 +275,13 @@ export class DemoConnection extends Link {
     'c.version': () => 'Carbon v3.0.0 on Rust 2618 (demo server)',
     'c.plugins': () => ['Loaded plugins:', ...DEMO_PLUGINS.filter((x) => this.loaded.has(x.file)).map((x) => `  ${x.name} v${x.version} by ${x.author}`)].join('\n'),
     'c.webpanel.connected': () => 'c.webpanel.connected: "True"',
+    'server.identity': () => 'server.identity: "main"',
+    'c.show': ([kind, name = '']) => {
+      if (kind !== 'group') return 'Syntax: c.show <group> <name> [users]'
+      if (!this.groups.has(name)) return 'Couldn\'t find that group.'
+      const members = [...this.users].filter(([, x]) => x.groups.has(name))
+      return `Group ${name} has ${members.length} users:\n  ${members.map(([id, x]) => `${id} (${x.name})`).join(', ')}`
+    },
     fps: () => `${Math.round(this.framerate)} FPS`,
     status: () =>
       [

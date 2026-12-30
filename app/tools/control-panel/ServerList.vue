@@ -1,17 +1,19 @@
 <script setup lang="ts">
-import { ArrowUpDown, Cable, Check, ChevronDown, ChevronUp, Download, Plus, Terminal, Upload } from '@lucide/vue'
+import { ArrowUpDown, Cable, Check, ChevronDown, ChevronUp, Download, Layers, Plus, Terminal, Upload } from '@lucide/vue'
 import { computed, ref } from 'vue'
 import { isOnline, isSlow, nameOf, stateOf, useServers, type ServerEntry } from '../server/servers'
 import { desktopApp } from '../map-editor/model/desktop'
 import RunEverywhere from './RunEverywhere.vue'
 import TransferServers from './TransferServers.vue'
+import ClusterForm from './clusters/ClusterForm.vue'
+import ClusterList from './clusters/ClusterList.vue'
 import { number, plural } from './format'
 import { hashOf, slugOf } from './route'
 import { factsOf, factsOnline } from './server-text'
 import { sessionOf } from './session'
 
 const { list, connect, disconnect, move, remove } = useServers()
-const dialog = ref<'run' | 'import' | 'export' | null>(null)
+const dialog = ref<'run' | 'cluster' | 'import' | 'export' | null>(null)
 /** The arrows take the place of the other buttons, so they aren't in the way the rest of the time. */
 const isSorting = ref(false)
 
@@ -58,6 +60,7 @@ const statusOf = (entry: ServerEntry) => STATUS[isSlow(entry) ? 'slow' : isBooti
     </div>
 
     <template v-else>
+      <ClusterList />
       <ul>
         <li v-for="(entry, i) in list" :key="entry.key" :class="statusOf(entry)[1]">
           <div class="about">
@@ -86,6 +89,7 @@ const statusOf = (entry: ServerEntry) => STATUS[isSlow(entry) ? 'slow' : isBooti
       </ul>
       <div class="actions">
         <button type="button" class="button small" :disabled="onlineCount === 0" :title="onlineCount === 0 ? 'Connect to a server first' : undefined" @click="dialog = 'run'"><Terminal :size="15" /> Run on several servers</button>
+        <button v-if="saved.length > 1" type="button" class="button small" title="Look after several servers together: see their console and chat side by side, and keep plugins, configs, files and permissions the same" @click="dialog = 'cluster'"><Layers :size="15" /> New cluster</button>
         <button type="button" class="button small quiet" @click="dialog = 'import'"><Upload :size="15" /> Import</button>
         <button v-if="saved.length" type="button" class="button small quiet" @click="dialog = 'export'"><Download :size="15" /> Export</button>
         <button v-if="list.length > 1" type="button" class="button small quiet" :aria-pressed="isSorting" @click="isSorting = !isSorting"><component :is="isSorting ? Check : ArrowUpDown" :size="15" /> {{ isSorting ? 'Done' : 'Reorder' }}</button>
@@ -95,6 +99,7 @@ const statusOf = (entry: ServerEntry) => STATUS[isSlow(entry) ? 'slow' : isBooti
 
     <p class="foot">New to this? <a class="link" href="/owners/web-panel">How to set up the panel and give your team accounts</a>.</p>
 
+    <ClusterForm v-if="dialog === 'cluster'" @close="dialog = null" />
     <RunEverywhere v-if="dialog === 'run'" @close="dialog = null" />
     <TransferServers v-if="dialog === 'import' || dialog === 'export'" :is-import="dialog === 'import'" @close="dialog = null" />
   </div>

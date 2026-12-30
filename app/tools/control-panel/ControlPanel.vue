@@ -2,6 +2,8 @@
 import { computed, onMounted, ref, watch } from 'vue'
 import { isOnline, useServers } from '../server/servers'
 import AddServer from './AddServer.vue'
+import ClusterView from './clusters/ClusterView.vue'
+import { useClusters } from './clusters/clusters'
 import ServerList from './ServerList.vue'
 import ServerView from './ServerView.vue'
 import './panel.css'
@@ -14,13 +16,15 @@ import Notice from './ui/Notice.vue'
 import Toasts from './ui/Toasts.vue'
 
 const { list, select, addDemo } = useServers()
+const clusters = useClusters()
 const isReady = ref(false)
 const keyboard = useKeyboard()
 
 followAddress()
 onMounted(() => (isReady.value = true))
 
-const entry = computed(() => (place.server && place.server !== 'add' ? (list.find((x) => slugOf(x, list) === place.server) ?? null) : null))
+const cluster = computed(() => (place.server === 'cluster' ? (clusters.find((x) => x.id === place.section) ?? null) : null))
+const entry = computed(() => (place.server && !['add', 'cluster'].includes(place.server) ? (list.find((x) => slugOf(x, list) === place.server) ?? null) : null))
 
 watch(entry, (next) => next && select(next))
 watch(
@@ -42,6 +46,10 @@ usePoll(() => {
 <template>
   <div v-if="isReady" class="panel" :class="{ typing: keyboard.isOpen }" :style="keyboard.isOpen ? { top: `${keyboard.top}px`, height: `${keyboard.height}px` } : undefined">
     <ServerView v-if="entry" :key="entry.key" :entry="entry" />
+    <ClusterView v-else-if="cluster" :key="cluster.id" :cluster="cluster" />
+    <Notice v-else-if="place.server === 'cluster'" title="This cluster isn’t in this browser" text="Clusters are saved in the browser they were made in. Make it here again with the servers in your list.">
+      <button type="button" class="button primary" @click="go([])">All servers</button>
+    </Notice>
     <Notice v-else-if="place.server === 'demo'" title="Starting the demo server" is-loading />
     <AddServer v-else-if="place.server === 'add'" />
     <Notice v-else-if="place.server" title="This server isn’t in your list" :text="`${place.server} isn’t saved in this browser. Add it there first, then the link works.`">
