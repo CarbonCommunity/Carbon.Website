@@ -109,7 +109,7 @@ watch(
           <div v-if="canSplit" class="split">
             <span class="label">Split</span>
             <input v-model.number="part" type="range" min="1" :max="item.amount - 1" :disabled="item.amount < 3" :aria-valuetext="number(part)" aria-label="How many to take off the stack" />
-            <button type="button" class="piece" :aria-pressed="placing === part" :title="`Drag ${number(part)} to another slot, or press and select one`" @click="drag.isClick() && place(part)" @pointerdown="drag.grab($event, picked!, part)" @contextmenu.prevent>
+            <button type="button" class="piece" :aria-pressed="placing === part" :title="`Drag ${number(part)} to another slot, or press and select one`" @click="drag.isClick() && place(part)" @pointerdown="drag.grab($event, picked!, part)" @contextmenu.prevent @dragstart.prevent>
               <ItemPicture :short-name="item.shortName" /><span class="numbers">x{{ number(part) }}</span>
             </button>
           </div>
@@ -142,7 +142,7 @@ watch(
       </div>
       <p class="sr-only" role="status">{{ describeItem(item) }}. {{ placing ? 'Select the slot it goes to.' : '' }}</p>
     </template>
-    <div v-else class="hint" role="status">
+    <div v-else v-show="!lifted" class="hint" role="status">
       <MousePointerClick :size="24" :stroke-width="1.3" aria-hidden="true" />
       <p v-if="!data">Loading the inventory</p>
       <template v-else>

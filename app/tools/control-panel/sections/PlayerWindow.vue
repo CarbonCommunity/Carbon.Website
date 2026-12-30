@@ -6,7 +6,7 @@ import { lazy } from '../../../lib/lazy'
 import '../../layout-designer/fonts/fonts.css'
 import { entityDetails, type Entity, type Player } from '../../server/calls'
 import { ask } from '../ask'
-import { duration, number, quote } from '../format'
+import { duration, quote } from '../format'
 import GiveItem from '../inventory/GiveItem.vue'
 import ItemPanel from '../inventory/ItemPanel.vue'
 import ItemSlots from '../inventory/ItemSlots.vue'
@@ -200,7 +200,6 @@ async function ban() {
 
     <div v-if="lifted" class="carrying" :style="{ translate: `${pointer.x}px ${pointer.y}px` }" aria-hidden="true">
       <ItemPicture :short-name="lifted.item.details?.blueprint || lifted.item.shortName" />
-      <span v-if="lifted.item.amount > 1" class="numbers">x{{ number(lifted.amount) }}</span>
     </div>
     <GiveItem v-if="isGiving" :inventory="inventory" :name="name" @close="isGiving = false" />
   </dialog>
@@ -612,15 +611,6 @@ nav .close:hover {
   width: var(--slot);
   height: var(--slot);
   pointer-events: none;
-}
-
-.carrying span:last-child {
-  position: absolute;
-  right: 4px;
-  bottom: 2px;
-  font-size: 15px;
-  font-weight: 700;
-  text-shadow: 0 0 3px #000, 0 1px 2px #000;
 }
 
 @media (max-width: 1240px) {

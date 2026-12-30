@@ -35,7 +35,8 @@ const isEmptied = (slot: Slot) => isLifted(slot) && lifted.value!.amount >= lift
 </script>
 
 <template>
-  <div class="slots" role="group" :aria-label="label" :style="{ '--columns': columns }" @contextmenu.prevent>
+  <div class="slots" role="group" :aria-label="label" :style="{ '--columns': columns }" @contextmenu.prevent @dragstart.prevent>
+    <!-- Without the last one, the browser drags everything that is selected, names and all. -->
     <div v-for="{ slot, item } in slots" :key="slot.position" class="place">
       <button
         type="button"
