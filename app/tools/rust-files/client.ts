@@ -438,6 +438,11 @@ export class AssetClient {
     return this.request(this.geometry, { type: 'wardrobe' })
   }
 
+  /** The paths of all prefabs a server can spawn. */
+  entities() {
+    return this.request(this.geometry, { type: 'entities' })
+  }
+
   /** What the game calls the things players put down, by the path of their prefab. */
   placedNames() {
     return this.request(this.geometry, { type: 'placedNames' })

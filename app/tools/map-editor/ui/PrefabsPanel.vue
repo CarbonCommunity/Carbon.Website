@@ -10,7 +10,7 @@ import PrefabThumb from './PrefabThumb.vue'
 import { downloadText } from '../../lib/download'
 import { editorKey } from '../editor'
 import { favourites, recent, toggleFavourite } from '../model/favourites'
-import { KINDS, keptKind, keepKind } from '../model/kinds'
+import { KINDS, keepKind, keepOnly, keptKind, keptOnly, type Only } from '../model/kinds'
 import { itemNames, searchNamed } from '../model/prefabs'
 import { type CustomPrefab, customPrefabs, exportCustomPrefab, readCustomPrefabs, removeCustomPrefab } from '../model/custom-prefabs'
 import { type AddedPrefab, addPrefabFiles, PREFAB_FILES } from '../model/import-prefabs'
@@ -26,13 +26,18 @@ const kind = ref(keptKind())
 /** Until somebody picks a kind, a search goes through all of them. */
 let isOwnKind = false
 const query = ref('')
+const only = ref(keptOnly())
 const known = computed(() => new Set(editor.placeable.value))
 const listed = computed(() => {
   if (tab.value === 'favourites') return favourites.value.filter((x) => known.value.has(x))
   if (tab.value === 'recent') return recent.value.filter((x) => known.value.has(x))
   return recognisable(editor.placeable.value.filter(KINDS[kind.value].has))
 })
-const found = computed(() => searchNamed(listed.value, query.value))
+const named = computed(() => searchNamed(listed.value, query.value))
+const found = computed(() => {
+  const { value: entities } = prefabs.entities
+  return entities && only.value !== 'all' ? named.value.filter((x) => entities.has(x) === (only.value === 'entities')) : named.value
+})
 watch(query, (value, before) => value && !before && !isOwnKind && (kind.value = 0))
 
 /** What the game has a name for comes first. Whole places and volumes have no picture, so they come last. */
@@ -53,6 +58,11 @@ function pickKind(index: number) {
   kind.value = index
   isOwnKind = true
   keepKind(index)
+}
+
+function pickOnly(value: Only) {
+  only.value = value
+  keepOnly(value)
 }
 
 const input = useTemplateRef('input')
@@ -128,12 +138,16 @@ function remove(x: CustomPrefab) {
           <button type="button" class="import" title="Prefabs somebody shared, bases of the CopyPaste plugin or copied in Rust itself (.data), and prefabs and monuments made with RustEdit: ZIP, .asset, or .prefab with all files next to it" :disabled="isReading" @click="input?.click()"><LoaderCircle v-if="isReading" class="spin" :size="13" /><Upload v-else :size="13" /> Import</button>
           <input ref="input" type="file" :accept="PREFAB_FILES" multiple hidden @change="importFiles" />
         </template>
-        <small v-else-if="prefabs.isKnown.value" class="count">{{ found.length.toLocaleString('en-US') }}</small>
+        <template v-else-if="prefabs.isKnown.value">
+          <select v-if="prefabs.entities.value" class="field only" :class="{ on: only !== 'all' }" aria-label="Prefabs or entities" title="Entities are what plugins can spawn and destroy. The other prefabs are a part of the map that stays" :value="only" @change="pickOnly(($event.target as HTMLSelectElement).value as Only)"><option value="all">All</option><option value="prefabs">Prefabs</option><option value="entities">Entities</option></select>
+          <small class="count">{{ found.length.toLocaleString('en-US') }}</small>
+        </template>
       </div>
     </div>
     <template v-if="tab !== 'own'">
       <div v-if="!prefabs.isKnown.value" class="empty"><p>{{ files.library.value || files.step.value ? 'Reading Rust’s prefabs' : 'Everything Rust has can be placed here: monuments, buildings, rocks, trees. The editor reads them from the folder Rust is installed in.' }}</p><button v-if="!files.library.value && !files.step.value" type="button" class="button small primary" @click="emit('open')"><FolderOpen :size="13" /> Open Rust’s folder</button></div>
       <PrefabGrid v-else-if="found.length" :paths="found" :chosen="chosen" :marked="marked" :thumbnails="thumbnails" @choose="(path) => editor.choose(path)" @mark="toggleFavourite" @grab="(path, event) => dragPrefab(event, editor, () => editor.take(path))" />
+      <div v-else-if="named.length" class="empty"><p>{{ only === 'entities' ? 'There are no entities here, only prefabs that plugins can’t spawn or destroy.' : 'Everything here is an entity.' }}</p><button type="button" class="button small" @click="pickOnly('all')">Show all</button></div>
       <div v-else-if="tab !== 'game' && !query" class="empty"><p>{{ tab === 'recent' ? 'What you place shows up here.' : 'Point at a prefab and click its star. Those you mark are kept here, for every map.' }}</p></div>
       <div v-else class="empty"><p>No prefab here has that in its path.</p><button type="button" class="button small" @click="(query = tab === 'game' ? '' : query), pickKind(0)">{{ tab === 'game' ? 'Show all' : 'Search all prefabs' }}</button></div>
     </template>
@@ -187,7 +201,8 @@ function remove(x: CustomPrefab) {
 }
 
 .search input.field.field.field,
-.kinds.field.field.field {
+.kinds.field.field.field,
+.only.field.field.field {
   height: 26px;
   min-height: 26px;
 }
@@ -247,7 +262,21 @@ nav .small,
   margin-left: auto;
 }
 
+.only.field.field.field {
+  width: auto;
+  /* Room for the arrow. */
+  padding-right: 22px;
+  font-weight: 540;
+}
+
+.only.on.field.field.field {
+  background-color: var(--picked);
+  color: #fff;
+}
+
 .count {
+  /* The same for most numbers, so the filter stays in its place. */
+  min-width: 48px;
   padding: 0 8px;
   color: var(--faint);
   font-size: 12px;
@@ -255,7 +284,7 @@ nav .small,
 }
 
 /* The kinds that don't fit next to each other become a list to pick from. */
-@container (max-width: 1440px) {
+@container (max-width: 1560px) {
   .search {
     width: 150px;
   }
@@ -265,7 +294,7 @@ nav .small,
   }
 }
 
-@container (max-width: 1270px) {
+@container (max-width: 1290px) {
   .kind {
     display: none;
   }
@@ -283,7 +312,7 @@ nav .small,
 }
 
 /* As a panel at the side it needs a second row. */
-@container (max-width: 620px) {
+@container (max-width: 730px) {
   .bar {
     flex-wrap: wrap;
     height: auto;
@@ -294,7 +323,7 @@ nav .small,
     flex: 1;
     width: auto;
     min-width: 90px;
-    margin: 5px 0 4px;
+    margin: 5px 4px 4px 0;
   }
 
   nav {
@@ -312,14 +341,24 @@ nav .small,
   }
 }
 
-/* Only their pictures. The tooltips have the names. */
-@container (max-width: 330px) {
+/* Only their pictures. The tooltips say what they are. */
+@container (max-width: 330px) or ((min-width: 1290.1px) and (max-width: 1420px)) {
   nav button span {
     display: none;
   }
 
   nav .small {
     display: block;
+  }
+}
+
+@container (max-width: 330px) {
+  .search {
+    min-width: 70px;
+  }
+
+  .count {
+    display: none;
   }
 
   nav button {

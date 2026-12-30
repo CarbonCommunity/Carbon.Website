@@ -11,6 +11,8 @@ const isScaled = ({ scale }: Pick<MapObject, 'scale'>) => scale.some((x) => Math
 /** Maps only have the number of each prefab. Their paths are known once the game's files are open. */
 export class Prefabs {
   readonly paths = shallowRef<string[]>([])
+  /** Those a server can spawn and destroy, and so can its plugins. Null until the game's files said which. */
+  readonly entities = shallowRef<ReadonlySet<string> | null>(null)
   private byId = new Map<number, string>()
   /** What the game shows at full size unless Carbon tells players otherwise: doors, crates and all else the server spawns. */
   private readonly fixed = shallowRef<ReadonlySet<number>>(new Set())
@@ -38,6 +40,7 @@ export class Prefabs {
     this.byId = new Map()
     this.fixed.value = new Set()
     this.asked = new Set()
+    this.entities.value = null
     this.paths.value = []
   }
 

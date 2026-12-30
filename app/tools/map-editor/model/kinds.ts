@@ -38,26 +38,40 @@ export function kindOf(path: string) {
 }
 
 const KEPT = 'map-editor-prefab-kind'
+const KEPT_ONLY = 'map-editor-prefab-only'
 
-/** The kind that was looked at last. At first it is what players put down: everybody knows those. */
-export function keptKind() {
-  let kept: string | null = null
+function read(key: string) {
   try {
-    kept = localStorage.getItem(KEPT)
+    return localStorage.getItem(key)
   } catch {
     // Private windows may not keep anything.
+    return null
   }
-  // Once it was kept by its name.
-  return Math.max(0, KINDS.findIndex((x) => x.id === (kept ?? 'deployables') || x.name === kept))
 }
 
-export function keepKind(index: number) {
+function write(key: string, value: string) {
   try {
-    localStorage.setItem(KEPT, KINDS[index].id)
+    localStorage.setItem(key, value)
   } catch {
     // Then it starts with the same one next time.
   }
 }
+
+/** The kind that was looked at last. At first it is what players put down: everybody knows those. */
+export function keptKind() {
+  const kept = read(KEPT)
+  // Once it was kept by its name.
+  return Math.max(0, KINDS.findIndex((x) => x.id === (kept ?? 'deployables') || x.name === kept))
+}
+
+export const keepKind = (index: number) => write(KEPT, KINDS[index].id)
+
+/** Entities are what a server and its plugins can spawn and destroy. The other prefabs are a part of the map that stays. */
+export const ONLY = ['all', 'prefabs', 'entities'] as const
+export type Only = (typeof ONLY)[number]
+
+export const keptOnly = (): Only => ONLY.find((x) => x === read(KEPT_ONLY)) ?? 'all'
+export const keepOnly = (only: Only) => write(KEPT_ONLY, only)
 
 /** What never belongs on a map. */
 const USELESS = /^assets\/(content\/ui|bundled\/prefabs\/ui|bundled\/prefabs\/fx|content\/effects|prefabs\/(clothing|weapons?|player|misc\/.*viewmodel))|\.(viewmodel|worldmodel|item|guide|skinnable|gib)s?\.prefab$|_gibs?\.prefab$|\/fx\/|\/effects\//

@@ -460,6 +460,7 @@
   "To remove a map, edit the settings. `autowipe.deletemap` removes the wrong entry in this version.": "要移除地图，请编辑设置。`autowipe.deletemap` 在这个版本里会移除错误的条目。",
   "To remove the app, uninstall **Carbon Suite** in Windows' settings under Apps. That also removes the Rust servers it downloaded into its own folder. If you have the app from a zip, it goes on updating itself, and you remove it by deleting its folder.": "要移除应用，在 Windows 设置的“应用”里卸载 **Carbon Suite**。这也会移除它下载到自己文件夹里的 Rust 服务器。如果你的应用来自 zip，它会继续自动更新，删除它的文件夹就能移除它。",
   "To see every module and whether it is on, run `c.modules`. You can also switch modules on the Modules tab of the [admin panel](/owners/admin-panel).": "要查看所有模块以及它们是否开启，运行 `c.modules`。你也可以在[管理面板](/owners/admin-panel)的 Modules（模块）标签页上开关模块。",
+  "To see only what plugins can spawn and destroy, pick **Entities** in the list at the right of **Prefabs**. The others are a part of the map that stays.": "如果只想看插件可以生成和摧毁的内容，请在**预制体**右侧的列表中选择**实体**。其余的是地图的固定部分。",
   "To try it, look at something in the game and type `ent scale 2`. `ent scale 1` puts it back.": "想试一试，就在游戏里看向某样东西，输入 `ent scale 2`。`ent scale 1` 会恢复原样。",
   "To write an interface by hand, read [how interfaces work in a plugin](/devs/cui).": "要手写界面，请阅读[界面在插件中的工作原理](/devs/cui)。",
   "Toggle things": "开关物体",

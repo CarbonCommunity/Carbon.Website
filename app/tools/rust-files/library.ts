@@ -121,6 +121,7 @@ export interface SplatLook {
 const CLASS_MONOBEHAVIOUR = 114
 const CONTENT_BUNDLE = 'shared/content.bundle'
 const ITEM_SKINS = 'assets/skins.asset'
+const MANIFEST = 'assets/manifest.asset'
 const BIOMES = ['Arid', 'Temperate', 'Tundra', 'Arctic', 'Jungle']
 
 const rgba = (c: any): [number, number, number, number] => [c?.r ?? 1, c?.g ?? 1, c?.b ?? 1, c?.a ?? 1]
@@ -450,6 +451,14 @@ export abstract class AssetLibrary {
     const keys = [...new Set(items.flatMap((x) => x.materials))]
     const materials = await Promise.all(keys.map((x) => (x ? this.material(x).catch(() => null) : null)))
     return materials.filter((x) => x && Object.keys(x.textures).length).length * 2 >= keys.length
+  }
+
+  /** The paths of all prefabs a server can spawn, from the list the game itself goes by. */
+  async entities(): Promise<string[]> {
+    const key = await this.containerAsset(CONTENT_BUNDLE, MANIFEST)
+    const found = key && (await this.db.resolveKey(key))
+    const { entities = [] } = found ? await found.file.read(found.info) : {}
+    return entities.map((x: string) => x.toLowerCase())
   }
 
   /** What a prefab is, by the scripts on its root object. */

@@ -265,6 +265,8 @@ async function handle(message: AssetMessage): Promise<{ result: unknown; transfe
       if (font?.file) transfer.push(font.file.buffer as ArrayBuffer)
       return { result: font, transfer }
     }
+    case 'entities':
+      return { result: await library.entities(), transfer }
     case 'prefabFacts':
       return { result: await library.prefabFacts(message.path), transfer }
     case 'stock':

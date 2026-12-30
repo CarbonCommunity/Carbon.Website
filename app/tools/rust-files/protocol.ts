@@ -65,6 +65,7 @@ export type AssetRequest =
   | { type: 'materialKey'; path: string }
   | { type: 'sound'; path: string }
   | { type: 'font'; path: string }
+  | { type: 'entities' }
   | { type: 'prefabFacts'; path: string }
   | { type: 'stock'; path: string }
   | { type: 'interface'; path: string }
@@ -118,6 +119,7 @@ export interface AssetResults {
   materialKey: string | null
   sound: Sound | null
   font: FontData | null
+  entities: string[]
   prefabFacts: PrefabFacts | null
   skinParts: SkinParts | null
   entityLooks: EntityLooks | null

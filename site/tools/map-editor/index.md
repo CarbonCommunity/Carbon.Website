@@ -31,6 +31,8 @@ Pick the **Weather** under **View**, next to the time of day: overcast, rain, a 
 
 Select a crate, a vending machine or anything with sockets to see what it holds, sells or is wired to, and change it right there. It starts with what the game puts in it. To get at one thing in a group, double click it.
 
+To see only what plugins can spawn and destroy, pick **Entities** in the list at the right of **Prefabs**. The others are a part of the map that stays.
+
 On a Carbon server, a map can also bring its own route for the cargo ship, places for Bradleys to patrol, wires between switches, doors and lights, loot, shops, and points where players start. [Custom maps](/owners/custom-maps) says how to load it.
 
 Your maps stay on your computer. Nothing is uploaded.

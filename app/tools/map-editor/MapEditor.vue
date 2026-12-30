@@ -295,6 +295,7 @@ watch(library, async (value) => {
     editor.client.value = from
     showsFiles.value = false
     void view?.loadAssets()
+    void from.entities().then((paths) => from === client.value && paths.length && (editor.prefabs.entities.value = new Set(paths))).catch(() => {})
     void from.placedNames().then((names) => from === client.value && (itemNames.value = names)).catch(() => {})
     // A new world needs the game's rules and the land of its monuments, and getting to them takes seconds. Whoever is still on the
     // start screen may want one next.
