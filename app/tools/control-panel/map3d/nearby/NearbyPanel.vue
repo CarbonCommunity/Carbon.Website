@@ -140,7 +140,7 @@ const nothing = computed(() => {
       </div></div>
       <p v-if="nothing" class="nothing">{{ nothing }}</p>
     </div>
-    <PickedCard v-if="about" v-bind="about" :entities="feed.entities" :turn="turn" :is-live="isLive" @go="emit('go', picked!.id)" @close="picked = null" @pick="(id) => pick(id)" />
+    <PickedCard v-if="about" v-bind="about" :entities="feed.entities" :turn="turn" :is-live="isLive" @go="emit('go', picked!.id)" @close="picked = null" @pick="(id) => pick(id)"><slot v-if="about.entity" /></PickedCard>
     <footer v-else><span>{{ shown.count.toLocaleString('en') }} entities around here</span></footer>
   </div>
 </template>

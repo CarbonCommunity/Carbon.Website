@@ -227,7 +227,7 @@ c.webpanel.loadcfg
 | `files_view` | Reads the RCON password, and whoever has that can run any command |
 | `draw_ui` | Puts a button on an admin's screen, which runs its command as that admin when they click it |
 | `permissions_edit` | Hands out every permission |
-| `entities_edit` | Deletes buildings and vehicles |
+| `entities_edit` | Spawns, changes and deletes anything on the server, and moves players |
 | `players_inventory` | Shows inventories and also moves and removes items, even in the box, body or player that someone has open |
 
 `content_view` and `content_edit` are for the **User Generated Content (UGC)** page, where you look through the signs, photos, recordings and shop names that players made and remove them. They came later than the others, so accounts you already had start without them.
@@ -259,6 +259,20 @@ The 3D map under **Map** shows your server as it is right now: players and NPCs 
 Three settings in `carbon/config.webpanel.json` limit it, under `LiveMap`: `Enabled`, `MaxViewers` for how many people can watch at once, and `MaxRadius` for how far around the camera it goes.
 
 **Nearby**, or N, lists what is around the camera by kind, from near to far. What is attached to something is below it, like the seats of a boat and who sits on them. Click a line to put a frame around that thing on the map and to see more about it, and double-click to fly there.
+
+### Spawn and change things
+
+Press **Edit** on the map, or T, to change what is on your server. Players see it right away. It takes `entities_edit` and `map_entities`, and a mouse.
+
+- **Spawn**, or O, lists everything the server can spawn. Pick something and click on the map, or drag it there.
+- Click things to select them, or drag a box around them. Move, turn and scale them with the same handles and keys as in the [Map Editor](/tools/map-editor/).
+- What you selected shows on the side. Change its health, owner, skin, code or fuel there, and turn its flags on and off.
+- **All fields** opens every value the game keeps for it. They come straight from the game's code, and a wrong one can break the thing.
+- Ctrl Z takes back what you did, and also brings back what you removed.
+
+While you edit, the letters pick tools, so hold the right mouse button to fly. Press **?** for all keys.
+
+Trees and bushes can't be selected. Trains and other things that drive themselves go back to their way. On an older Carbon you can only watch.
 
 ### Record a demo
 

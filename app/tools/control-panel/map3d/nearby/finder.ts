@@ -42,12 +42,15 @@ interface Parts {
 /** No side of a frame is shorter than this (m), so small things can be found as well. */
 const SMALLEST = 0.35
 /** The room someone takes who stands, and who lies in any direction (m). */
-const STANDING = new THREE.Vector3(0.8, 1.85, 0.8)
-const LYING = new THREE.Vector3(1.9, 0.6, 1.9)
+export const STANDING = new THREE.Vector3(0.8, 1.85, 0.8)
+export const LYING = new THREE.Vector3(1.9, 0.6, 1.9)
 /** The camera stops so far from something, by how far it reaches, and never closer than this (m). It looks down this steeply. */
 const STOP = 2.8
 const CLOSEST = 5
 const STEEP = THREE.MathUtils.degToRad(28)
+const STEEPEST = THREE.MathUtils.degToRad(82)
+/** So far above the land (m). On a slope it looks down steeper for that. */
+const CLEAR = 1.2
 /** Lines end this far in front of the camera (m). */
 const FRONT = 0.1
 /** Corners count in bits: X, Y and Z. Those that differ in one of them have a line in between. */
@@ -176,15 +179,24 @@ export class Finder {
     // How far away it stops goes by how large it is.
     if (!isEntity(id) && placed?.has(numberOf(id))) await shapes?.of(placed.pathOf(numberOf(id)))
     if (!this.find(id)) return
+    this.goAround(center.applyMatrix4(matrix).applyMatrix4(this.scene.root.matrixWorld).clone(), (size.length() / 2) * matrix.getMaxScaleOnAxis(), navigation)
+  }
+
+  /** Flies to a place in three.js space that is `reach` metres to its edges. */
+  goAround(target: THREE.Vector3, reach: number, navigation: Navigation) {
     const { scene } = this
-    const reach = (size.length() / 2) * matrix.getMaxScaleOnAxis()
-    const target = center.applyMatrix4(matrix).applyMatrix4(scene.root.matrixWorld).clone()
     const side = scene.camera.position.clone().sub(target).setY(0)
     if (side.lengthSq() < 1e-4) side.set(0, 0, 1)
     const { wide, high } = scene.freePart
     const far = Math.max(CLOSEST, reach * STOP) / Math.max(0.5, Math.min(1, wide, high))
-    side.setLength(Math.cos(STEEP) * far).setY(Math.sin(STEEP) * far)
-    const middle = scene.targetFor(target, side)
-    navigation.goTo({ position: middle.clone().add(side).toArray(), target: middle.toArray() })
+    // What is in a tunnel is looked at from in there.
+    const isInTheOpen = navigation.heightAt(target) > -CLEAR
+    for (let steep = STEEP; ; steep += 0.12) {
+      side.setY(0).setLength(Math.cos(steep) * far).setY(Math.sin(steep) * far)
+      const middle = scene.targetFor(target, side)
+      const position = middle.clone().add(side)
+      if (isInTheOpen && steep < STEEPEST && navigation.heightAt(position) < CLEAR) continue
+      return navigation.goTo({ position: position.toArray(), target: middle.toArray() })
+    }
   }
 }

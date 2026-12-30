@@ -4,6 +4,7 @@ import type { SteamRequest } from './steam'
 /** Reads the little-endian values of one message, in the order the server wrote them. */
 export interface Reader {
   bool(): boolean
+  uint8(): number
   int32(): number
   uint32(): number
   int64(): bigint
@@ -17,6 +18,7 @@ export interface Reader {
 
 export interface Writer {
   bool(value: boolean): void
+  uint8(value: number): void
   int32(value: number): void
   uint32(value: number): void
   int64(value: bigint): void

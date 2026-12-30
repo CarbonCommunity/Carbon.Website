@@ -70,6 +70,7 @@ onMounted(() => void loadItems())
     </dl>
     <div class="buttons">
       <button type="button" class="button" title="Fly there" @click="emit('go')"><Crosshair :size="14" /> Go there</button>
+      <slot />
       <button v-if="entity && isLive && can('entities_view')" type="button" class="button" title="Everything about it, under Entities" @click="open('entities', String(entity.id))"><ExternalLink :size="14" /> Entities</button>
     </div>
   </section>

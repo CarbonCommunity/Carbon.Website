@@ -10,6 +10,8 @@ const SAME_WAY = Math.cos(Math.PI / 180)
 export class OnMap {
   /** By the path in small letters. */
   private readonly keys = new Map<string, number[]>()
+  /** Which entity each is. Of two lamps side by side each has its own. */
+  private readonly owners = new Map<number, number>()
   private hidden = new Set<number>()
   /** Who waits until the map draws something again. */
   private after: (() => void)[] = []
@@ -29,24 +31,36 @@ export class OnMap {
     }
   }
 
-  /** The key of the same thing on the map, or null. */
+  /** The key of the same thing on the map, or null. It belongs to this entity until `free`. */
   find(entity: LiveEntity) {
+    let found: number | null = null
+    let least = SAME_PLACE
     for (const path of new Set([entity.look.path, entity.shown.path])) {
-      for (const key of this.keys.get(path.toLowerCase()) ?? []) if (this.isNear(key, entity)) return key
+      for (const key of this.keys.get(path.toLowerCase()) ?? []) {
+        const far = this.farFrom(key, entity)
+        if (far >= least || (this.owners.get(key) ?? entity.id) !== entity.id) continue
+        least = far
+        found = key
+      }
     }
-    return null
+    if (found !== null) this.owners.set(found, entity.id)
+    return found
+  }
+
+  free(key: number) {
+    this.owners.delete(key)
   }
 
   /** Whether something is as the map has it. It can have been moved since, or turned, like the arm of the giant excavator. */
   isThere(key: number, entity: LiveEntity) {
     const [ax, ay, az, aw] = this.placed.rotationOf(key)
     const [bx, by, bz, bw] = entity.place.rotation
-    return this.isNear(key, entity) && Math.abs(ax * bx + ay * by + az * bz + aw * bw) > SAME_WAY
+    return this.farFrom(key, entity) < SAME_PLACE && Math.abs(ax * bx + ay * by + az * bz + aw * bw) > SAME_WAY
   }
 
-  private isNear(key: number, { place: { position: { x, y, z } } }: LiveEntity) {
+  private farFrom(key: number, { place: { position: { x, y, z } } }: LiveEntity) {
     const at = this.placed.positionOf(key)
-    return Math.hypot(at[0] - x, at[1] - y, at[2] - z) < SAME_PLACE
+    return Math.hypot(at[0] - x, at[1] - y, at[2] - z)
   }
 
   isHidden(key: number) {
@@ -70,6 +84,7 @@ export class OnMap {
   clear() {
     if (this.hidden.size) this.isDirty = true
     this.hidden.clear()
+    this.owners.clear()
     this.after = []
   }
 

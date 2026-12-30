@@ -71,6 +71,28 @@ export function snapTo(moved: Boxed, others: Boxed[], reach: number) {
 }
 
 const ONE = new THREE.Vector3(1, 1, 1)
+const UP = new THREE.Vector3(0, 1, 0)
+
+/**
+ * As it stands next to others, something that is about to be placed looks the way the closest of them does, or a quarter turn away from
+ * that. Gives how far to move it, and its turn (degrees). Null when nothing is close.
+ */
+export function lineUp({ at, turn: wanted, scale, box }: { at: THREE.Vector3; turn: number; scale: number; box: THREE.Box3 }, others: Boxed[], reach: number) {
+  let closest: Boxed | null = null
+  let least = Infinity
+  for (const other of others) {
+    const far = other.box.distanceToPoint(place.copy(at).applyMatrix4(inverse.copy(other.matrix).invert()))
+    if (far >= least) continue
+    least = far
+    closest = other
+  }
+  if (!closest) return null
+  const yaw = Math.atan2(closest.matrix.elements[8], closest.matrix.elements[10]) * THREE.MathUtils.RAD2DEG
+  const own = yaw + Math.round((wanted - yaw) / 90) * 90
+  const matrix = new THREE.Matrix4().compose(at, new THREE.Quaternion().setFromAxisAngle(UP, own * THREE.MathUtils.DEG2RAD), new THREE.Vector3().setScalar(scale))
+  const by = snapTo({ matrix, box }, others, reach)
+  return by && { by, turn: own }
+}
 
 /** Models of building pieces stick out a little here and there. Their pieces are 3 m wide, so their sides are where those meet. */
 export function snapBox(path: string, box: THREE.Box3) {

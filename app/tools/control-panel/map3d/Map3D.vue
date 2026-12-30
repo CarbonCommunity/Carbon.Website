@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Box, Clapperboard, Eye, FolderOpen, Footprints, Keyboard, ListTree, Map as MapIcon, MapPin, Maximize, Minimize, PanelsTopLeft, RotateCw, Ship, Shirt, SlidersHorizontal, Video, X } from '@lucide/vue'
+import { Box, Clapperboard, Eye, FolderOpen, Footprints, Keyboard, ListTree, Map as MapIcon, MapPin, Maximize, Minimize, PackagePlus, PanelsTopLeft, Pencil, RotateCw, Ship, Shirt, SlidersHorizontal, Video, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useKeptViews } from '../../map-editor/model/kept-views'
 import CameraPanel from '../../map-editor/ui/CameraPanel.vue'
@@ -22,11 +22,14 @@ import CopyTimings from './CopyTimings.vue'
 import GameFiles from './GameFiles.vue'
 import HeadingStrip from './HeadingStrip.vue'
 import LoadSteps, { type LoadStep } from './LoadSteps.vue'
-import { hintsFor, MOUSE_KEYS, TOUCH_KEYS } from './keys'
+import { EDIT_KEYS, editHints, hintsFor, MOUSE_KEYS, TOUCH_KEYS } from './keys'
 import { clock } from './demos/demo'
 import DemoBar from './demos/DemoBar.vue'
 import DemosPanel from './demos/DemosPanel.vue'
 import { useDemos } from './demos/use-demos'
+import EditPanel from './edit/EditPanel.vue'
+import SpawnPanel from './edit/SpawnPanel.vue'
+import { type Picked, useEditing } from './edit/use-editing'
 import MonumentList from './MonumentList.vue'
 import type { ThingId } from './nearby/finder'
 import NearbyPanel from './nearby/NearbyPanel.vue'
@@ -52,7 +55,7 @@ import { formatHour } from './world/places'
 import { poseInside } from './world/underground'
 import { useWorld, type MapPermissions } from './world/use-world'
 
-/** The 3D map of a server. Looks and works like the Map Editor, whose panels it has: only the tools aren't there, and the letters fly. */
+/** The 3D map of a server. Looks and works like the Map Editor, whose panels it has. The letters fly, until somebody edits the entities of the server: then its tools are there too. */
 const props = defineProps<{ connection: ServerConnection; permissions?: MapPermissions; /** Demos say where they are from. */ serverName?: string }>()
 
 /** How far from a monument the camera stops, in metres. */
@@ -63,6 +66,9 @@ const HISTORY = 40
 const LIVE_RADIUS = 400
 const LIVE_RADIUS_TOUCH = 200
 
+/** Fingers can't walk, and phones have no Rust to open. */
+const isTouch = matchMedia('(pointer: coarse)').matches
+
 const root = useTemplateRef('root')
 const canvas = useTemplateRef('canvas')
 const scene = shallowRef<MapScene | null>(null)
@@ -72,6 +78,7 @@ const session = useWorld(() => props.connection, () => props.permissions, scene,
 const { world, step, error, hasWholeMap, isOutdated, isOnline, isAllowed, serverHour, hour, load } = session
 const bundles = useBundles(() => props.connection, session, scene, settings)
 const { step: bundleStep, progress } = bundles
+const hasModels = computed(() => !!bundles.files.library.value)
 const deepSea = useDeepSea(() => props.connection, session, scene, { isListed: bundles.isListed, growing: bundles.deepGrowing, lacksEntities: bundles.lacksEntities })
 
 // ---------- Drawing ----------
@@ -91,7 +98,7 @@ const compass = useTemplateRef('compass')
 const mapNote = useTemplateRef('mapNote')
 const strip = useTemplateRef('strip')
 /** What is picked in the list of what is around the camera. */
-const picked = shallowRef<{ id: ThingId; name: string; color: string } | null>(null)
+const picked = shallowRef<Picked | null>(null)
 const pickedFrame = useTemplateRef('pickedFrame')
 /** Not deep: it holds a whole 3D scene. */
 let tools: MapTools | null = null
@@ -262,6 +269,25 @@ const demos = useDemos({
     isTaken: () => isWalking.value || !!scene.value?.isOnItsWay,
   },
 })
+/** Anything not listed counts as allowed, but this is too much for that. */
+const mayEdit = computed(() => !isTouch && props.permissions?.entities_edit === true && isAllowed('map_entities'))
+const editing = useEditing({
+  connection: () => props.connection,
+  scene,
+  tools: () => tools,
+  client: () => (hasModels.value ? bundles.files.client.value : null),
+  live,
+  workspace,
+  world: () => (world.value ? worldKey(world.value) : ''),
+  picked,
+  mayEdit: () => mayEdit.value,
+  isOnline: () => isOnline.value,
+  isWalking: () => isWalking.value,
+  turnOnLive: () => (settings.live = true),
+  say: (text, ms) => mapNote.value?.show(text, ms),
+})
+const { editor } = editing
+const isEditing = editor.isOn
 // The list would cover it.
 watch(() => demos.isPlaying, (isOn) => isOn && isNarrow.value && workspace.close('demos'))
 
@@ -269,8 +295,6 @@ const layer = useTemplateRef('layer')
 const observer = new ResizeObserver(([{ contentRect }]) => Object.assign(workspace.area, { width: contentRect.width, height: contentRect.height }))
 const isNoticeClosed = ref(false)
 const roomPlace = computed(() => ({ left: `${room.value.x}px`, top: `${room.value.y}px`, width: `${room.value.width}px`, height: `${room.value.height}px` }))
-/** Fingers can't walk, and phones have no Rust to open. */
-const isTouch = matchMedia('(pointer: coarse)').matches
 
 function split(event: PointerEvent, { side, above, below }: (typeof splits.value)[number]) {
   const line = event.currentTarget as HTMLElement
@@ -303,7 +327,6 @@ function goTo(monument: Monument) {
   if (isNarrow.value) workspace.close('places')
 }
 
-const hasModels = computed(() => !!bundles.files.library.value)
 /** The same as in the Map Editor, but for what only a map that is being made has. Shift S and Shift D fly here. */
 const views = computed<View<'live' | 'motion' | 'grid' | 'contours' | 'labels' | 'zones'>[]>(() => [
   { id: 'live', name: 'Live', key: 'Shift L', about: isAllowed('map_entities') ? 'Players, animals, vehicles, bases and loot around the camera, and what happens to them right now' : 'Your account doesn’t have the map_entities permission', isOff: !isAllowed('map_entities') },
@@ -314,7 +337,7 @@ const views = computed<View<'live' | 'motion' | 'grid' | 'contours' | 'labels' |
   { id: 'zones', name: 'Volumes and triggers', key: 'Shift V', about: hasModels.value ? 'What nobody sees in the game, such as safe zones, radiation and no building' : 'Safe zones, radiation and other volumes are in Rust’s files. Open its folder under Models to see them', isOff: !hasModels.value },
 ])
 const groups = settingGroups({ graphics: settings, view: settings }, workspace, 'The Map Editor')
-const hints = computed(() => hintsFor(isWalking.value, isNoclip.value, demos.isPlaying))
+const hints = computed(() => (isEditing.value ? editHints(!!editor.inHand.value, editor.selection.value.size > 0) : hintsFor(isWalking.value, isNoclip.value, demos.isPlaying)))
 
 // ---------- The whole map from above, and kept views ----------
 
@@ -421,6 +444,16 @@ async function toggleFull() {
   isCovering.value = !document.fullscreenElement
 }
 
+function toggleEditing() {
+  if (editing.why.value) return mapNote.value?.show(editing.why.value, 2600)
+  editing.toggle()
+}
+
+function spawnSomething() {
+  if (editing.why.value) return mapNote.value?.show(editing.why.value, 2600)
+  editing.toggleSpawn()
+}
+
 const toggleWalk = () => world.value && tools?.walk(!isWalking.value)
 const seeAll = () => world.value && (isAtDeepSea.value ? tools?.navigation.seeAll(DEEP_SEA.size, DEEP_SEA) : tools?.navigation.seeAll(world.value.size))
 
@@ -441,9 +474,14 @@ function onKey(event: KeyboardEvent) {
     // Else the camera flies below it.
     return event.stopImmediatePropagation()
   }
+  const isTyping = target.matches('input:not([type="checkbox"], [type="range"]), select, textarea')
+  if (!isTyping && editing.press(event)) {
+    event.preventDefault()
+    return event.stopImmediatePropagation()
+  }
   // With Ctrl held someone crouches, and doors open then too.
   const isDoor = event.code === 'KeyE' && isWalking.value
-  if (event.repeat || target.matches('input:not([type="checkbox"], [type="range"]), select, textarea')) return
+  if (event.repeat || isTyping) return
   const digit = /^Digit([1-9])$/.exec(event.code)?.[1]
   if (event.ctrlKey && !isDoor) {
     if (!event.shiftKey || !digit || isWalking.value) return
@@ -474,6 +512,8 @@ function onKey(event: KeyboardEvent) {
     if (!isOff) settings[id] = !settings[id]
   }
   else if (event.shiftKey && event.code === 'KeyR') void demos.toggleRecording()
+  else if (mayEdit.value && event.code === 'KeyT' && !event.shiftKey) toggleEditing()
+  else if (mayEdit.value && event.code === 'KeyO' && !event.shiftKey) spawnSomething()
   else if (WINDOW_KEYS[event.key]) workspace.toggle(WINDOW_KEYS[event.key]!)
   else return
   event.preventDefault()
@@ -575,7 +615,7 @@ function setHour(value: number) {
 
     <div ref="layer" class="workspace" :class="{ fitted: isFitted }">
       <div ref="canvas" class="canvas" :style="isFitted ? { left: `${picture.x}px`, top: `${picture.y}px`, width: `${picture.width}px`, height: `${picture.height}px` } : undefined" />
-      <PickedFrame v-if="picked" ref="pickedFrame" :name="picked.name" :color="picked.color" :style="isFitted ? { left: `${picture.x}px`, top: `${picture.y}px`, width: `${picture.width}px`, height: `${picture.height}px` } : undefined" />
+      <PickedFrame v-if="picked && editing.isFramed.value" ref="pickedFrame" :name="picked.name" :color="picked.color" :style="isFitted ? { left: `${picture.x}px`, top: `${picture.y}px`, width: `${picture.width}px`, height: `${picture.height}px` } : undefined" />
       <template v-if="!isHidden">
         <header class="top" @click="letGo">
           <div class="group">
@@ -598,6 +638,10 @@ function setHour(value: number) {
             <button type="button" title="Record what happens and play it back (R)" :aria-pressed="workspace.isSeen('demos')" @click="workspace.toggle('demos')"><Clapperboard :size="18" />Demos<b v-if="demos.isRecording" title="Recording">{{ clock(demos.recordedTime) }}</b></button>
             <button v-if="!isTouch" type="button" title="The game’s own models, from the folder Rust is installed in" :aria-pressed="workspace.isSeen('models')" @click="workspace.toggle('models')"><Box :size="18" />Models</button>
             <button v-if="!isTouch" type="button" title="Clothes of the player (C)" :aria-pressed="workspace.isSeen('clothes')" @click="workspace.toggle('clothes')"><Shirt :size="18" />Clothes</button>
+          </div>
+          <div v-if="mayEdit" class="open tools">
+            <button type="button" :title="editing.why.value || 'Move and change what is on the server (T)'" :aria-pressed="isEditing" :disabled="!world || !!editing.why.value" @click="toggleEditing"><Pencil :size="18" />Edit</button>
+            <button type="button" :title="editing.why.value || 'Everything the server can spawn, to put it on the map (O)'" :aria-pressed="workspace.isSeen('prefabs')" :disabled="!world || !!editing.why.value" @click="spawnSomething"><PackagePlus :size="18" />Spawn</button>
           </div>
           <div class="open last">
             <button type="button" title="What the mouse and the keys do (?)" :aria-pressed="workspace.isSeen('keys')" @click="workspace.toggle('keys')"><Keyboard :size="18" />Keys</button>
@@ -648,14 +692,18 @@ function setHour(value: number) {
       </div>
 
       <DockWindow id="places" title="Places" hotkey="H" :workspace="workspace"><MonumentList :world="world" :deep-sea="deepSea.places.value" :is-loading="isLoading || !world" @pick="goTo" /></DockWindow>
-      <DockWindow id="nearby" title="Nearby" hotkey="N" :workspace="workspace"><NearbyPanel v-model:picked="picked" :feed="live.feed" :finder="() => tools?.finder ?? null" :middle="middle" :is-shown="live.isShown.value" :note="live.note.value" :can-turn-on="isAllowed('map_entities') && !settings.live" :is-live="live.status.value === 'on' && !live.isHeld.value" @go="goToThing" @turn-on="settings.live = true" /></DockWindow>
+      <DockWindow id="nearby" title="Nearby" hotkey="N" :workspace="workspace"><NearbyPanel v-model:picked="picked" :feed="live.feed" :finder="() => tools?.finder ?? null" :middle="middle" :is-shown="live.isShown.value" :note="live.note.value" :can-turn-on="isAllowed('map_entities') && !settings.live" :is-live="live.status.value === 'on' && !live.isHeld.value" @go="goToThing" @turn-on="settings.live = true"><button v-if="mayEdit && !isEditing && !editing.why.value" type="button" class="button" title="Move it and change what it is (T)" @click="editing.start()"><Pencil :size="14" /> Edit</button></NearbyPanel></DockWindow>
+      <template v-if="isEditing">
+        <DockWindow id="tool" title="Edit" hotkey="T" :workspace="workspace"><EditPanel :editor="editor" :feed="live.feed" :connection="connection" @spawn="workspace.open('prefabs')" /></DockWindow>
+        <DockWindow id="prefabs" title="Spawn" hotkey="O" :workspace="workspace"><SpawnPanel :editor="editor" :client="hasModels ? bundles.files.client.value : null" /></DockWindow>
+      </template>
       <template v-if="!isTouch">
         <DockWindow id="models" title="Rust’s models" :workspace="workspace"><GameFiles :bundles="bundles" /></DockWindow>
         <DockWindow id="clothes" title="Clothes" hotkey="C" :workspace="workspace"><ClothingPanel :client="hasModels ? bundles.files.client.value : null" :state="player" /></DockWindow>
       </template>
       <DockWindow id="demos" title="Demos" hotkey="R" :workspace="workspace"><DemosPanel :demos="demos" /></DockWindow>
       <DockWindow id="graphics" title="Settings" hotkey="," :workspace="workspace"><GraphicsPanel :groups="groups" :stats="stats"><CopyTimings v-if="stats" :settings="settings" :stats="stats" :history="history" /></GraphicsPanel></DockWindow>
-      <DockWindow id="keys" title="Keys" hotkey="?" :workspace="workspace"><KeysPanel :groups="isTouch ? TOUCH_KEYS : MOUSE_KEYS" /></DockWindow>
+      <DockWindow id="keys" title="Keys" hotkey="?" :workspace="workspace"><KeysPanel :groups="isTouch ? TOUCH_KEYS : mayEdit ? [...MOUSE_KEYS, EDIT_KEYS] : MOUSE_KEYS" /></DockWindow>
       <span v-for="x in splits" :key="x.key" class="split" :class="{ flat: x.isFlat }" :style="{ left: `${x.box.x}px`, top: `${x.box.y}px`, width: `${x.box.width}px`, height: `${x.box.height}px` }" @pointerdown="split($event, x)" />
       <span v-if="target" class="target" :style="{ left: `${target.x}px`, top: `${target.y}px`, width: `${target.width}px`, height: `${target.height}px` }" />
       <WaitScreen v-if="waitProgress" :progress="waitProgress" @skip="scene?.stopWaiting()" />
@@ -702,7 +750,8 @@ function setHour(value: number) {
   font-stretch: inherit;
 }
 
-.top button:disabled {
+.top button:disabled,
+.strip button:disabled {
   opacity: 0.45;
 }
 

@@ -13,7 +13,9 @@ import { showsSelected } from './selected-row'
 const props = defineProps<{ tool: { id: ToolId; panel: Component }; thumbnails: Thumbnails | null }>()
 const emit = defineEmits<{ fit: [path: MapPathItem]; strip: [] }>()
 const editor = inject(editorKey)!
-const { selected, nodes, prefabs } = editor
+const { selected, nodes, prefabs, gizmo, snap } = editor
+const handles = computed(() => ({ snap, isInUse: editor.tool.value === 'select' || nodes.value.size > 0, isForPoints: nodes.value.size > 0 }))
+const useHandles = () => void (nodes.value.size || (editor.tool.value = 'select'))
 
 const isSelecting = computed(() => props.tool.id === 'select')
 const name = computed(() => {
@@ -26,7 +28,7 @@ const name = computed(() => {
 
 <template>
   <div class="context">
-    <HandleBar v-if="isSelecting || nodes.size" />
+    <HandleBar v-if="isSelecting || nodes.size" v-model:gizmo="gizmo" v-bind="handles" @pick="useHandles" />
     <PropertiesPanel v-if="isSelecting" />
     <KeepAlive><component :is="tool.panel" v-bind="tool.id === 'place' ? { thumbnails } : {}" @fit="(path: MapPathItem) => emit('fit', path)" @strip="emit('strip')" /></KeepAlive>
     <template v-if="!isSelecting && selected.length">
@@ -36,7 +38,7 @@ const name = computed(() => {
         <button type="button" class="act" aria-label="Look at it" title="Look at it (F)" @click="editor.focusSelection()"><Crosshair :size="15" /></button>
         <button type="button" class="act" :aria-label="showsSelected ? 'Fold' : 'Show its values'" :title="showsSelected ? 'Fold (U)' : 'Show its values (U)'" :aria-expanded="showsSelected" @click="showsSelected = !showsSelected"><component :is="showsSelected ? ChevronUp : ChevronDown" :size="16" /></button>
       </div>
-      <div v-if="showsSelected" class="more"><HandleBar v-if="!nodes.size" /><PropertiesPanel has-name /></div>
+      <div v-if="showsSelected" class="more"><HandleBar v-if="!nodes.size" v-model:gizmo="gizmo" v-bind="handles" @pick="useHandles" /><PropertiesPanel has-name /></div>
     </template>
   </div>
 </template>

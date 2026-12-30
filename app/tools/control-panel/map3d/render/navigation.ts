@@ -64,6 +64,7 @@ export class Navigation {
   private readonly ahead = new THREE.Vector3()
   private readonly right = new THREE.Vector3()
   private readonly canvas: HTMLCanvasElement
+  private withTools = false
 
   constructor(
     private readonly scene: MapScene,
@@ -84,6 +85,21 @@ export class Navigation {
     this.canvas.addEventListener('wheel', this.onWheel, { capture: true, passive: false })
   }
 
+  /** For as long as a viewer has something to edit, the left button and the letters are for that. The rest moves the map as before. */
+  get hasTools() {
+    return this.withTools
+  }
+
+  set hasTools(isOn: boolean) {
+    this.withTools = isOn
+    this.scene.controls.mouseButtons.LEFT = this.isFree ? THREE.MOUSE.PAN : null
+  }
+
+  /** Nothing but the map hears of the left button and the letters. */
+  private get isFree() {
+    return !!this.options.isViewer && !this.withTools
+  }
+
   setFlySettings(settings: FlySettings) {
     this.fly.settings = { ...settings }
     this.scene.setFlyView(settings.flyFov, settings.zoomSpeed)
@@ -100,7 +116,7 @@ export class Navigation {
     if (event.pointerType === 'touch') return this.beginDrag()
     if (this.mode) return event.stopImmediatePropagation()
     const mode: Mode | null = event.button === 1 ? 'pan' : event.button === 2 ? (event.altKey ? 'zoom' : 'look') : event.button === 0 && event.altKey ? (event.ctrlKey || event.metaKey ? 'pan' : 'orbit') : null
-    if (!mode && event.button === 0) this.beginDrag()
+    if (!mode && event.button === 0 && this.isFree) this.beginDrag()
     // The left button is busy with something: that goes on.
     if (!mode || (event.button !== 0 && event.buttons & 1)) return
     event.preventDefault()
@@ -356,7 +372,7 @@ export class Navigation {
   }
 
   /** How far something is above the ground or the sea, in metres. */
-  private heightAt({ x, y, z }: THREE.Vector3) {
+  heightAt({ x, y, z }: THREE.Vector3) {
     const { field } = this.scene
     return field ? y - field.surfaceAt(x, -z) : 50
   }
@@ -397,7 +413,7 @@ export class Navigation {
     const dt = Math.min(0.05, seconds)
     const { camera, controls, keys } = this.scene
     const held = (...codes: string[]) => (codes.some((code) => keys.has(code)) ? 1 : 0)
-    const letter = this.isFlying || this.options.isViewer ? 1 : 0
+    const letter = this.isFlying || this.isFree ? 1 : 0
     const ahead = letter * (held('KeyW') - held('KeyS'))
     const along = this.isFlying ? ahead : 0
     const flat = held('ArrowUp') - held('ArrowDown') + ahead - along

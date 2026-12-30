@@ -10,6 +10,8 @@ interface Node {
   parent: number
   /** When it last moved by itself. */
   moved: number
+  /** Where somebody has it who moves it in this page, whatever the server says. People turn by the yaw. */
+  held: { place: Place; yaw: number | null; /** How often the server said something new since it was let go of. */ news: number } | null
   now: Place
   /** The moment `now` is about. */
   at: number
@@ -17,6 +19,10 @@ interface Node {
 }
 
 const newPlace = (): Place => ({ position: new THREE.Vector3(), rotation: new THREE.Quaternion() })
+/** What gets lost on the way to the server and back (m). */
+const ARRIVED = 0.02
+/** What is put down has one new place, and maybe one from just before. With so many it moves by itself. */
+const GOES_ON = 3
 const NOBODY: ReadonlySet<number> = new Set<number>()
 
 /**
@@ -37,7 +43,7 @@ export class Poses {
     if (!node) {
       const world = new Track()
       world.add(time, entity.place, interval, gaze)
-      const added: Node = { world, local: null, parent: parent?.id ?? 0, moved: -Infinity, now: newPlace(), at: NaN, isOnWay: false }
+      const added: Node = { world, local: null, parent: parent?.id ?? 0, moved: -Infinity, held: null, now: newPlace(), at: NaN, isOnWay: false }
       if (parent) this.attach(entity.id, added, parent.place, time)
       this.nodes.set(entity.id, added)
       return false
@@ -57,6 +63,7 @@ export class Poses {
       if (parent) this.attach(entity.id, node, parent.place, time)
     }
     if (hasMoved) node.moved = time
+    if (hasMoved && node.held) node.held.news++
     node.at = NaN
     return hasMoved
   }
@@ -66,6 +73,7 @@ export class Poses {
     const node = this.nodes.get(entity.id)
     if (!node || (!entity.person && !isElsewhere(node.world.newest!.place, entity.place))) return false
     node.world.add(time, entity.place, interval, entity.person?.pose)
+    if (node.held) node.held.news++
     node.moved = time
     node.at = NaN
     return true
@@ -113,12 +121,59 @@ export class Poses {
     if (node) node.moved = -Infinity
   }
 
+  /** From now on it is there, until it's let go of. */
+  hold(id: number, { position, rotation }: Place, yaw: number | null, time: number) {
+    const node = this.nodes.get(id)
+    if (!node) return
+    node.held ??= { place: newPlace(), yaw, news: 0 }
+    node.held.place.position.copy(position)
+    node.held.place.rotation.copy(rotation)
+    node.held.yaw = yaw
+    node.moved = time
+    node.at = NaN
+  }
+
+  /** Call when it's put down. */
+  countNews(id: number) {
+    const held = this.nodes.get(id)?.held
+    if (held) held.news = 0
+  }
+
+  /** Whether the server has it where it is held, or it went on from there by itself, like what falls. */
+  hasArrived(id: number) {
+    const node = this.nodes.get(id)
+    if (!node?.held) return true
+    const { held } = node
+    if (held.news >= GOES_ON) return true
+    node.held = null
+    node.at = NaN
+    const { position, rotation } = this.restOf(id)!
+    const isThere = position.distanceTo(held.place.position) < ARRIVED && (held.yaw !== null || Math.abs(rotation.dot(held.place.rotation)) > 0.9999)
+    node.held = held
+    node.at = NaN
+    return isThere
+  }
+
+  /** The server says where it is again. */
+  letGo(id: number, time: number) {
+    const node = this.nodes.get(id)
+    if (!node?.held) return
+    node.held = null
+    node.world.settle()
+    node.local?.settle()
+    node.moved = time
+    node.at = NaN
+  }
+
   childrenOf(id: number) {
     return this.children.get(id) ?? NOBODY
   }
 
   gazeOf(id: number, time: number): Gaze | null {
-    return this.nodes.get(id)?.world.gazeAt(time) ?? null
+    const node = this.nodes.get(id)
+    if (!node) return null
+    const gaze = node.world.gazeAt(time)
+    return node.held && node.held.yaw !== null ? { ...gaze, yaw: node.held.yaw } : gaze
   }
 
   /** When it last moved, by itself or with what it's on. -Infinity when it never did. */
@@ -137,6 +192,11 @@ export class Poses {
     const node = this.nodes.get(id)
     if (!node) return null
     if (node.at === time) return node.now
+    if (node.held) {
+      node.now.position.copy(node.held.place.position)
+      node.now.rotation.copy(node.held.place.rotation)
+      return node.now
+    }
     let above: Place | null = null
     // The game doesn't let things hold each other in a circle, but what comes in two messages could for a moment.
     if (node.local && !node.isOnWay) {

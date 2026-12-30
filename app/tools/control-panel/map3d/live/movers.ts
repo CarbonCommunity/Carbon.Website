@@ -222,6 +222,8 @@ export class LiveMovers {
     const place = this.poses.at(id, time)
     if (!place) return
     const { entity, seats } = mover
+    // Somebody may make it larger.
+    mover.reach = reachOf(entity.shown) * entity.scale
     const isMissing = seats.every((x) => x.pool.isMissing)
     position.copy(place.position)
     rotation.copy(place.rotation)

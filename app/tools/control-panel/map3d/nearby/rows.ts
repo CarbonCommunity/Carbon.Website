@@ -1,5 +1,6 @@
 import { Bot, BrickWall, Car, CircleDashed, Container, Flame, Gift, Mountain, Package, PawPrint, Pickaxe, Skull, UserRound } from '@lucide/vue'
 import type { Component } from 'vue'
+import { itemNames } from '../../../map-editor/model/prefabs'
 import { type LiveKind, type LiveVector, POSE } from '../../../server/live'
 import { titleOf } from '../../entities/kinds'
 import type { LiveEntity } from '../live/live-feed'
@@ -60,7 +61,7 @@ const fileOf = (path: string) => path.slice(path.lastIndexOf('/') + 1).replace(/
 const names = new Map<string, string>()
 
 export function nameOfPath(path: string) {
-  let name = names.get(path)
+  let name = itemNames.value[path] ?? names.get(path)
   if (!name) names.set(path, (name = titleOf(fileOf(path))))
   return name
 }
