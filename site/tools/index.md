@@ -20,6 +20,8 @@ They run in your browser. Nothing to install, no account to make.
   </li>
 </ul>
 
+New to the Map Editor? Its [tutorials](/tools/map-editor/tutorials) show each part of it in a short clip.
+
 Looking for item names, prefabs or the game’s own commands? Those are on [Rustlas](https://rustlas.com/public/items).
 
 ## Carbon Suite

@@ -41,6 +41,7 @@ const owners: NavGroup[] = [
       { text: 'Updates', link: '/owners/updates' },
       { text: 'Gameplay', link: '/owners/gameplay' },
       { text: 'Custom maps', link: '/owners/custom-maps' },
+      { text: 'Map tutorials', link: '/tools/map-editor/tutorials' },
       { text: 'Performance', link: '/owners/performance' },
       { text: 'Extensions', link: '/owners/extensions' },
       { text: 'Vault', link: '/owners/vault' },

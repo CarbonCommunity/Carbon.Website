@@ -1,4 +1,5 @@
-{
+/** The clips of the real editor and their steps, with when each begins (s). Written by scripts/clips/record.mjs. */
+export default {
   "world": {
     "version": "e533220f",
     "steps": [
@@ -13,6 +14,31 @@
       {
         "at": 4.8,
         "text": "Open the rules to choose monuments"
+      }
+    ]
+  },
+  "monuments": {
+    "version": "bccf907f",
+    "steps": [
+      {
+        "at": 0,
+        "text": "Select what you built"
+      },
+      {
+        "at": 2.8,
+        "text": "Save it as a prefab, with its land"
+      },
+      {
+        "at": 7.4,
+        "text": "Add it under Rules and monuments"
+      },
+      {
+        "at": 10.3,
+        "text": "Say how many, and what leads there"
+      },
+      {
+        "at": 13,
+        "text": "New maps find a place for it"
       }
     ]
   },

@@ -60,6 +60,9 @@
   "app/content/LuiPlayground.vue": [
     "color-mix(in srgb, {color} {alpha}%, transparent)"
   ],
+  "app/content/MapTutorial.vue": [
+    "There is no tutorial \"{id}\""
+  ],
   "app/content/NewsPost.vue": [
     "(prefers-reduced-motion: reduce)"
   ],
@@ -211,6 +214,12 @@
   "app/shell/TopBar.vue": [
     "Ctrl"
   ],
+  "app/three/Restart.vue": [
+    "(prefers-reduced-motion: reduce)"
+  ],
+  "app/three/Tour.vue": [
+    "(prefers-reduced-motion: reduce)"
+  ],
   "app/tools/server/PASSWORDS.md": [
     "*"
   ],
@@ -249,11 +258,5 @@
   ],
   "desktop/src/steam.ts": [
     "Steam answered {status}"
-  ],
-  "app/three/Restart.vue": [
-    "(prefers-reduced-motion: reduce)"
-  ],
-  "app/three/Tour.vue": [
-    "(prefers-reduced-motion: reduce)"
   ]
 }

@@ -1,35 +1,13 @@
-<script lang="ts">
-import CLIPS from './feature-clips.json'
-
-export type ClipName = keyof typeof CLIPS
-interface Step {
-  /** When it begins (s). */
-  at: number
-  text: string
-  key?: string
-}
-</script>
-
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import ClipPlayer from './ClipPlayer.vue'
+import type { ClipName } from './clips'
 
 /** A short clip of the real editor with its steps, next to the feature that is pointed at. It never gets in the way of the pointer. */
 const { clip, name, beside, of } = defineProps<{ clip: ClipName; name: string; /** The whole list. */ beside: DOMRect; /** The feature in it. */ of: DOMRect }>()
 const emit = defineEmits<{ close: [] }>()
 
 const GAP = 12
-const steps = computed<Step[]>(() => CLIPS[clip].steps)
-const address = (kind: string) => `/map-editor/${clip}.${kind}?${CLIPS[clip].version}`
-
-const isStill = matchMedia('(prefers-reduced-motion: reduce)').matches
-const time = ref(0)
-const length = ref(0)
-const now = computed(() => (isStill ? -1 : steps.value.findLastIndex((x) => x.at <= time.value)))
-function tick(event: Event) {
-  const video = event.target as HTMLVideoElement
-  time.value = video.currentTime
-  length.value = video.duration || 0
-}
 
 const card = ref<HTMLElement>()
 const place = ref({ left: '0px', top: '0px' })
@@ -48,10 +26,7 @@ function put() {
 }
 watch(
   () => [clip, of],
-  () => {
-    time.value = 0
-    void nextTick(put)
-  },
+  () => void nextTick(put),
 )
 
 const close = () => emit('close')
@@ -69,14 +44,7 @@ onBeforeUnmount(() => {
 
 <template>
   <div ref="card" class="clip" popover="manual" role="status" :aria-label="`How to: ${name}`" :style="place">
-    <div class="screen">
-      <img v-if="isStill" :src="address('webp')" alt="" width="960" height="540" />
-      <video v-else :key="clip" :src="address('webm')" :poster="address('webp')" width="960" height="540" autoplay loop muted playsinline disablepictureinpicture aria-hidden="true" @timeupdate="tick" />
-      <i v-if="length" class="done" :style="{ transform: `scaleX(${time / length})` }" />
-    </div>
-    <ol>
-      <li v-for="(x, i) in steps" :key="x.text" :class="{ now: i === now, past: i < now }"><b>{{ i + 1 }}</b><span>{{ x.text }}</span><kbd v-if="x.key">{{ x.key }}</kbd></li>
-    </ol>
+    <ClipPlayer :name="clip" />
   </div>
 </template>
 
@@ -107,78 +75,6 @@ onBeforeUnmount(() => {
   from {
     opacity: 0;
   }
-}
-
-.screen {
-  position: relative;
-  aspect-ratio: 16 / 9;
-  background: #14170f;
-}
-
-.screen img,
-.screen video {
-  display: block;
-  width: 100%;
-  height: 100%;
-}
-
-.done {
-  position: absolute;
-  right: 0;
-  bottom: 0;
-  left: 0;
-  height: 2px;
-  background: var(--ember);
-  transform-origin: left;
-}
-
-ol {
-  display: grid;
-  gap: 1px;
-  margin: 0;
-  padding: 9px 12px 11px;
-  list-style: none;
-}
-
-li {
-  display: flex;
-  align-items: center;
-  gap: 9px;
-  padding: 3px 0;
-  color: var(--muted);
-  font-size: 14px;
-  line-height: 1.35;
-  transition: color 0.15s;
-}
-
-li b {
-  flex: none;
-  width: 20px;
-  background: rgb(255 255 255 / 0.08);
-  font-size: 12px;
-  font-weight: 640;
-  line-height: 20px;
-  text-align: center;
-  transition: background 0.15s;
-}
-
-li.now {
-  color: var(--text);
-}
-
-li.now b {
-  background: #4a6b22;
-  color: #fff;
-}
-
-kbd {
-  min-width: 20px;
-  padding: 0 5px;
-  border: 1px solid rgb(255 255 255 / 0.22);
-  font: inherit;
-  font-size: 12px;
-  line-height: 18px;
-  text-align: center;
 }
 
 @media (prefers-reduced-motion: reduce) {

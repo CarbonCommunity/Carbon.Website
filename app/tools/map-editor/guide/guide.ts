@@ -2,9 +2,11 @@ import { Vector3 } from 'three'
 import { computed, effectScope, reactive, ref, shallowRef, watch } from 'vue'
 import type { Pose } from '../../control-panel/map3d/render/navigation'
 import type { Editor } from '../editor'
+import { customPrefabs, readCustomPrefabs } from '../model/custom-prefabs'
 import type { GridName } from '../model/grids'
+import { plan } from '../model/plans'
 import type { Workspace } from '../ui/workspace'
-import { type Ask, type Lesson, LESSONS, type Scene, type Since } from './lessons'
+import { type Ask, askOf, type Lesson, LESSONS, type Scene, type Since } from './lessons'
 import { Tips } from './tips'
 
 const KEY = 'map-editor-guide'
@@ -29,7 +31,7 @@ interface Kept {
   finished: string[]
 }
 
-const nothing = (): Since => ({ turned: 0, flown: 0, walked: 0, grids: new Set(), brushed: 0, hadShift: false, hadAlt: false, added: 0, changed: 0, drawn: 0, bent: 0, looks: 0, undone: false, saved: false })
+const nothing = (): Since => ({ turned: 0, flown: 0, walked: 0, grids: new Set(), brushed: 0, hadShift: false, hadAlt: false, added: 0, changed: 0, drawn: 0, bent: 0, looks: 0, undone: false, saved: false, kept: false, planned: false, opened: false })
 
 /** Runs the lessons: watches the map while someone follows one, and tells when a step is done. Costs nothing otherwise. */
 export class Guide {
@@ -43,6 +45,8 @@ export class Guide {
   /** After the last step. */
   readonly isFinished = ref(false)
   readonly isOffering = ref(false)
+  /** The lesson that starts once a map is open. */
+  readonly wanted = shallowRef<Lesson | null>(null)
   readonly tips: Tips
 
   /** The steps that make sense on this map, by their place in the lesson. */
@@ -64,7 +68,8 @@ export class Guide {
     private readonly editor: Editor,
     private readonly workspace: Workspace,
     private readonly viewOf: () => GuideView | null,
-    private readonly openFiles: () => void
+    private readonly openFiles: () => void,
+    private readonly isStarting: () => boolean
   ) {
     try {
       Object.assign(this.kept, JSON.parse(localStorage.getItem(KEY) ?? '{}'))
@@ -80,9 +85,13 @@ export class Guide {
           // Private windows may not keep anything.
         }
       })
+      watch(customPrefabs, (now, before) => now.some((x) => !before.some(({ id }) => id === x.id)) && (this.since.kept = true))
+      watch(() => plan.value.customs.length, (now, before) => now > before && (this.since.planned = true))
       watch(editor.document, (document) => {
         this.listen()
-        if (document && !this.kept.isOffered && !this.lesson.value) this.isOffering.value = true
+        if (document) this.since.opened = true
+        if (document && this.wanted.value) this.start(this.wanted.value.id)
+        else if (document && !this.kept.isOffered && !this.lesson.value) this.isOffering.value = true
       })
     })
   }
@@ -95,7 +104,7 @@ export class Guide {
 
   private get scene(): Scene {
     const { editor, workspace, since, openFiles } = this
-    return { editor, workspace, since, openFiles, isWalking: !!this.viewOf()?.isWalking, hasFiles: editor.prefabs.isKnown.value }
+    return { editor, workspace, since, openFiles, isWalking: !!this.viewOf()?.isWalking, isStarting: this.isStarting(), hasFiles: editor.prefabs.isKnown.value }
   }
 
   // ---------- Going through a lesson ----------
@@ -104,13 +113,22 @@ export class Guide {
     const lesson = LESSONS.find((x) => x.id === id)
     if (!lesson) return
     this.leave()
+    this.wanted.value = null
     this.isOffering.value = false
     this.kept.isOffered = true
     this.lesson.value = lesson
+    // Those there are already are none that somebody just saved.
+    void readCustomPrefabs()
     addEventListener('pointerdown', this.onPress, true)
     this.listen()
     this.timer = setInterval(this.look, PACE)
     this.go(Math.min(from, lesson.steps.length - 1))
+  }
+
+  /** With a map right away, and otherwise as soon as there is one. */
+  want(id: string) {
+    if (this.editor.document.value) this.start(id)
+    else this.wanted.value = LESSONS.find((x) => x.id === id) ?? null
   }
 
   /** On with the one that was left. */
@@ -182,7 +200,7 @@ export class Guide {
     const now = lesson.value.steps[step.value]
     // Such as opening Rust's files on the side while the step is about something else.
     if (now.fits?.(scene) === false && !now.done(scene)) return this.next()
-    const ask = now.ask(scene)
+    const ask = askOf(now, scene)
     const { value: last } = this.ask
     if (ask.text !== last.text || ask.at !== last.at || ask.help?.name !== last.help?.name) this.ask.value = ask
     this.progress.value = Math.min(1, Math.max(0, now.done(scene)))

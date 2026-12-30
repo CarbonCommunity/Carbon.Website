@@ -291,14 +291,17 @@ const text = name === 'Enter' ? '\r' : name.length === 1 && !ctrl ? name : ''
   }
 }
 
-/** A browser with a profile of its own, which stays between runs so Rust's files are read faster. */
+/**
+ * A browser with a profile of its own, which stays between runs so Rust's files are read faster. Edge signs in by itself and
+ * brings the extensions of whoever uses the computer, and one for passwords took the Enter key.
+ */
 export async function launch(profile, { isHeadless = true } = {}) {
   const path = EDGE.find(existsSync)
   if (!path) throw new Error('Neither Edge nor Chrome is here.')
   mkdirSync(profile, { recursive: true })
   const file = join(profile, 'DevToolsActivePort')
   rmSync(file, { force: true })
-  const child = spawn(path, [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--mute-audio', '--hide-scrollbars=false', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--window-size=1600,900', ...(isHeadless ? ['--headless=new'] : []), 'about:blank'], { stdio: 'ignore' })
+  const child = spawn(path, [`--user-data-dir=${profile}`, '--remote-debugging-port=0', '--no-first-run', '--no-default-browser-check', '--disable-extensions', '--disable-sync', '--mute-audio', '--hide-scrollbars=false', '--ignore-gpu-blocklist', '--use-angle=d3d11', '--window-size=1600,900', ...(isHeadless ? ['--headless=new'] : []), 'about:blank'], { stdio: 'ignore' })
   for (let i = 0; i < 100 && !existsSync(file); i++) await wait(100)
   const port = Number(readFileSync(file, 'utf8').split('\n')[0])
   return { port, close: () => child.kill() }

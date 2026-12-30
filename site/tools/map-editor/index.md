@@ -1,7 +1,7 @@
 ---
 layout: app
 title: Map Editor
-description: Make and change Rust maps in your browser. Shape the land, paint biomes, place prefabs, draw roads, and set up cargo ship routes, Bradleys and wiring for Carbon servers.
+description: Make and change Rust maps in your browser. Shape the land, paint biomes, let new maps place your own monuments, draw roads, and set up cargo ship routes, Bradleys and wiring for Carbon servers.
 ---
 
 <script setup>
@@ -21,7 +21,7 @@ onMounted(() => load().then(() => (isLoaded.value = true)))
 
 # Map Editor
 
-Make a Rust map or change one you have. Shape the land, paint the ground and its biomes, place any prefab of the game, draw roads, rails and rivers, and save the result as a `.map` file your server can load. The editor can also make a whole island from a size and a seed, with monuments, roads and everything else on it.
+Make a Rust map or change one you have. Shape the land, paint the ground and its biomes, place any prefab of the game, draw roads, rails and rivers, and save the result as a `.map` file your server can load. The editor can also make a whole island from a size and a seed, with monuments, roads and everything else on it. [Your own monuments](#add-your-own-monuments) go on it by themselves: build one once, and every new map finds a place for it.
 
 Walk around in your map to see how big things are, and open the doors you placed.
 
@@ -37,6 +37,8 @@ On a Carbon server, a map can also bring its own route for the cargo ship, place
 
 Your maps stay on your computer. Nothing is uploaded.
 
+The [tutorials](/tools/map-editor/tutorials) show each part of the editor in a short clip. In the editor they are under **Tutorials** on the left.
+
 ## Make a new map by your own rules
 
 Pick a size, a seed and a kind of land at the start, then **Create map**. For more say in it, open **Rules and monuments** first. It needs Rust's folder open.
@@ -49,6 +51,8 @@ Pick a size, a seed and a kind of land at the start, then **Create map**. For mo
 These rules are about what is in the map file. Ore, trees, animals and loot that a server spawns while it runs aren't part of it.
 
 ### Add your own monuments
+
+Build a monument once, and new maps place it by themselves, the way they place the game's own ones. Each map finds a fitting spot for it, evens out the land around it, and brings the roads you want to it.
 
 1. Build the monument on any map, select everything in it, and save it as a prefab. Tick **With the land around it** to keep the shape and paint of the ground too.
 2. In **Rules and monuments**, pick it under **Add one of your prefabs**.

@@ -1,29 +1,12 @@
 <script setup lang="ts">
-import { Brush, Cable, Camera, Compass, Eye, Globe, Hammer, NotebookPen, Package, Route, ShieldCheck, Shovel, Users, X } from '@lucide/vue'
+import { GraduationCap, X } from '@lucide/vue'
 import { onBeforeUnmount, ref } from 'vue'
-import type { Component } from 'vue'
+import type { ClipName } from './clips'
 import FeatureClip from './FeatureClip.vue'
-import type { ClipName } from './FeatureClip.vue'
+import { FEATURES } from './features'
 
 /** What the editor can do, for whoever sees it for the first time. */
-const emit = defineEmits<{ close: [] }>()
-
-/** Each has a clip of the real editor. When the editor changes, `npm run clips` records them again: see scripts/clips. */
-const FEATURES: { name: string; clip: ClipName; icon: Component; can: string[] }[] = [
-  { name: 'Make a whole world', clip: 'world', icon: Globe, can: ['Eight kinds of land, from 1,000 to 6,000 m', 'By your rules, with your own monuments', 'Or by Rust itself, in the Windows app'] },
-  { name: 'Shape the land', clip: 'shape', icon: Shovel, can: ['Brushes for beaches, terraces and rain', 'Stamps of mountains, canyons and lakes', 'Height maps in and out, as PNG or RAW'] },
-  { name: 'Paint it', clip: 'paint', icon: Brush, can: ['Ground, biomes, topology and water', 'Holes for caves and tunnels', 'See where trees, ore and animals spawn'] },
-  { name: 'Place anything', clip: 'place', icon: Package, can: ['Every prefab of the game, with its picture', 'Scatter, snap, line up and break apart', 'Edit your own prefabs, also from RustEdit'] },
-  { name: 'Build bases', clip: 'build', icon: Hammer, can: ['With the game’s round menu, on foot or from above', 'Every material and skin, and what the upkeep is', 'Open bases from CopyPaste or copied in Rust itself, and save them for CopyPaste'] },
-  { name: 'Draw roads, rails and rivers', clip: 'roads', icon: Route, can: ['Click along the way, and close loops', 'The land evens out and is painted to fit', 'Move any point later, and the rest follows'] },
-  { name: 'Bring it to life with Carbon', clip: 'logic', icon: Cable, can: ['Routes for the cargo ship and Bradleys', 'Wires, loot, shops and respawn times', 'Your pictures on signs, and Steam skins'] },
-  { name: 'See it like in the game', clip: 'see', icon: Eye, can: ['Rust’s own models, fire and smoke', 'Walk around in sun, rain, storms or snow', 'Test it in Rust itself, in the Windows app'] },
-  { name: 'Show it off', clip: 'show', icon: Camera, can: ['Pictures up to 4K for your store page', 'Videos with your own camera moves', 'Your own look and watermark, and folders'] },
-  { name: 'Build together', clip: 'together', icon: Users, can: ['Up to eight others join with a link', 'See each other on the map as players', 'Chat, and undo only what you did'] },
-  { name: 'Keep track', clip: 'track', icon: NotebookPen, can: ['Pin notes to places on the map', 'Compare two maps to see what changed', 'Measure distance, height and slope'] },
-  { name: 'Keep it safe', clip: 'safe', icon: ShieldCheck, can: ['A check that finds and repairs mistakes', 'Up to ten earlier versions to go back to', 'Saves a .map file any server can load'] },
-  { name: 'Find your way', clip: 'find', icon: Compass, can: ['A tutorial on the real map', 'Ctrl K finds every tool, prefab and place', 'M shows the whole map, tunnels included'] },
-]
+const emit = defineEmits<{ close: []; tutorials: [] }>()
 
 /** What is pointed at, and where it is: the clip goes next to it. */
 const list = ref<HTMLElement>()
@@ -58,6 +41,7 @@ onBeforeUnmount(() => clearTimeout(timer))
     <div class="top">
       <h2 id="features-title">What you can do here</h2>
       <p><span class="point">Point at one</span><span class="tap">Tap one</span> to see how</p>
+      <button type="button" class="all" @click="(hide(), emit('tutorials'))"><GraduationCap :size="15" /> All tutorials</button>
       <button type="button" class="icon" title="Hide this list" aria-label="Hide this list" @click="emit('close')"><X :size="14" /></button>
     </div>
     <ul class="groups" @scroll.passive="hide()">
@@ -103,6 +87,21 @@ h2 {
   margin: 1px 0 0;
   color: var(--muted);
   font-size: 13px;
+}
+
+.all {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 3px 6px;
+  color: var(--ember-hover);
+  font-size: 13.5px;
+  font-weight: 600;
+}
+
+.all:hover {
+  color: var(--text);
 }
 
 .tap {

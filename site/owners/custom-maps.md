@@ -1,12 +1,12 @@
 ---
 title: Custom maps
-description: Make a map in the Map Editor, load it on your server, and let Carbon add ship routes, Bradleys, wiring, loot and shops to it.
+description: Make a map in the Map Editor with your own monuments on it, load it on your server, and let Carbon add ship routes, Bradleys, wiring, loot and shops to it.
 keywords: Use your own map
 ---
 
 # Custom maps
 
-Rust can load any `.map` file instead of making one from a seed. Make yours in the [Map Editor](/tools/map-editor/), or open one the game made and change it.
+Rust can load any `.map` file instead of making one from a seed. Make yours in the [Map Editor](/tools/map-editor/), or open one the game made and change it. The [tutorials](/tools/map-editor/tutorials) show how.
 
 ## Load it on your server
 
@@ -23,6 +23,10 @@ With a link set, Rust ignores `server.seed` and `server.worldsize`.
 ::: warning Give every version a new name
 The server and your players keep the file they downloaded for a link. If you replace the file and keep the link, some of them still have the old map and can't join. Call the next one `my-map-2.map`.
 :::
+
+## Your own monuments on every map
+
+Build a monument once in the Map Editor and add it to the rules for new maps. From then on, each map you make finds a place for it by itself, with its land and a road to it. For a new wipe you only need another seed. The [tutorial](/tools/map-editor/tutorials#monuments) shows how.
 
 ## What Carbon adds
 

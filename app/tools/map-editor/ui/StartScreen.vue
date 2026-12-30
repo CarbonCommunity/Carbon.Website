@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { ArrowRight, CircleCheck, Dices, Download, FileUp, FolderOpen, GitCompare, ListChecks, LoaderCircle, Mountain, Pause, Play, SlidersHorizontal, Sparkles, Trash2, X } from '@lucide/vue'
+import { ArrowRight, CircleCheck, Dices, Download, FileUp, FolderOpen, GitCompare, GraduationCap, ListChecks, LoaderCircle, Mountain, Pause, Play, SlidersHorizontal, Sparkles, Trash2, X } from '@lucide/vue'
 import { computed, nextTick, onBeforeUnmount, onMounted, reactive, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import FolderPicker from '../../rust-files/FolderPicker.vue'
 import type { RustFiles } from '../../rust-files/use-rust-files'
@@ -22,8 +22,8 @@ import RangeField from './RangeField.vue'
 import ShapeTile from './ShapeTile.vue'
 
 /** What there is before a map is open. */
-const props = defineProps<{ files: RustFiles; busy: { text: string; part: number } | null; making: MakingProgress | null; canBuild: boolean; problem: string; isRefused: boolean; isPlain: boolean; current: Omit<DraftInfo, 'time'> | null }>()
-const emit = defineEmits<{ create: [options: LandOptions, parts: WorldParts | null, rust: { branch: TestBranch; makesLand: boolean } | null]; rules: [maker: 'editor' | 'rust']; compare: []; stop: []; open: [file: File | null, isFromInput?: boolean, handle?: MapHandle | null]; draft: []; back: []; join: [token: string] }>()
+const props = defineProps<{ files: RustFiles; busy: { text: string; part: number } | null; making: MakingProgress | null; canBuild: boolean; problem: string; isRefused: boolean; isPlain: boolean; /** What starts once a map is open. */ lesson?: string; /** What someone who follows a lesson does here. */ step?: { title: string; text: string }; current: Omit<DraftInfo, 'time'> | null }>()
+const emit = defineEmits<{ create: [options: LandOptions, parts: WorldParts | null, rust: { branch: TestBranch; makesLand: boolean } | null]; rules: [maker: 'editor' | 'rust']; compare: []; stop: []; open: [file: File | null, isFromInput?: boolean, handle?: MapHandle | null]; draft: []; back: []; join: [token: string]; tutorials: []; noLesson: [] }>()
 
 const options = reactive<LandOptions>({ size: 3000, seed: Math.floor(Math.random() * 100000), shape: 'island', mountains: 0.5, land: 0.6, biome: 'bands' })
 const SHAPES: { id: LandShape; name: string; about: string }[] = [
@@ -359,9 +359,9 @@ function surprise() {
   } satisfies LandOptions)
 }
 
-/** The way out without the mouse, while a map is open. */
+/** The way out without the mouse, while a map is open. A window on top closes first. */
 function onKey(event: KeyboardEvent) {
-  if (event.key !== 'Escape' || !props.current || props.busy || (event.target as Element).matches('input, select')) return
+  if (event.key !== 'Escape' || !props.current || props.busy || (event.target as Element).matches('input, select') || document.querySelector('dialog[open]')) return
   event.stopPropagation()
   emit('back')
 }
@@ -455,9 +455,11 @@ const things = (count: number) => (count === 1 ? '1 object' : count ? `${count.t
         <h1>Map Editor</h1>
         <p>Make a Rust map, or change one you have. Everything stays on this computer.</p>
         <p v-if="problem || trouble" class="problem solid" role="alert">{{ problem || trouble }}</p>
+        <p v-if="step && !busy" class="lesson solid" role="status"><GraduationCap :size="16" /><span><b>{{ step.title }}</b><br />{{ step.text }}</span><button type="button" class="icon" title="Leave the lesson" aria-label="Leave the lesson" @click="emit('noLesson')"><X :size="14" /></button></p>
+        <p v-else-if="lesson && !busy" class="lesson solid" role="status"><GraduationCap :size="16" /><span><b>{{ lesson }}</b> starts as soon as a map is open. Create one or open yours.</span><button type="button" class="icon" title="Don’t start it" aria-label="Don’t start it" @click="emit('noLesson')"><X :size="14" /></button></p>
       </header>
 
-      <FeatureList v-if="hasFeatures" class="able solid" :inert="!!busy" @close="toggleFeatures" />
+      <FeatureList v-if="hasFeatures" class="able solid" :inert="!!busy" @close="toggleFeatures" @tutorials="emit('tutorials')" />
 
       <div ref="clear" class="clear">
         <p v-if="facts && !busy" class="facts"><span v-if="visited && visited === lastLand && latest" class="whose">{{ latest.name }}</span><span><b>{{ facts.land.toFixed(1) }} km²</b> of land</span><span><b>{{ Math.round(facts.highest) }} m</b> at the highest</span><span class="turn">Drag to turn</span><button type="button" class="motion solid" :title="isCalm ? 'Let the sea, the clouds and the day move' : 'Stop everything that moves here'" @click="toggleMotion"><component :is="isCalm ? Play : Pause" :size="13" /> {{ isCalm ? 'Bring it to life' : 'Hold still' }}</button><button v-if="!hasFeatures" type="button" class="motion solid" @click="toggleFeatures"><ListChecks :size="13" /> What you can do here</button></p>
@@ -497,9 +499,9 @@ const things = (count: number) => (count === 1 ? '1 object' : count ? `${count.t
           <p class="label">Put on the land</p>
           <div v-if="canBuild || maker" class="parts"><label v-for="x in PARTS" :key="x.id" class="check"><input v-model="parts[x.id]" type="checkbox" /> {{ x.name }}</label></div>
           <p v-else class="hint">{{ files.step.value || files.library.value ? 'Rust’s folder is opening. After that the editor can fill the land with monuments, roads and everything else.' : 'Open Rust’s folder, and the editor can fill the land with monuments, roads and everything else.' }}</p>
-          <button v-if="canBuild" type="button" class="button small rules" @click="emit('rules', maker ? 'rust' : 'editor')"><SlidersHorizontal :size="14" /> Rules and monuments<em v-if="changes">{{ changes }} {{ changes === 1 ? 'change' : 'changes' }}</em></button>
+          <button v-if="canBuild" type="button" class="button small rules" data-guide="rules" @click="emit('rules', maker ? 'rust' : 'editor')"><SlidersHorizontal :size="14" /> Rules and monuments<em v-if="changes">{{ changes }} {{ changes === 1 ? 'change' : 'changes' }}</em></button>
         </div>
-        <button type="button" class="button primary create" @click="maker ? emit('create', { ...options }, { ...parts }, { branch: maker, makesLand }) : emit('create', { ...options }, fills ? { ...parts } : null, null)"><Mountain :size="17" /> Create map</button>
+        <button type="button" class="button primary create" data-guide="create" @click="maker ? emit('create', { ...options }, { ...parts }, { branch: maker, makesLand }) : emit('create', { ...options }, fills ? { ...parts } : null, null)"><Mountain :size="17" /> Create map</button>
       </section>
 
       <div class="shelf" :inert="!!busy">
@@ -686,6 +688,25 @@ header .problem {
   color: var(--warn);
   font-size: 14px;
   text-shadow: none;
+}
+
+header .lesson {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  width: fit-content;
+  max-width: 100%;
+  padding: 6px 6px 6px 12px;
+  border: 1px solid var(--ember-line);
+  background: var(--behind);
+  color: var(--text);
+  font-size: 14px;
+  text-shadow: none;
+}
+
+header .lesson > svg {
+  flex: none;
+  color: var(--ember);
 }
 
 .clear {

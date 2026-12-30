@@ -1,0 +1,23 @@
+{
+ "type": "carbon-map-prefab",
+ "version": 1,
+ "name": "Parts of a monument",
+ "objects": [
+  {"prefab": 2583858098, "category": "Decor", "position": [-2, 0, 10], "rotation": [0, 0, 0], "scale": [1, 1, 1]},
+  {"prefab": 4106735418, "category": "Decor", "position": [-30, 0, 2], "rotation": [0, 90, 0], "scale": [1, 1, 1]},
+  {"prefab": 1655122246, "category": "Decor", "position": [25, 0, 10], "rotation": [0, 0, 0], "scale": [1, 1, 1]},
+  {"prefab": 3411563089, "category": "Decor", "position": [9, 0, -10], "rotation": [0, 0, 0], "scale": [1, 1, 1]},
+  {"prefab": 3411563089, "category": "Decor", "position": [16, 0, -10], "rotation": [0, 90, 0], "scale": [1, 1, 1]},
+  {"prefab": 2144986861, "category": "Decor", "position": [-3, 0, -10], "rotation": [0, 20, 0], "scale": [1, 1, 1]},
+  {"prefab": 2144986861, "category": "Decor", "position": [-3, 0, -16], "rotation": [0, 10, 0], "scale": [1, 1, 1]},
+  {"prefab": 519868582, "category": "Decor", "position": [24, 0, -12], "rotation": [0, 8, 0], "scale": [1, 1, 1]},
+  {"prefab": 2078929211, "category": "Decor", "position": [26, 0, -18], "rotation": [0, 95, 0], "scale": [1, 1, 1]},
+  {"prefab": 519868582, "category": "Decor", "position": [20, 0, -20], "rotation": [0, 40, 0], "scale": [1, 1, 1]},
+  {"prefab": 3420520768, "category": "Decor", "position": [-12, 0, -24], "rotation": [0, 70, 0], "scale": [1, 1, 1]},
+  {"prefab": 1316056803, "category": "Decor", "position": [30, 0, -28], "rotation": [0, 45, 0], "scale": [1, 1, 1]},
+  {"prefab": 4085837900, "category": "Decor", "position": [6, 0, -32], "rotation": [0, 0, 0], "scale": [1, 1, 1]},
+  {"prefab": 4085837900, "category": "Decor", "position": [12, 0, -32], "rotation": [0, 0, 0], "scale": [1, 1, 1]},
+  {"prefab": 4085837900, "category": "Decor", "position": [-8, 0, -33], "rotation": [0, 15, 0], "scale": [1, 1, 1]},
+  {"prefab": 4085837900, "category": "Decor", "position": [-26, 0, -28], "rotation": [0, -20, 0], "scale": [1, 1, 1]}
+ ]
+}

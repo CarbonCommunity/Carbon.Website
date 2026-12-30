@@ -41,6 +41,6 @@ export function oldClips() {
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const old = oldClips()
   for (const { name, changed } of old) console.log(`${name}: ${changed.join(', ')}`)
-  console.log(old.length ? `\n${old.length} of ${Object.keys(SCENES).length} clips are old. "npm run clips" records them again. Also look at their steps in scenes.mjs and at what FeatureList.vue says.` : 'All clips show the editor as it is.')
+  console.log(old.length ? `\n${old.length} of ${Object.keys(SCENES).length} clips are old. "npm run clips" records them again. Also look at their steps in scenes.mjs and at what features.ts says.` : 'All clips show the editor as it is.')
   process.exitCode = old.length ? 1 : 0
 }

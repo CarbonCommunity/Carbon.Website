@@ -1,14 +1,19 @@
+import { fileURLToPath } from 'node:url'
 import { wait } from './browser.mjs'
 
 const tool = (id) => `[data-guide="tool-${id}"]`
 const panel = (id) => `[data-guide="panel-${id}"]`
 const TOOL_PANEL = '[data-window="tool"]'
 const PREFABS = '[data-window="prefabs"]'
+const OBJECTS = '[data-window="objects"]'
 const SHOTS = '[data-window="shots"]'
 const SHARE = '[data-window="share"]'
 const CHECK = '[data-window="check"]'
 const LINK = 'input[aria-label="Invite link"][readonly]'
 const button = (text) => ['button', text]
+const RULES = 'dialog.rules'
+/** Some of the game's buildings, as somebody could have put them together. */
+const MONUMENT = fileURLToPath(new URL('monument.json', import.meta.url))
 
 /** Flies somewhere with the search, which knows monuments, squares of the grid, the size of the brush and the time of day. */
 export async function go(page, text, ms = 2600) {
@@ -27,6 +32,9 @@ export async function tidy(page) {
   await page.run(`for (const x of document.querySelectorAll('[data-window] button[title="Close"]')) if (x.getClientRects().length) x.click()`)
   await wait(200)
 }
+
+/** The same island every time. */
+export const plant = (page) => page.run(`const seed = document.querySelector('#land-seed'); seed.value = '4207'; seed.dispatchEvent(new Event('input', { bubbles: true }))`)
 
 /** As if nothing had happened, for the next clip. */
 async function undo(page, times) {
@@ -53,9 +61,10 @@ const choose = (page, selector, text) => page.run(`
 const BARS = ['ToolStrip.vue', 'TopBar.vue', 'tools.ts', 'DockWindow.vue']
 
 /**
- * What each clip shows, by the name FeatureList.vue has for it. `shows` is what it's made from, in the `ui` folder of the
+ * What each clip shows, by the name features.ts has for it. `shows` is what it's made from, in the `ui` folder of the
  * editor: when one of these changes, check.mjs says that the clip is old. `before` and `after` aren't in the clip. The window is
- * 1280 × 720 and the map is always the same, so everything is where it was the last time.
+ * 1280 × 720 and the map is always the same, so everything is where it was the last time. `isLast` is for one that ends on
+ * another map.
  */
 export const SCENES = {
   world: {
@@ -82,6 +91,111 @@ export const SCENES = {
       await page.key('Escape')
       await page.click(['.new .shapes button', 'Island'])
     },
+  },
+  monuments: {
+    shows: ['PropertiesPanel.vue', 'RulesWindow.vue', 'CustomMonumentFields.vue', ...BARS],
+    isLast: true,
+    before: async (page) => {
+      await go(page, 'O15')
+      await page.move([700, 560], 200)
+      await page.wheel(-120, 7)
+      await wait(1000)
+      await page.click(panel('prefabs'))
+      await wait(500)
+      await page.click([PREFABS + ' button', 'Your own'])
+      await page.until(`document.querySelector('${PREFABS} input[type=file]')`)
+      await page.files(PREFABS + ' input[type=file]', [MONUMENT])
+      await page.until(`[...document.querySelectorAll('${PREFABS} button')].some((x) => x.textContent.startsWith('Parts'))`)
+      // How it is turned is decided when it is picked, so that has to be off before.
+      await page.click(tool('place'))
+      await wait(500)
+      await page.run(`[...document.querySelectorAll('${TOOL_PANEL} label')].find((x) => x.textContent.trim() === 'Turn at random').querySelector('input:checked')?.click()`)
+      await page.click([PREFABS + ' button', 'Parts'])
+      await wait(500)
+      await page.click([560, 340])
+      await wait(1500)
+      await tidy(page)
+      // Nobody builds it as one piece.
+      await page.key('g', { ctrl: true, shift: true })
+      await page.key('Escape')
+    },
+    run: async (page) => {
+      page.step('Select what you built')
+      await page.focus({ at: [560, 330], r: 330 })
+      await page.drag([[330, 200], [840, 590]], { ms: 1100 })
+      await page.until(`document.querySelector('[data-guide="save-prefab"]')`)
+      await wait(700)
+      page.step('Save it as a prefab, with its land')
+      await page.focus(TOOL_PANEL)
+      await page.look([1000, 420], 1.35)
+      await page.click(button('Save as prefab'))
+      await wait(400)
+      await page.focus(TOOL_PANEL)
+      await page.click(['label', 'With the land around it'])
+      await page.click('input[aria-label="Name of the prefab"]')
+      await page.type('Radio depot', 60)
+      await wait(300)
+      await page.key('Enter')
+      await wait(500)
+      await page.skip(async () => {
+        await page.key('o', { ctrl: true })
+        await page.until(`document.querySelector('.new .rules')`)
+        await plant(page)
+        await page.calm()
+        await wait(1500)
+      })
+      page.step('Add it under Rules and monuments')
+      await page.look()
+      await page.focus('.new .rules')
+      await page.click('.new .rules')
+      await page.skip(() => page.until(`document.querySelector('${RULES} .add select')`))
+      await wait(500)
+      await page.focus(RULES)
+      await page.look([640, 330], 1.2)
+      await page.move(RULES + ' .add')
+      await choose(page, RULES + ' .add select', 'Radio depot')
+      await wait(700)
+      page.step('Say how many, and what leads there')
+      await page.focus(RULES + ' main')
+      await page.move(RULES + ' main .ways select')
+      await choose(page, RULES + ' main .ways label:nth-child(1) select', 'Road')
+      await wait(500)
+      await page.move(RULES + ' main .ways label:nth-child(3) select')
+      await choose(page, RULES + ' main .ways label:nth-child(3) select', 'Road')
+      await wait(1000)
+      await page.skip(async () => {
+        await page.key('Escape')
+        await page.click('.create')
+        await page.until(`document.querySelector('.start.making')`)
+        await page.until(`!document.querySelector('.start')`, { most: 120_000, what: 'the map with the monument' })
+        await page.key('h')
+        await wait(1500)
+      })
+      page.step('New maps find a place for it')
+      await page.look()
+      await page.focus([OBJECTS + ' .row-item', 'Radio depot'])
+      await page.click([OBJECTS + ' .row-item button', 'Radio depot'])
+      await page.focus()
+      page.hidePointer()
+      await wait(1200)
+      await page.skip(async () => {
+        await wait(2500)
+        await page.until(`!document.body.innerText.includes('Loading nearby objects')`, { most: 120_000, what: 'the monument on the new map' })
+        await wait(2500)
+        await page.calm()
+      })
+      await wait(2600)
+    },
+    // Neither is there the next time.
+    after: (page) => page.run(`await new Promise((resolve, reject) => {
+      const opening = indexedDB.open('carbon-map-editor')
+      opening.onsuccess = () => {
+        const change = opening.result.transaction('kept', 'readwrite')
+        for (const key of ['custom-prefabs', 'world-plan']) change.objectStore('kept').delete(key)
+        change.oncomplete = resolve
+        change.onerror = reject
+      }
+    })`),
   },
   shape: {
     shows: ['SculptPanel.vue', 'BrushFields.vue', 'StampFields.vue', ...BARS],

@@ -12,7 +12,6 @@
   "app/tools/layout-designer/ui/PreviewMenu.vue": ["connecting"],
   "app/tools/layout-designer/ui/addItems.ts": ["pages"],
   "app/tools/map-editor/compare/compare.ts": ["there", "yes", "no"],
-  "app/tools/map-editor/guide/lessons.ts": ["foundation"],
   "app/tools/map-editor/model/zones.ts": ["radiation", "comfort", "messages"],
   "app/tools/map-editor/ui/hints.ts": ["blocks", "build", "cancel", "clear", "close", "clothes", "crouch", "delete", "done", "duplicate", "faster", "finish", "jump", "light", "materials", "more", "noclip", "run", "size", "skins", "slower", "slowly", "smooth", "soften", "stop", "turn", "up", "walk", "width", "zoom"],
   "app/tools/profiler/MetricTable.vue": ["same"]

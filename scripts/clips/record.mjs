@@ -14,13 +14,12 @@ import { fileURLToPath } from 'node:url'
 import { launch, Page, wait } from './browser.mjs'
 import { MADE_FROM, oldClips, OUT, sourcesOf } from './check.mjs'
 import { film } from './film.mjs'
-import { go, SCENES, tidy } from './scenes.mjs'
+import { go, plant, SCENES, tidy } from './scenes.mjs'
 
 const at = (path) => fileURLToPath(new URL(path, import.meta.url))
 const EDITOR = process.env.EDITOR_URL ?? 'http://localhost:4173/tools/map-editor/'
 const RELAY = 'http://127.0.0.1:8787'
-const LIST = at('../../app/tools/map-editor/ui/feature-clips.json')
-const SEED = '4207'
+const LIST = at('../../app/tools/map-editor/ui/feature-clips.ts')
 /** This many at the same time, each in a browser of its own. */
 const CREWS = 2
 /** Without what is there for someone new. And sharing goes through a relay on this computer, not through the one people use. */
@@ -78,13 +77,15 @@ async function settle(page) {
   await page.calm()
 }
 
-const list = JSON.parse(readFileSync(LIST, 'utf8'))
+/** The list is code, as the translations only look for texts there. What comes before the list stays as it is. */
+const [intro, listed] = readFileSync(LIST, 'utf8').split(/(?<=export default )/)
+const list = JSON.parse(listed)
 const made = existsSync(MADE_FROM) ? JSON.parse(readFileSync(MADE_FROM, 'utf8')) : {}
 const films = []
 /** After each clip, so none is lost when a later one fails. */
 function keep() {
-  const write = (path, of) => writeFileSync(path, `${JSON.stringify(Object.fromEntries(Object.keys(SCENES).filter((x) => of[x]).map((x) => [x, of[x]])), null, 2)}\n`)
-  write(LIST, list)
+  const write = (path, of, before = '') => writeFileSync(path, `${before}${JSON.stringify(Object.fromEntries(Object.keys(SCENES).filter((x) => of[x]).map((x) => [x, of[x]])), null, 2)}\n`)
+  write(LIST, list, intro)
   write(MADE_FROM, made)
 }
 
@@ -154,10 +155,10 @@ async function crew(number, names, rust) {
     await page.files('.models input[webkitdirectory]', [rust])
     await page.until(`/is open/.test(document.querySelector('.models')?.innerText)`, { what: 'the files of Rust' })
     await page.until(`document.querySelector('.new .rules')`, { what: 'the monuments' })
-    await page.run(`const seed = document.querySelector('#land-seed'); seed.value = '${SEED}'; seed.dispatchEvent(new Event('input', { bubbles: true }))`)
+    await plant(page)
     await wait(1500)
     for (const name of names.filter((x) => SCENES[x].isAtStart)) await take(page, name)
-    const others = names.filter((x) => !SCENES[x].isAtStart)
+    const others = names.filter((x) => !SCENES[x].isAtStart).sort((a, b) => !!SCENES[a].isLast - !!SCENES[b].isLast)
     if (others.length) {
       await page.click('.create')
       await page.until(`document.querySelector('[data-guide="tool-select"]')`, { what: 'the map' })

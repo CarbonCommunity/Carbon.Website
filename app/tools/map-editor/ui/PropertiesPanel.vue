@@ -266,9 +266,9 @@ function saveAs() {
         </div>
         <div class="two">
           <button type="button" class="button small" title="Every object of the same prefab (Shift A)" @click="editor.selectSame()"><Boxes :size="15" /> Select all like it</button>
-          <button type="button" class="button small" title="Keep it under Your own, to place again on any map" :aria-expanded="isNaming" @click="isNaming = !isNaming"><Save :size="15" /> Save as prefab</button>
+          <button type="button" class="button small" title="Keep it under Your own, to place again on any map" data-guide="save-prefab" :aria-expanded="isNaming" @click="isNaming = !isNaming"><Save :size="15" /> Save as prefab</button>
         </div>
-        <form v-if="isNaming" class="naming" @submit.prevent="saveAs">
+        <form v-if="isNaming" class="naming" data-guide="name-prefab" @submit.prevent="saveAs">
           <input v-model="name" class="field" placeholder="Name" aria-label="Name of the prefab" maxlength="60" autofocus />
           <button type="submit" class="button small primary">Save</button>
         </form>

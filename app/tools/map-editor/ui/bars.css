@@ -329,6 +329,14 @@
   }
 }
 
+/* On small laptops, so all of them fit. */
+@media (max-height: 700px) and (min-width: 720px) {
+  .map-editor .workspace > .strip button {
+    gap: 1px;
+    height: 38px;
+  }
+}
+
 /* On phones along the bottom, where thumbs are. */
 @container workspace (max-width: 719px) {
   .map-editor .workspace > .strip {

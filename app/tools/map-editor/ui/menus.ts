@@ -53,6 +53,7 @@ interface Actions {
   isBusy: () => boolean
   openFiles: () => void
   openVersions: () => void
+  openTutorials: () => void
   search: () => void
   walk: () => void
   seeAll: () => void
@@ -147,7 +148,7 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
       ] },
       { id: 'help', name: 'Help', items: [
         { name: 'Search everything', key: 'Ctrl K', icon: Search, run: act.search },
-        ...(stage ? [] : [{ name: 'Tutorial', icon: GraduationCap, words: 'learn first steps start', run: () => guide.start('first') }]),
+        { name: 'Tutorials', icon: GraduationCap, words: 'learn first steps start lesson how to guide video clip help', run: act.openTutorials },
         ...(guide.kept.lesson && !guide.lesson.value ? [{ name: 'Go on where you left it', icon: Play, words: 'tutorial lesson resume', run: () => guide.resume() }] : []),
         ...(lessonFor(tool.value) ? [{ name: `Show me: ${TOOLS.find((x) => x.id === tool.value)!.name.toLowerCase()}`, icon: Play, run: () => guide.start(lessonFor(tool.value)!.id) }] : []),
         { name: 'Tips while you work', isOn: guide.tips.kept.isOn, run: () => guide.tips.toggle() },

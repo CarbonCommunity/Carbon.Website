@@ -11,6 +11,22 @@
     "ui/panels.css": "e24d059f55",
     "scene": "586600959f"
   },
+  "monuments": {
+    "ui/PropertiesPanel.vue": "1efc1995a9",
+    "ui/RulesWindow.vue": "aa8b6b7a60",
+    "ui/CustomMonumentFields.vue": "e4613c4bc0",
+    "ui/ToolStrip.vue": "65a8226cdb",
+    "ui/TopBar.vue": "1031952d53",
+    "ui/tools.ts": "8c73c066bc",
+    "ui/DockWindow.vue": "8fb391c5b8",
+    "../../styles/tokens.css": "634d463eea",
+    "../../styles/base.css": "fb4d7edaf4",
+    "../../styles/depth.css": "f9fd6acabc",
+    "map-editor.css": "db3f882378",
+    "ui/bars.css": "064fed3210",
+    "ui/panels.css": "e24d059f55",
+    "scene": "ea9f2f4ad9"
+  },
   "shape": {
     "ui/SculptPanel.vue": "ed17608c93",
     "ui/BrushFields.vue": "4bce1a0347",

@@ -29,7 +29,9 @@ import { stampsAhead } from './generate/stamps'
 import type { WorldParts } from './generate/world'
 import { Guide } from './guide/guide'
 import GuideLayer from './guide/GuideLayer.vue'
+import GuideRing from './guide/GuideRing.vue'
 import { lessonFor } from './guide/lessons'
+import TutorialsWindow from './guide/TutorialsWindow.vue'
 import { desktopApp, type TestBranch } from './model/desktop'
 import { MapDocument, type MapPathItem, type SharedLists } from './model/document'
 import { dropOldDraft, keptMaps, lastKept, openOldDraft } from './model/draft'
@@ -164,8 +166,31 @@ watch(isWalking, (isOn) => {
 })
 
 /** Lessons and tips, the search, and what looks for mistakes in the map. */
-const guide = new Guide(editor, workspace, () => view, () => (showsFiles.value = true))
+const guide = new Guide(editor, workspace, () => view, () => (showsFiles.value = true), () => isStarting.value)
+/** What a lesson has to say on the start screen. */
+const startStep = computed(() => {
+  const step = guide.lesson.value?.steps[guide.step.value]
+  return step?.isAtStart && !guide.isFinished.value ? { title: step.title, text: guide.ask.value.text } : undefined
+})
+function leaveLesson() {
+  guide.wanted.value = null
+  guide.leave()
+}
 guide.tips.onSettings = () => workspace.open('graphics')
+const showsTutorials = ref(false)
+/** On the open map, also from the start screen. Without one, the start screen says what is missing. */
+function startLesson(id: string) {
+  showsTutorials.value = false
+  if (document.value && !busy.value) isStarting.value = false
+  guide.want(id)
+}
+/** The Tutorials page of the site leads to a lesson with `#lesson=`. */
+function takeLesson() {
+  const [, id] = /^#lesson=([a-z]+)$/.exec(location.hash) ?? []
+  if (!id) return
+  history.replaceState(history.state, '', location.pathname + location.search)
+  startLesson(id)
+}
 const check = new MapCheck(editor)
 // It is opened to see what it finds.
 watch(() => workspace.isSeen('check'), (isSeen) => isSeen && openMap.value && !check.findings.value && !check.progress.value && void check.start())
@@ -902,7 +927,7 @@ function onKey(event: KeyboardEvent) {
     event.preventDefault()
     return event.repeat ? undefined : void toggleFull()
   }
-  if (!map || isStarting.value || isSearching.value || showsVersions.value || alone.asks.value || editor.skins.isBrowsing.value || editor.showcase.job || waitProgress.value !== null) return
+  if (!map || isStarting.value || isSearching.value || showsVersions.value || showsTutorials.value || alone.asks.value || editor.skins.isBrowsing.value || editor.showcase.job || waitProgress.value !== null) return
   if (!isWalking.value && !view?.isFlying && (event.key === 'F1' || (event.code === 'KeyK' && (event.ctrlKey || event.metaKey) && !event.shiftKey) || event.key === 'F6')) {
     event.preventDefault()
     event.stopImmediatePropagation()
@@ -1061,8 +1086,10 @@ onMounted(() => {
   addEventListener('pagehide', onHide)
   addEventListener('hashchange', takeInvite)
   addEventListener('hashchange', takeLast)
+  addEventListener('hashchange', takeLesson)
   takeInvite()
   void takeLast()
+  takeLesson()
 })
 onBeforeUnmount(() => {
   isGone = true
@@ -1076,6 +1103,7 @@ onBeforeUnmount(() => {
   removeEventListener('pagehide', onHide)
   removeEventListener('hashchange', takeInvite)
   removeEventListener('hashchange', takeLast)
+  removeEventListener('hashchange', takeLesson)
   observer?.disconnect()
   removeEventListener('keydown', onKey, true)
   window.document.removeEventListener('fullscreenchange', onFullscreen)
@@ -1109,6 +1137,7 @@ const { menus, searchable } = useMenus(editor, workspace, guide, {
   isBusy: () => !!alone.busy.value,
   openFiles: () => (showsFiles.value = true),
   openVersions: () => (showsVersions.value = true),
+  openTutorials: () => (showsTutorials.value = true),
   search: () => (isSearching.value = true),
   check: () => (workspace.open('check'), void check.start()),
   walk: () => walk(true),
@@ -1134,7 +1163,7 @@ function toggleMenu() {
         <ShowcaseFrame v-if="tool === 'showcase'" :picture="picture" :room="room" />
         <template v-if="!workspace.isHidden.value">
           <TopBar :workspace="workspace" :is-menu-open="isMenuOpen" :is-view-open="isViewOpen" :is-camera-open="isCameraOpen" @camera="isCameraOpen = !isCameraOpen" :is-walking="isWalking" :is-full="isFull" :is-saving="isSaving" :saved-part="savedPart" :keep-problem="keepProblem" :saved-note="savedNote" :people="shared.role.value === 'none' ? 0 : shared.people.value.length" :unread="shared.unread.value" :testing="testing" :busy="alone.busy.value" @leave="alone.leave" @menu="toggleMenu" @view="isViewOpen = !isViewOpen" @save="save" @search="isSearching = true" @map="toggleMap(true)" @walk="walk(!isWalking)" @full="toggleFull" />
-          <ToolStrip :workspace="workspace" :bad="check.bad.value" :warnings="check.warnings.value" :reports="reports.open.value.length" @pick="pickTool" />
+          <ToolStrip :workspace="workspace" :bad="check.bad.value" :warnings="check.warnings.value" :reports="reports.open.value.length" @pick="pickTool" @tutorials="showsTutorials = true" />
           <StatusLine :hints="hints" :loading="loading" :is-across="workspace.hasDrawer.value || isFitted" :spot="editor.spot.value" :size="document.size">
             <template v-if="testStatus" #default><button type="button" class="test-status" :class="testStatus.kind" title="The server this map is tested on. Click for more" @click="workspace.open('test')"><i />{{ testStatus.text }}</button></template>
           </StatusLine>
@@ -1183,14 +1212,16 @@ function toggleMenu() {
     <StageAsk v-if="stage && alone.asks.value" :name="stage.document.name.value" @answer="alone.asks.value?.($event)" />
 
     <Transition name="start" @before-leave="isLeaving = true" @after-leave="isLeaving = false" @leave-cancelled="isLeaving = false">
-      <StartScreen v-if="isStarting" ref="start" :files="files" :busy="busy" :making="making" :can-build="!!editor.client.value" :problem="problem" :is-refused="isRefused" :is-plain="isPlain" :current="openMap && { name: openMap.name.value, size: openMap.size, objects: openMap.objects.size }" @create="create" @rules="rulesFor = $event" @compare="isComparing = true" @stop="stop?.abort()" @open="open" @draft="resume()" @join="join" @back="isStarting = false" />
+      <StartScreen v-if="isStarting" ref="start" :files="files" :busy="busy" :making="making" :can-build="!!editor.client.value" :problem="problem" :is-refused="isRefused" :is-plain="isPlain" :lesson="guide.wanted.value?.name" :step="startStep" :current="openMap && { name: openMap.name.value, size: openMap.size, objects: openMap.objects.size }" @create="create" @rules="rulesFor = $event" @compare="isComparing = true" @stop="stop?.abort()" @open="open" @draft="resume()" @join="join" @back="isStarting = false" @tutorials="showsTutorials = true" @no-lesson="leaveLesson" />
     </Transition>
+    <GuideRing v-if="isStarting && startStep && !busy && !rulesFor" :guide="guide" />
     <CommandPalette v-if="isSearching && document" :commands="searchable" :thumbnails="thumbnails" @close="isSearching = false" />
     <ToolTips v-if="root" :area="root" />
     <RulesWindow v-if="rulesFor" :client="editor.client.value ?? client" :is-rust="rulesFor === 'rust'" @close="rulesFor = null" />
     <CompareWindow v-if="isComparing" :path-of="(id) => editor.prefabs.pathOf(id)" @open="openCompared" @close="isComparing = false" />
     <ShowcaseWindow v-if="document && editor.showcase.job" :job="editor.showcase.job" @close="editor.showcase.job = null" />
     <VersionsWindow v-if="showsVersions" :map="openMap?.id" :keep="keeping.keep" @open="openVersion" @close="showsVersions = false" />
+    <TutorialsWindow v-if="showsTutorials" :finished="guide.kept.finished" :has-map="!!document" @start="startLesson" @close="showsTutorials = false" />
   </div>
 </template>
 

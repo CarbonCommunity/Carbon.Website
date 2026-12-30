@@ -177,6 +177,9 @@
     "Metal Fragments",
     "High Quality Metal"
   ],
+  "app/tools/map-editor/ui/ClipPlayer.vue": [
+    "(prefers-reduced-motion: reduce)"
+  ],
   "app/tools/map-editor/ui/CommandPalette.vue": [
     "menu View Walk around",
     "menu View Whole map from above",
@@ -201,9 +204,6 @@
     "Alt H",
     "Alt I",
     "Alt L"
-  ],
-  "app/tools/map-editor/ui/FeatureClip.vue": [
-    "(prefers-reduced-motion: reduce)"
   ],
   "app/tools/map-editor/ui/HeightFiles.vue": [
     "{replace}-heights.[isRaw?raw|png]"
@@ -233,6 +233,10 @@
   "app/tools/map-editor/ui/ZoneFields.vue": [
     "Ctrl D",
     "Del"
+  ],
+  "app/tools/map-editor/ui/feature-clips.ts": [
+    "Enter",
+    "Ctrl K"
   ],
   "app/tools/map-editor/ui/findable.ts": [
     "prefab {path}",
