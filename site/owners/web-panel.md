@@ -228,13 +228,24 @@ c.webpanel.loadcfg
 | `draw_ui` | Puts a button on an admin's screen, which runs its command as that admin when they click it |
 | `permissions_edit` | Hands out every permission |
 | `entities_edit` | Deletes buildings and vehicles |
-| `players_inventory` | Shows inventories and also moves and removes items |
+| `players_inventory` | Shows inventories and also moves and removes items, even in the box, body or player that someone has open |
 
 `content_view` and `content_edit` are for the **User Generated Content (UGC)** page, where you look through the signs, photos, recordings and shop names that players made and remove them. They came later than the others, so accounts you already had start without them.
 
 `players_view` also opens the **Teams** and **Clans** pages. A clan shows what its members see in the game: message of the day, roles, notes, score and log. Its chat needs `chat_view` too.
 
 The **Entities** page lists everything in the world, on a map with `map_view`. Pick the folder Rust is installed in there to see the real models in 3D (Steam's client and Ferrite clients both work), and change or remove it under **Settings**. On an older Carbon the page can only search, with 200 results at most.
+
+## Look into an inventory
+
+Click someone under **Players** to see what they wear and carry, laid out like in the game. While they have something open, like a box, a corpse or a sleeping player, you see that next to it.
+
+- Drag an item to move it. The middle mouse button takes half of a stack, the right one a single piece, and a right click sends it to the other side. On a phone, select the item and press **Move**.
+- Select an item to see its condition and what is loaded, to split a stack, to change attachments or to unload a weapon.
+- **Drop** puts an item on the ground in front of the player. **Delete** removes it for good.
+- **Give an item** shows every item with a search. It runs a console command, so it also takes `console_input`.
+
+On an older Carbon you only see storage boxes that someone has open, and can only move whole stacks of what they carry.
 
 ## See what happens on the map
 

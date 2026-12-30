@@ -1,22 +1,23 @@
 <script setup lang="ts">
-import { ArrowDownToLine, Backpack, Ban, Droplet, ExternalLink, HeartPulse, KeyRound, LogOut, MousePointerClick, Move, Trash2, Utensils, X } from '@lucide/vue'
+import { Backpack, Ban, Crown, Droplet, ExternalLink, HeartPulse, KeyRound, LogOut, Plus, Utensils, X } from '@lucide/vue'
 import { computed, nextTick, onMounted, onUnmounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import CopyButton from '../../../content/CopyButton.vue'
 import { lazy } from '../../../lib/lazy'
 import '../../layout-designer/fonts/fonts.css'
-import { CONTENT_KINDS, entityDetails, searchContent, type Content, type Entity, type Item, type Player } from '../../server/calls'
+import { entityDetails, type Entity, type Player } from '../../server/calls'
 import { ask } from '../ask'
 import { duration, number, quote } from '../format'
-import { descriptionOfItem, itemList, loadItems, nameOfItem } from '../items'
+import GiveItem from '../inventory/GiveItem.vue'
+import ItemPanel from '../inventory/ItemPanel.vue'
+import ItemSlots from '../inventory/ItemSlots.vue'
+import LootPanel from '../inventory/LootPanel.vue'
+import { useDrag } from '../inventory/use-drag'
+import { BACKPACK_SLOT, useInventory } from '../inventory/use-inventory'
 import { usePanel, usePoll } from '../panel'
 import { change } from '../toasts'
-import ContentPicture from '../ui/ContentPicture.vue'
 import ItemPicture from '../ui/ItemPicture.vue'
-import { useContentFiles } from '../use-content'
-import { BACKPACK_SLOT, describeItem, useInventory } from '../use-inventory'
-import ItemSlots from './ItemSlots.vue'
 
-/** A player the way they see themselves in the game's inventory, with what an admin needs beside it. */
+/** A player the way they see themselves in the game's inventory, with what an admin needs around it. */
 const PlayerFigure = lazy(() => import('../player3d/PlayerFigure.vue'))
 
 const props = defineProps<{ player: Player; everyone: Player[] }>()
@@ -28,6 +29,8 @@ let opener: Element | null = null
 onMounted(() => {
   opener = document.activeElement
   dialog.value?.showModal()
+  // Or the first button in it looks as if it was selected.
+  dialog.value?.focus()
 })
 onUnmounted(
   () =>
@@ -36,12 +39,15 @@ onUnmounted(
     })
 )
 
-const inventory = useInventory(props.player.steamId)
-const { data, problem, picked, pickedItem, isPlacing, isAllowed, put } = inventory
+const isOnline = computed(() => props.player.ping >= 0)
+const inventory = useInventory(props.player.steamId, () => isOnline.value)
+const { data, problem, picked, placing, lifted, isAllowed } = inventory
+const drag = useDrag(inventory)
+const { pointer } = drag
 /** Without the right to see it, or when it fails, the figure is still worth showing. */
 const clothing = computed(() => data.value?.wear.map((x) => x.shortName) ?? (isAllowed && !problem.value ? null : []))
-
-// ---------- The backpack ----------
+const looting = computed(() => data.value?.looting)
+const isGiving = ref(false)
 
 const backpack = computed(() => (inventory.itemAt({ container: 'wear', position: BACKPACK_SLOT }) ? data.value?.backpack : null))
 const isBackpackOpen = ref(false)
@@ -54,22 +60,24 @@ watch(picked, (now, before) => {
 watch(backpack, (now) => {
   if (now === null) isBackpackOpen.value = false
 })
+/** What was selected can be taken or used up in the meantime. */
+watch(inventory.pickedItem, (now) => {
+  if (!now && picked.value && data.value) inventory.pick(null)
+})
 
-/** Esc takes back the last thing first: moving, then what is selected, the backpack and the window. */
+/** Esc takes back the last thing first: what the pointer carries, moving, then what is selected, the backpack and the window. */
 function back() {
-  if (isPlacing.value) isPlacing.value = false
+  if (drag.cancel()) return
+  if (placing.value) placing.value = 0
   else if (picked.value) inventory.pick(null)
   else if (isBackpackOpen.value) isBackpackOpen.value = false
   else emit('close')
 }
 
-const isOnline = computed(() => props.player.ping >= 0)
 const name = computed(() => props.player.name || props.player.steamId)
 const address = computed(() => (props.player.address === 'hidden' ? '' : props.player.address.replace(/:\d+$/, '')))
 const hasBorrowed = computed(() => props.player.ownerSteamId !== '0' && props.player.ownerSteamId !== props.player.steamId)
 const team = computed(() => props.player.team?.members.map((steamId) => ({ steamId, player: props.everyone.find((x) => x.steamId === steamId) })) ?? [])
-
-// ---------- Health, water and food ----------
 
 const entity = shallowRef<Entity | null>(null)
 usePoll(async () => {
@@ -88,37 +96,6 @@ const vitals = computed(() => {
       : []),
   ]
 })
-
-// ---------- The selected item ----------
-
-const urlOf = useContentFiles()
-const titleOf = (item: Item) => item.details?.name || (item.details?.blueprint ? `${nameOfItem(item.details.blueprint)} blueprint` : nameOfItem(item.shortName))
-
-function detailsOf(item: Item) {
-  const { details } = item
-  const rows: [label: string, value: string][] = []
-  if (!details) return rows
-  if (details.name) rows.push(['Item', nameOfItem(item.shortName)])
-  if (details.text) rows.push(['Written on it', details.text])
-  if (details.ammo) rows.push(['Loaded', `${details.ammo.loaded} of ${details.ammo.capacity}${details.ammo.shortName ? `, ${nameOfItem(details.ammo.shortName)}` : ''}`])
-  if (details.contents.length) rows.push(['In it', details.contents.map((x) => `${nameOfItem(x.shortName)}${x.amount > 1 ? ` x${number(x.amount)}` : ''}`).join(', ')])
-  if (details.ownership.length) rows.push(['From', details.ownership.map((x) => `${x.name}${x.reason ? ` (${x.reason})` : ''}`).join(', ')])
-  return rows
-}
-
-/** The picture on a photo. The item only knows which one it is, so its file comes from the server. */
-const photo = shallowRef<Content | null>(null)
-watch(
-  () => (can('content_view') ? inventory.pickedItem.value?.details?.content : undefined),
-  async (netId) => {
-    photo.value = null
-    if (!netId || netId === '0') return
-    const found = await searchContent(session.link, CONTENT_KINDS, netId, 0, 10).catch(() => null)
-    if (inventory.pickedItem.value?.details?.content === netId) photo.value = found?.items.find((x) => x.netId === netId) ?? null
-  }
-)
-
-// ---------- Kicking and banning ----------
 
 const isGone = async () => !(await session.refreshPlayers()).online.some((x) => x.steamId === props.player.steamId)
 
@@ -142,40 +119,56 @@ async function ban() {
   await change({ write: () => session.run(`banid ${steamId} ${quote(target)} ${quote(reason || 'No reason given')}`), check: async () => isBanned && (await isGone()), done: `${target} is banned`, failed: `The server didn’t confirm the ban of ${target}. Look in the console.` })
   stop()
 }
-
-// ---------- Giving ----------
-
-const newItem = ref('')
-const newAmount = ref(1)
-async function give() {
-  if (await inventory.give(newItem.value, newAmount.value)) newItem.value = ''
-}
 </script>
 
 <template>
-  <dialog ref="dialog" class="player-window" :aria-label="name" @cancel.prevent="back" @keydown.esc.prevent.stop="back" @mousedown.self="emit('close')">
-    <div class="window" @mousedown.self="emit('close')">
+  <dialog ref="dialog" tabindex="-1" class="player-window" :class="{ dragging: lifted }" :aria-label="name" @cancel.prevent="back" @keydown.esc.prevent.stop="back" @mousedown.self="emit('close')">
+    <div class="window" :class="{ looting }" @mousedown.self="emit('close')">
       <header>
         <div class="who">
           <h2 :title="name">{{ name }}</h2>
-          <p class="status numbers">
-            <i :class="{ online: isOnline }" />
-            {{ isOnline ? `Online for ${duration(player.connectedSeconds)}, ${player.ping} ms` : 'Sleeping' }}
-          </p>
+          <ul class="status numbers">
+            <li><i :class="{ online: isOnline }" />{{ isOnline ? `Online for ${duration(player.connectedSeconds)}, ${player.ping} ms` : 'Sleeping' }}</li>
+            <li>Steam ID <b>{{ player.steamId }}</b><CopyButton :text="player.steamId" label="Copy the Steam ID" /></li>
+            <li v-if="address">IP <b>{{ address }}</b><CopyButton :text="address" label="Copy the IP address" /></li>
+            <li v-if="hasBorrowed">Game owned by <a class="link" :href="`https://steamcommunity.com/profiles/${player.ownerSteamId}`" target="_blank" rel="noopener" title="Borrowed through family sharing">{{ player.ownerSteamId }}</a></li>
+            <li v-if="player.violationLevel > 0" title="Rust’s own cheat checks add to this">Violations <b>{{ player.violationLevel.toFixed(1) }}</b></li>
+          </ul>
         </div>
-        <button type="button" class="close" @click="emit('close')">Close <X :size="17" /></button>
+        <nav aria-label="What to do with the player">
+          <a :href="`https://steamcommunity.com/profiles/${player.steamId}`" target="_blank" rel="noopener"><ExternalLink :size="16" /> Steam profile</a>
+          <button v-if="can('permissions_view')" type="button" @click="open('permissions', `user:${player.steamId}`)"><KeyRound :size="16" /> Permissions</button>
+          <button v-if="can('entities_view')" type="button" title="Health, food and position" @click="open('entities', player.entityId)"><HeartPulse :size="16" /> Entity</button>
+          <template v-if="can('console_input')">
+            <button v-if="isOnline" type="button" class="danger" @click="kick"><LogOut :size="16" /> Kick</button>
+            <button type="button" class="danger" @click="ban"><Ban :size="16" /> Ban</button>
+          </template>
+          <button type="button" class="close" @click="emit('close')">Close <X :size="17" /></button>
+        </nav>
       </header>
 
       <section class="look" :class="{ open: isBackpackOpen }" aria-label="Clothing">
         <PlayerFigure class="body" :steam-id="player.steamId" :name="name" :clothing="clothing" :is-turned="isBackpackOpen" />
+        <div v-if="team.length" v-show="!isBackpackOpen" class="team">
+          <h3 class="label">Team</h3>
+          <ul>
+            <li v-for="member in team" :key="member.steamId">
+              <i :class="{ online: member.player && member.player.ping >= 0 }" />
+              <b v-if="member.steamId === player.steamId" class="ellipsis">{{ name }}</b>
+              <button v-else-if="member.player" type="button" class="ellipsis" :title="member.player.ping < 0 ? 'Sleeping' : 'Online'" @click="pick(member.steamId)">{{ member.player.name }}</button>
+              <span v-else class="numbers ellipsis">{{ member.steamId }}</span>
+              <Crown v-if="member.steamId === player.team!.leader" :size="13" aria-label="Leader" />
+            </li>
+          </ul>
+        </div>
         <template v-if="isAllowed && !problem">
           <div v-if="isBackpackOpen" class="contents">
-            <h3 class="label">Backpack</h3>
-            <ItemSlots v-if="backpack" :inventory="inventory" container="backpack" label="Backpack slot" :count="backpack.capacity" :columns="4" />
+            <h3>Backpack</h3>
+            <ItemSlots v-if="backpack" :inventory="inventory" :drag="drag" container="backpack" label="Backpack slot" :count="backpack.capacity" :columns="4" />
             <p v-else class="note">This server’s Carbon doesn’t send what’s in a backpack yet.</p>
           </div>
-          <ItemSlots class="backpack" :inventory="inventory" container="wear" label="Backpack" :first="BACKPACK_SLOT" :count="1" :columns="1" :icon="Backpack" :badge="backpack ? `${backpack.items.length}/${backpack.capacity}` : undefined" />
-          <ItemSlots :inventory="inventory" container="wear" label="Clothing" :count="7" :columns="7" />
+          <ItemSlots class="backpack" :inventory="inventory" :drag="drag" container="wear" label="Backpack" :first="BACKPACK_SLOT" :count="1" :columns="1" :icon="Backpack" :badge="backpack ? `${backpack.items.length}/${backpack.capacity}` : undefined" />
+          <ItemSlots :inventory="inventory" :drag="drag" container="wear" label="Clothing" :count="7" :columns="7" />
         </template>
         <p v-else-if="!isAllowed" class="note">Your account needs players_inventory to see what they wear and carry.</p>
       </section>
@@ -183,123 +176,33 @@ async function give() {
       <section v-if="isAllowed" class="carried" aria-label="Inventory">
         <p v-if="problem" class="note">{{ problem }}</p>
         <template v-else>
-          <div class="card">
-            <template v-if="pickedItem">
-              <div class="title">
-                <h3 class="ellipsis">{{ titleOf(pickedItem) }}</h3>
-                <span class="picture"><ItemPicture :short-name="pickedItem.shortName" /></span>
-              </div>
-              <div class="more">
-                <button v-if="photo" type="button" class="photo" title="Open it in User Generated Content" @click="open('ugc', photo.netId)"><ContentPicture :content="photo" :url-of="urlOf" /></button>
-                <p v-else-if="descriptionOfItem(pickedItem.shortName)" class="description">{{ descriptionOfItem(pickedItem.shortName) }}</p>
-                <dl class="facts numbers">
-                  <template v-for="[label, value] in detailsOf(pickedItem)" :key="label">
-                    <dt>{{ label }}</dt>
-                    <dd>{{ value }}</dd>
-                  </template>
-                  <dt>Amount</dt>
-                  <dd>{{ number(pickedItem.amount) }}</dd>
-                  <template v-if="pickedItem.hasCondition">
-                    <dt>Condition</dt>
-                    <dd>{{ Math.round(pickedItem.condition) }} of {{ Math.round(pickedItem.maxCondition) }}</dd>
-                  </template>
-                  <template v-if="pickedItem.details && pickedItem.details.skin !== '0'">
-                    <dt>Skin</dt>
-                    <dd>
-                      <a v-if="pickedItem.details.skin.length > 6" class="link" :href="`https://steamcommunity.com/sharedfiles/filedetails/?id=${pickedItem.details.skin}`" target="_blank" rel="noopener">{{ pickedItem.details.skin }}</a>
-                      <template v-else>{{ pickedItem.details.skin }}</template>
-                    </dd>
-                  </template>
-                  <dt>Short name</dt>
-                  <dd>{{ pickedItem.shortName }}</dd>
-                </dl>
-              </div>
-              <div class="ends">
-                <button type="button" :aria-pressed="isPlacing" @click="isPlacing = !isPlacing"><Move :size="16" /> Move</button>
-                <button type="button" @click="put({ container: 'drop', position: 0 })" @dragover.prevent @drop.prevent="inventory.drop({ container: 'drop', position: 0 })"><ArrowDownToLine :size="16" /> Drop</button>
-                <button type="button" class="delete" @click="put({ container: 'delete', position: 0 })" @dragover.prevent @drop.prevent="inventory.drop({ container: 'delete', position: 0 })"><Trash2 :size="16" /> Delete</button>
-              </div>
-            </template>
-            <p class="hint" :class="{ alone: !pickedItem }" role="status">
-              <MousePointerClick v-if="!pickedItem" :size="26" :stroke-width="1.3" aria-hidden="true" />
-              <span v-if="pickedItem" class="sr-only">{{ describeItem(pickedItem) }}.</span>
-              {{ isPlacing ? 'Select the slot it goes to.' : pickedItem ? 'Drag it to another slot, or use Move.' : data ? 'Select an item to see more about it. Drag it to move it.' : 'Loading the inventory' }}
-            </p>
+          <ItemPanel class="selected" :inventory="inventory" :drag="drag" />
+          <div class="heading">
+            <h3>Inventory</h3>
+            <button v-if="data && can('console_input')" type="button" @click="isGiving = true"><Plus :size="16" /> Give an item</button>
           </div>
-          <h3 class="label">Inventory</h3>
-          <ItemSlots :inventory="inventory" container="main" label="Inventory" :count="24" :columns="6" />
-          <ItemSlots class="belt" :inventory="inventory" container="belt" label="Belt" :count="6" :columns="6" />
+          <ItemSlots :inventory="inventory" :drag="drag" container="main" label="Inventory" :count="24" :columns="6" />
+          <ItemSlots class="belt" :inventory="inventory" :drag="drag" container="belt" label="Belt" :count="6" :columns="6" />
         </template>
       </section>
 
-      <section class="about" aria-label="About the player">
-        <div class="details">
-          <dl class="block facts numbers">
-            <dt>Steam ID</dt>
-            <dd class="with-copy">{{ player.steamId }} <CopyButton :text="player.steamId" label="Copy the Steam ID" /></dd>
-            <template v-if="address">
-              <dt>IP address</dt>
-              <dd class="with-copy">{{ address }} <CopyButton :text="address" label="Copy the IP address" /></dd>
-            </template>
-            <template v-if="hasBorrowed">
-              <dt>Game owned by</dt>
-              <dd><a class="link" :href="`https://steamcommunity.com/profiles/${player.ownerSteamId}`" target="_blank" rel="noopener">{{ player.ownerSteamId }}</a> (family sharing)</dd>
-            </template>
-            <template v-if="player.violationLevel > 0">
-              <dt>Violations</dt>
-              <dd>{{ player.violationLevel.toFixed(1) }}</dd>
-            </template>
-          </dl>
-
-          <div class="actions">
-            <a :href="`https://steamcommunity.com/profiles/${player.steamId}`" target="_blank" rel="noopener"><ExternalLink :size="16" /> Steam profile</a>
-            <button v-if="can('permissions_view')" type="button" @click="open('permissions', `user:${player.steamId}`)"><KeyRound :size="16" /> Permissions</button>
-            <button v-if="can('entities_view')" type="button" @click="open('entities', player.entityId)"><HeartPulse :size="16" /> Health, food and position</button>
-            <template v-if="can('console_input')">
-              <button v-if="isOnline" type="button" class="danger" @click="kick"><LogOut :size="16" /> Kick</button>
-              <button type="button" class="danger" @click="ban"><Ban :size="16" /> Ban</button>
-            </template>
-          </div>
-
-          <div v-if="team.length" class="block">
-            <h3 class="label">Team</h3>
-            <ul>
-              <li v-for="member in team" :key="member.steamId">
-                <span v-if="member.steamId === player.steamId">{{ name }}</span>
-                <button v-else-if="member.player" type="button" class="link" @click="pick(member.steamId)">{{ member.player.name }}</button>
-                <span v-else class="numbers muted">{{ member.steamId }}</span>
-                <span v-if="member.steamId === player.team!.leader" class="tag">Leader</span>
-                <span v-if="member.player && member.player.ping < 0" class="tag">Sleeping</span>
-              </li>
-            </ul>
-          </div>
-
-          <div v-if="data?.looting" class="block">
-            <h3 class="label">In the container they have open</h3>
-            <ul>
-              <li v-for="item in data.looting.items" :key="item.position">{{ describeItem(item) }}</li>
-              <li v-if="data.looting.items.length === 0" class="muted">Empty</li>
-            </ul>
-          </div>
-
-          <form v-if="data && can('console_input')" class="block give" @submit.prevent="give">
-            <label class="labeled">Give an item<input v-model="newItem" class="field" list="item-names" placeholder="rifle.ak" autocomplete="off" spellcheck="false" @focus="loadItems" /></label>
-            <label class="labeled">Amount<input v-model.number="newAmount" class="field" type="number" min="1" max="100000" required /></label>
-            <button type="submit" class="button small" :disabled="!newItem.trim()">Give</button>
-            <datalist id="item-names">
-              <option v-for="item in itemList" :key="item.shortName" :value="item.shortName">{{ item.name }}</option>
-            </datalist>
-          </form>
-        </div>
-
+      <div class="side">
+        <LootPanel v-if="looting" :inventory="inventory" :drag="drag" :looting="looting" />
+        <p v-else-if="data && isOnline" class="nothing">Boxes, corpses and everything else {{ name }} opens show up here.</p>
         <dl class="vitals numbers">
           <div v-for="vital in vitals" :key="vital.kind" :class="vital.kind">
-            <dt><component :is="vital.icon" :size="17" aria-hidden="true" /><span class="sr-only">{{ vital.label }}</span></dt>
+            <dt><component :is="vital.icon" :size="18" aria-hidden="true" /><span class="sr-only">{{ vital.label }}</span></dt>
             <dd :title="`${vital.label} ${vital.value.toFixed(0)} of ${vital.max.toFixed(0)}`"><i :style="{ width: `${Math.min(100, (vital.value / vital.max) * 100)}%` }" /><span>{{ vital.value.toFixed(0) }}</span></dd>
           </div>
         </dl>
-      </section>
+      </div>
     </div>
+
+    <div v-if="lifted" class="carrying" :style="{ translate: `${pointer.x}px ${pointer.y}px` }" aria-hidden="true">
+      <ItemPicture :short-name="lifted.item.details?.blueprint || lifted.item.shortName" />
+      <span v-if="lifted.item.amount > 1" class="numbers">x{{ number(lifted.amount) }}</span>
+    </div>
+    <GiveItem v-if="isGiving" :inventory="inventory" :name="name" @close="isGiving = false" />
   </dialog>
 </template>
 
@@ -311,13 +214,13 @@ html:has(.player-window[open]) {
 </style>
 
 <style scoped>
-dialog {
+.player-window {
   /* What Rust's own interface is written in. */
   --font: 'Roboto Condensed', 'Archivo Variable', system-ui, sans-serif;
-  --gap: 4px;
-  --slot: clamp(46px, min(5.1vw, 8.4dvh), 88px);
-  --panel: rgb(236 232 226 / 0.055);
-  --pressed: rgb(236 232 226 / 0.16);
+  --gap: 5px;
+  --slot: clamp(44px, min(4.55vw, 8.1dvh), 90px);
+  --pane: rgb(236 226 210 / 0.065);
+  --picked: #1f6596;
 
   width: 100vw;
   max-width: none;
@@ -331,33 +234,39 @@ dialog {
   font-family: var(--font);
 }
 
-dialog::backdrop {
-  background: radial-gradient(80% 90% at 30% 45%, rgb(52 48 43 / 0.86), rgb(17 16 15 / 0.95));
+.player-window::backdrop {
+  background: radial-gradient(80% 90% at 30% 45%, rgb(44 41 36 / 0.9), rgb(19 18 16 / 0.96));
   backdrop-filter: blur(20px) saturate(0.5);
 }
 
-dialog:focus-visible {
+.player-window:focus-visible {
   outline: none;
+}
+
+.dragging,
+.dragging :deep(*) {
+  cursor: grabbing !important;
+  user-select: none;
 }
 
 .window {
   display: grid;
   grid-template-rows: auto minmax(0, 1fr);
-  grid-template-columns: auto auto minmax(264px, 330px);
-  gap: 18px clamp(18px, 2.4vw, 40px);
+  grid-template-columns: auto auto auto;
+  gap: 18px clamp(18px, 1.9vw, 38px);
   align-content: center;
   justify-content: center;
   height: 100%;
   min-height: 580px;
-  max-height: 1000px;
+  max-height: 1080px;
   margin: auto;
-  padding: 22px clamp(16px, 2.5vw, 48px) 26px;
+  padding: 20px clamp(14px, 1.6vw, 32px) 22px;
 }
 
 /* Taller screens keep it together in the middle. */
-@media (min-height: 1000px) {
+@media (min-height: 1080px) {
   .window {
-    margin-top: calc((100dvh - 1000px) / 2);
+    margin-top: calc((100dvh - 1080px) / 2);
   }
 }
 
@@ -366,7 +275,7 @@ header {
   grid-column: 1 / -1;
   align-items: flex-start;
   justify-content: space-between;
-  gap: 20px;
+  gap: 14px 28px;
 }
 
 .who {
@@ -375,94 +284,106 @@ header {
 
 h2 {
   overflow: hidden;
-  font-size: 28px;
-  line-height: 1.2;
+  font-size: 32px;
+  line-height: 1.1;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-top: 2px;
-  color: var(--muted);
-  font-size: 14.5px;
+/* As large as the game writes them. */
+h3,
+.window :deep(h3) {
+  font-size: clamp(19px, calc(var(--slot) * 0.32), 28px);
+  font-weight: 700;
+  line-height: 1.15;
+  text-transform: uppercase;
 }
 
-.status i {
+.status {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 20px;
+  margin: 4px 0 0;
+  padding: 0;
+  color: var(--muted);
+  font-size: 14.5px;
+  list-style: none;
+}
+
+.status li {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 22px;
+}
+
+.status b {
+  color: var(--text);
+  font-weight: 400;
+}
+
+.status i,
+.team i {
+  flex: none;
   width: 8px;
   height: 8px;
+  margin-right: 2px;
   border-radius: 50%;
   background: var(--faint);
 }
 
-.status .online {
+.status .online,
+.team .online {
   background: var(--good);
 }
 
-.close,
-.actions > *,
-.ends button {
+/* Like the tabs over the game's inventory. */
+nav {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--gap);
+}
+
+nav > *,
+.heading button {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 9px;
   min-height: 38px;
   padding: 0 14px;
-  background: rgb(236 232 226 / 0.08);
+  background: rgb(236 226 210 / 0.085);
+  color: var(--text);
   font-size: 14.5px;
-  font-weight: 540;
-  text-align: left;
+  font-weight: 700;
+  text-transform: uppercase;
   transition: background 0.12s;
 }
 
-.close {
-  flex: none;
+nav > :hover,
+.heading button:hover {
+  background: rgb(236 226 210 / 0.18);
 }
 
-.close:hover,
-.actions > :hover,
-.ends button:hover {
-  background: var(--pressed);
-}
-
-.ends [aria-pressed='true'] {
-  background: #1f6596;
-}
-
-.more {
-  flex: 1;
-  min-height: 0;
-  overflow-y: auto;
-}
-
-.photo {
-  display: block;
-  width: 100%;
-  margin-bottom: 10px;
-}
-
-.photo > * {
-  height: 120px;
-}
-
-.actions svg,
-.ends svg {
+nav svg,
+.heading svg {
   flex: none;
   color: var(--muted);
 }
 
-.danger,
-.danger svg,
-.delete,
-.delete svg {
+nav .danger,
+nav .danger svg {
   color: var(--bad);
 }
 
-.label {
-  color: var(--muted);
-  font-size: 13.5px;
-  font-weight: 600;
+nav .close {
+  margin-left: 10px;
+  background: rgb(236 226 210 / 0.17);
+}
+
+nav .close:hover {
+  background: rgb(236 226 210 / 0.27);
 }
 
 .note {
@@ -471,62 +392,103 @@ h2 {
   font-size: 14px;
 }
 
-/* ---------- The player ---------- */
-
 .look {
+  --full: var(--slot);
+  --small: calc(var(--slot) * 0.82);
+
   position: relative;
   display: flex;
   flex-direction: column;
   align-items: center;
-  gap: 10px;
-  width: calc(7 * var(--slot) + 6 * var(--gap));
+  gap: var(--gap);
+  width: calc(7 * var(--small) + 6 * var(--gap));
   min-height: 0;
+}
+
+.look > .slots,
+.contents {
+  --slot: var(--small);
 }
 
 .body {
   flex: 1;
   width: 100%;
-  background: radial-gradient(48% 46% at 50% 50%, rgb(236 226 208 / 0.13), transparent);
+  background: radial-gradient(48% 46% at 50% 50%, rgb(236 226 208 / 0.1), transparent);
+}
+
+/* Where the game has it while playing. */
+.team {
+  position: absolute;
+  top: 0;
+  left: 0;
+  max-width: 34%;
+}
+
+.team .label {
+  color: var(--muted);
+  font-size: 13.5px;
+}
+
+.team ul {
+  display: grid;
+  gap: 1px;
+  margin: 4px 0 0;
+  padding: 0;
+  font-size: 14.5px;
+  list-style: none;
+}
+
+.team li {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 22px;
+}
+
+.team li svg {
+  flex: none;
+  color: #d8b352;
+}
+
+.team button:hover {
+  color: var(--ember-hover);
 }
 
 /* Left of the figure, which makes room and turns its back. */
 .contents {
-  --slot: var(--small);
-
   position: absolute;
   top: 0;
-  bottom: calc(2 * var(--full) + 24px);
+  bottom: calc(2 * var(--small) + 3 * var(--gap));
   left: 0;
-  width: calc(4 * var(--small) + 3 * var(--gap));
+  width: calc(4 * var(--fit) + 3 * var(--gap));
   overflow-y: auto;
-}
-
-.contents .label {
-  margin-bottom: 8px;
-}
-
-.contents :deep(.amount) {
-  font-size: 11px;
+  scrollbar-width: none;
 }
 
 .look {
-  --full: var(--slot);
-  --small: calc(var(--slot) * 0.74);
+  /* All seven rows of a large backpack fit over the clothes. */
+  --fit: min(var(--small), calc((100dvh - 250px - 2 * var(--small)) / 7));
+}
+
+.contents .slots {
+  --slot: var(--fit);
+}
+
+.contents h3 {
+  margin-bottom: 6px;
 }
 
 .open .body {
   align-self: flex-end;
-  width: calc(100% - 4 * var(--small) - 3 * var(--gap));
+  width: calc(100% - 4 * var(--fit) - 3 * var(--gap));
 }
 
 /* Beside the feet, so the figure gets the whole height. */
 .backpack {
   position: absolute;
-  bottom: calc(var(--slot) + 10px + var(--gap));
+  bottom: calc(var(--small) + 2 * var(--gap));
   left: 0;
 }
-
-/* ---------- What they carry ---------- */
 
 .carried {
   display: flex;
@@ -536,160 +498,68 @@ h2 {
 }
 
 /* Always there, so the slots stay in place when something is picked. */
-.card {
-  display: flex;
+.selected {
   flex: 1;
-  flex-direction: column;
-  min-height: 0;
-  overflow-y: auto;
-  background: var(--panel);
 }
 
-.title {
+.heading {
   display: flex;
-  align-items: center;
+  flex: none;
+  align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
-  padding: 4px 14px;
-  background: rgb(236 232 226 / 0.08);
+  margin: 12px 0 6px;
 }
 
-.title h3 {
-  font-size: 19px;
-}
-
-.picture {
-  position: relative;
-  display: grid;
-  place-items: center;
-  flex: none;
-  width: 58px;
-  height: 58px;
-}
-
-.description {
-  padding: 10px 14px 0;
-  font-size: 14px;
-  line-height: 1.45;
-}
-
-.card .facts {
-  gap: 2px 20px;
-  padding: 10px 14px;
-  font-size: 14px;
-}
-
-.ends {
-  display: grid;
-  grid-template-columns: 1fr 1fr 1fr;
-  gap: var(--gap);
-  margin-top: auto;
-  padding: 0 14px;
-}
-
-.ends button {
-  min-height: 34px;
-}
-
-.hint {
-  padding: 8px 14px 10px;
-  color: var(--muted);
+.heading button {
+  min-height: 30px;
+  padding: 0 11px;
   font-size: 13.5px;
 }
 
-.hint.alone {
-  display: grid;
-  justify-items: center;
-  gap: 10px;
-  max-width: 260px;
-  margin: auto;
-  color: var(--faint);
-  font-size: 14px;
-  text-align: center;
-  text-wrap: balance;
-}
-
-.carried .label {
-  margin: 14px 0 8px;
-}
-
 .belt {
-  margin-top: 10px;
+  flex: none;
+  margin-top: 12px;
+  margin-bottom: -6px;
 }
 
-/* ---------- About them ---------- */
-
-.about {
+.side {
   display: flex;
   flex-direction: column;
+  justify-content: flex-end;
   gap: 14px;
+  width: calc(6 * var(--slot) * 0.97 + 5 * var(--gap));
   min-width: 0;
   min-height: 0;
 }
 
-.details {
-  display: grid;
+.side > .loot {
   flex: 1;
-  align-content: start;
-  gap: 14px;
-  min-height: 0;
-  overflow-y: auto;
 }
 
-.block {
-  padding: 12px 14px;
-  background: var(--panel);
-}
-
-.with-copy {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  height: 22px;
-}
-
-.actions {
-  display: grid;
-  gap: var(--gap);
-}
-
-ul {
-  display: grid;
-  gap: 4px;
-  margin-top: 6px;
-  padding: 0;
-  list-style: none;
-  font-size: 14.5px;
-}
-
-li {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.give {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) 72px auto;
-  align-items: end;
-  gap: 8px;
-}
-
-.give .button {
-  min-height: 34px;
+.nothing {
+  max-width: 250px;
+  margin: auto;
+  color: var(--faint);
+  font-size: 14px;
+  line-height: 1.4;
+  text-align: center;
+  text-wrap: balance;
 }
 
 .vitals {
   display: grid;
   flex: none;
-  gap: var(--gap);
+  gap: 4px;
+  width: min(100%, 330px);
+  margin-left: auto;
 }
 
 .vitals > div {
   display: grid;
-  grid-template-columns: 36px minmax(0, 1fr);
-  height: 34px;
-  background: rgb(236 232 226 / 0.075);
+  grid-template-columns: 38px minmax(0, 1fr);
+  height: 35px;
+  background: rgb(236 226 210 / 0.075);
 }
 
 .vitals dt {
@@ -713,83 +583,165 @@ li {
   position: relative;
   padding-left: 10px;
   color: #fff;
-  font-size: 15px;
-  font-weight: 560;
-  line-height: 26px;
+  font-size: 17px;
+  font-weight: 700;
+  line-height: 27px;
   text-shadow: 0 1px 2px rgb(0 0 0 / 0.6);
 }
 
 .health i {
-  background: #6d8f2c;
+  background: #7a9c33;
 }
 
 .water i {
-  background: #2f7cac;
+  background: #3a86bd;
 }
 
 .food i {
   background: #b0602e;
 }
 
-@media (max-width: 1080px) {
-  dialog {
-    --slot: clamp(44px, min(6.1vw, 8.4dvh), 80px);
+/* What the pointer carries, with its middle there. */
+.carrying {
+  position: fixed;
+  top: calc(var(--slot) / -2);
+  left: calc(var(--slot) / -2);
+  z-index: 5;
+  display: grid;
+  place-items: center;
+  width: var(--slot);
+  height: var(--slot);
+  pointer-events: none;
+}
+
+.carrying span:last-child {
+  position: absolute;
+  right: 4px;
+  bottom: 2px;
+  font-size: 15px;
+  font-weight: 700;
+  text-shadow: 0 0 3px #000, 0 1px 2px #000;
+}
+
+@media (max-width: 1240px) {
+  nav > * {
+    gap: 7px;
+    padding: 0 10px;
+    font-size: 13.5px;
+  }
+}
+
+@media (max-width: 1000px) {
+  .player-window {
+    --slot: clamp(44px, min(6.1vw, 8.1dvh), 80px);
   }
 
   .window {
     grid-template-columns: auto auto;
-    grid-template-rows: auto minmax(520px, calc(100dvh - 130px)) auto;
+    grid-template-rows: auto minmax(520px, calc(100dvh - 160px)) auto;
     align-content: start;
     height: auto;
     max-height: none;
     margin-top: 0;
   }
 
-  .about {
+  header {
+    flex-direction: column;
+  }
+
+  nav {
+    justify-content: flex-start;
+  }
+
+  .window:not(.looting) > .side {
+    flex-direction: row;
     grid-column: 1 / -1;
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .window:not(.looting) .vitals {
+    align-self: flex-end;
+  }
+
+  /* What they have open stays next to what they carry, for dragging from one to the other. The figure goes below. */
+  .looting {
+    grid-template-rows: auto minmax(520px, calc(100dvh - 160px)) 70dvh;
+  }
+
+  .looting > .look {
+    grid-column: 1 / -1;
+    order: 1;
+    margin: 0 auto;
+  }
+
+  .nothing {
+    margin: auto auto auto 0;
+    text-align: left;
   }
 
   /* It scrolls to the rest, and the way out stays in sight. */
-  .close {
-    position: sticky;
+  nav .close {
+    position: fixed;
     top: 16px;
+    right: 16px;
     z-index: 2;
     background: var(--raised);
   }
 }
 
 @media (max-width: 760px) {
-  dialog {
-    --slot: calc((100vw - 28px - 6 * var(--gap)) / 7);
+  .player-window {
+    --slot: calc((100vw - 28px - 5 * var(--gap)) / 6);
   }
 
-  .window {
+  .window,
+  .looting {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: none;
     padding: 14px 14px 32px;
   }
 
-  .look,
-  .carried {
+  h2 {
+    padding-right: 110px;
+  }
+
+  nav {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
     width: 100%;
   }
 
-  /* What an admin came for goes first. */
+  nav > * {
+    min-height: 44px;
+  }
+
+  .look {
+    --small: calc((100vw - 28px - 6 * var(--gap)) / 7);
+  }
+
+  .look,
+  .carried,
+  .side {
+    width: 100%;
+  }
+
+  .looting > .look {
+    order: 0;
+  }
+
+  .window > .side {
+    flex-direction: column;
+    order: -1;
+  }
+
   header {
     order: -2;
   }
 
-  .about {
+  .vitals {
     order: -1;
-  }
-
-  .actions {
-    grid-template-columns: 1fr 1fr;
-  }
-
-  .actions > * {
-    min-height: 44px;
-    line-height: 1.25;
+    width: 100%;
   }
 
   .body {
@@ -808,22 +760,26 @@ li {
     width: 100%;
   }
 
+  .contents .slots {
+    --slot: calc((100vw - 28px - 3 * var(--gap)) / 4 * 0.8);
+  }
+
   /* From the top, as what is in it can come below. */
   .backpack {
-    top: calc(58dvh - var(--slot));
+    top: calc(58dvh - var(--small));
     bottom: auto;
   }
 
-  .carried {
-    --slot: calc((100vw - 28px - 5 * var(--gap)) / 6);
+  .heading {
+    margin-top: 0;
   }
 
   /* Under the slots, near where the thumb is. */
-  .card {
+  .selected {
     flex: none;
     order: 1;
     min-height: 120px;
-    margin-top: 14px;
+    margin-top: 18px;
   }
 }
 
@@ -833,6 +789,7 @@ li {
     display: none;
   }
 
+  .without-files ~ .team,
   .without-files ~ .backpack {
     position: static;
     align-self: flex-start;

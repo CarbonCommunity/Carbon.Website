@@ -1,11 +1,12 @@
 import { shallowRef } from 'vue'
 import { CONTENT_KINDS, PERMISSIONS, type ChatMessage, type LogLine, type LogType } from './calls'
 import { clanAnswers, TEAMS } from './demo/clans'
-import { CHATTER, DEMO_MODULES, DEMO_PLUGINS, LOADOUTS, LOGS, NAMES, type DemoItem } from './demo/content'
+import { CHATTER, DEMO_MODULES, DEMO_PLUGINS, LOGS, NAMES } from './demo/content'
 import { CREATIONS } from './demo/creations'
 import { worldEntities, worldPosition, type DemoEntity } from './demo/entities'
 import { PROTOCOL, recordingFile } from './demo/recording'
 import { demoFiles } from './demo/files'
+import { demoBox, demoCorpse, demoPockets, giveThing, moveSlot, moveThing, unloadThing, writeBox, writeInventory, type Box, type Opened, type Pockets } from './demo/inventory'
 import { FLOOR, HEIGHT, IMAGE_SIZE, MONUMENTS, RESOLUTION, WORLD_SIZE, heightAt, mapImage, terrainBytes } from './demo/world'
 import { CallError, Link } from './link'
 import { BinaryReader, BinaryWriter, prefabId, rpcId } from './protocol'
@@ -25,7 +26,7 @@ interface DemoPlayer {
   y: number
   heading: number
   team: bigint[]
-  inventory: { container: number; position: number; shortName: string; id: number; amount: number; condition?: number }[]
+  pockets: Pockets
 }
 
 /** What an entity is saved as. */
@@ -43,10 +44,6 @@ const plain = (name: string) => name.replace(/\.[^.]+$/, '')
 
 const FOLDER = '/home/rust/server/carbon/profiles'
 const BOOTED = now() - 3 * 86400 - 4210
-const [MAIN, BELT, WEAR, BACKPACK, DROP, DELETE] = [0, 1, 2, 3, 10, 11]
-/** The clothing slot for backpacks. */
-const BACKPACK_SLOT = 7
-const SLOTS: Record<number, number> = { [MAIN]: 24, [BELT]: 6, [WEAR]: 8, [BACKPACK]: 28 }
 
 /** Somewhere on land. */
 function spot() {
@@ -68,6 +65,9 @@ export class DemoConnection extends Link {
   private nextAnswer = 0
   private readonly players: DemoPlayer[]
   private readonly entities: DemoEntity[] = []
+  /** What is in them, by the net ID of the entity. */
+  private readonly boxes = new Map<bigint, Box>()
+  private readonly corpse = demoCorpse(5)
   private readonly logs: LogLine[] = []
   private readonly chat: ChatMessage[] = []
   /** The server loads a plugin again when its file changes. */
@@ -106,8 +106,6 @@ export class DemoConnection extends Link {
     this.players = NAMES.map((name, i) => {
       const steamId = 76561198000000000n + BigInt(7919 * (i + 11) * 1013)
       this.users.set(steamId.toString(), { name, permissions: new Set(i === 3 ? ['homes.vip'] : []), groups: new Set(i === 0 ? ['default', 'admin'] : i % 5 === 1 ? ['default', 'vip'] : ['default']) })
-      const loadout = LOADOUTS[i % LOADOUTS.length]
-      const slots = (container: number, items: DemoItem[]) => items.map(([shortName, id, amount, condition], position) => ({ container, position, shortName, id, amount, condition }))
       return {
         steamId,
         netId: BigInt(48_210 + i * 137),
@@ -120,7 +118,7 @@ export class DemoConnection extends Link {
         ...spot(),
         heading: between(0, Math.PI * 2),
         team: [],
-        inventory: [...slots(MAIN, loadout.main), ...slots(BELT, loadout.belt), ...slots(WEAR, loadout.wear), ...(loadout.backpack ? [{ container: WEAR, position: BACKPACK_SLOT, shortName: 'largebackpack', id: -907422733, amount: 1 }, ...slots(BACKPACK, loadout.backpack)] : [])],
+        pockets: demoPockets(i),
       }
     })
     for (const members of TEAMS) {
@@ -347,11 +345,8 @@ export class DemoConnection extends Link {
     'inventory.giveto': ([who, shortName, amount = '1']) => {
       const player = this.find(who)
       if (!player) return "Couldn't find player!"
-      const id = LOADOUTS.flatMap((x) => [...x.main, ...x.belt, ...x.wear]).find((x) => x[0] === shortName)?.[1]
-      if (id === undefined) return 'Invalid Item!'
-      const position = Array.from({ length: SLOTS[MAIN] }, (_, i) => i).find((i) => !player.inventory.some((x) => x.container === MAIN && x.position === i))
-      if (position === undefined) return "Couldn't give item (inventory full?)"
-      player.inventory.push({ container: MAIN, position, shortName, id, amount: Number(amount) || 1 })
+      if (!/^[a-z][\w.-]+$/.test(shortName)) return 'Invalid Item!'
+      if (!giveThing(player.pockets, shortName, Number(amount) || 1)) return "Couldn't give item (inventory full?)"
       return ''
     },
   }
@@ -398,6 +393,28 @@ export class DemoConnection extends Link {
       entity.health = Math.round(player.health * 100) / 100
     }
     return entity
+  }
+
+  private boxOf(netId: bigint) {
+    const known = this.boxes.get(netId) ?? demoBox()
+    this.boxes.set(netId, known)
+    return known
+  }
+
+  /** One is at a box at home, one robs a sleeper and one a corpse. */
+  private openedBy(player: DemoPlayer): Opened | undefined {
+    if (!player.isOnline) return
+    const index = this.players.indexOf(player)
+    if (index === 0) {
+      const box = this.entities.find((x) => x.shortName === 'box.wooden.large' && x.owner === player.steamId)
+      return box && { netId: box.netId, shortName: box.shortName, item: box.shortName, title: 'Loot', steamId: 0n, boxes: [this.boxOf(box.netId)] }
+    }
+    if (index === 1) {
+      const victim = this.players.find((x) => !x.isOnline)
+      return victim && { netId: victim.netId, shortName: 'player', item: '', title: victim.name, steamId: victim.steamId, boxes: [victim.pockets.main, victim.pockets.wear, victim.pockets.belt] }
+    }
+    if (index !== 2) return
+    return { netId: 90_007n, shortName: 'player_corpse', item: '', title: this.players[5].name, steamId: this.players[5].steamId, boxes: this.corpse }
   }
 
   /** Those a filter of EntityKinds or EntityPlaces leaves. */
@@ -567,40 +584,20 @@ export class DemoConnection extends Link {
     SendPlayerInventory: (w, r) => {
       const player = this.find(r.uint64().toString())
       if (!player) return false
-      w.int32(player.isOnline && player.inventory.some((x) => x.container === BELT && x.position === 0) ? 0 : -1)
-      const writeItems = (container: number) => writeList(w, player.inventory.filter((x) => x.container === container), writeItem)
-      const photo = this.creations.find((x) => x.kind === 'photo')
-      const writeDetails = (container: number) => {
-        for (const item of player.inventory.filter((x) => x.container === container)) writeItemDetails(w, item, photo?.netId ?? 0n)
-      }
-      for (const container of [MAIN, BELT, WEAR]) writeItems(container)
-      w.bool(false)
-      const hasBackpack = player.inventory.some((x) => x.container === WEAR && x.position === BACKPACK_SLOT)
-      w.bool(hasBackpack)
-      if (hasBackpack) {
-        w.int32(SLOTS[BACKPACK])
-        writeItems(BACKPACK)
-      }
-      for (const container of [MAIN, BELT, WEAR]) writeDetails(container)
-      if (hasBackpack) writeDetails(BACKPACK)
+      writeInventory(w, player.pockets, this.openedBy(player), player.isOnline, this.creations.find((x) => x.kind === 'photo')?.netId ?? 0n)
     },
     MoveInventoryItem: (_, r) => {
       const player = this.find(r.uint64().toString())
-      const [from, fromPosition, to, toPosition] = [r.int32(), r.int32(), r.int32(), r.int32()]
-      const item = player?.inventory.find((x) => x.container === from && x.position === fromPosition)
-      if (!player || !item) return false
-      if (to === DROP || to === DELETE) player.inventory.splice(player.inventory.indexOf(item), 1)
-      else {
-        const other = player.inventory.find((x) => x.container === to && x.position === toPosition)
-        if (other && other !== item && other.id === item.id && item.condition === undefined) {
-          other.amount += item.amount
-          player.inventory.splice(player.inventory.indexOf(item), 1)
-        } else {
-          if (other) Object.assign(other, { container: from, position: fromPosition })
-          Object.assign(item, { container: to, position: toPosition })
-        }
-      }
+      if (player) moveSlot(player.pockets, [r.int32(), r.int32(), r.int32(), r.int32()])
       return false
+    },
+    MoveItem: (w, r) => {
+      const player = this.find(r.uint64().toString())
+      w.bool(!!player && moveThing(player.pockets, this.openedBy(player), r.uint64(), r.int32(), r.uint64(), r.int32(), r.int32()))
+    },
+    UnloadItem: (w, r) => {
+      const player = this.find(r.uint64().toString())
+      w.bool(!!player && unloadThing(player.pockets, this.openedBy(player), r.uint64()))
     },
     SearchContent: (w, r) => {
       const [kinds, filter, offset, count] = [r.int32(), r.string().toLowerCase(), r.int32(), r.int32()]
@@ -647,12 +644,7 @@ export class DemoConnection extends Link {
       const entity = r.uint64()
       const { shortName, type } = this.entities.find((x) => x.netId === entity) ?? {}
       const isBox = /box|storage|crate|loot/i.test(`${shortName} ${type}`)
-      writeList(w, isBox ? [LOADOUTS[Number(entity % 2n)].main] : [], (_, items) => {
-        const inside = items.slice(0, 5).map(([shortName, id, amount, condition], position) => ({ shortName, id, amount, condition, position }))
-        w.int32(12)
-        writeList(w, inside, writeItem)
-        for (const item of inside) writeItemDetails(w, item, 0n)
-      })
+      writeList(w, isBox ? [this.boxOf(entity)] : [], (_, box) => writeBox(w, box, 0n))
     },
     SearchEntities: (w, r) => {
       const [count, filter] = [r.int32(), r.string().toLowerCase()]
@@ -920,37 +912,6 @@ export class DemoConnection extends Link {
       return false
     },
   }
-}
-
-type AnyItem = Omit<DemoPlayer['inventory'][number], 'container'>
-
-function writeItem(w: BinaryWriter, item: AnyItem) {
-  w.int32(item.id)
-  w.string(item.shortName)
-  w.int32(item.amount)
-  w.int32(item.position)
-  w.float(100)
-  w.float((item.condition ?? 1) * 100)
-  w.float(item.condition ?? 1)
-  w.bool(item.condition !== undefined)
-}
-
-function writeItemDetails(w: BinaryWriter, item: AnyItem, photo: bigint) {
-  const isRifle = item.shortName === 'rifle.ak'
-  w.uint64(0n)
-  w.uint64(0n)
-  w.string(isRifle ? 'Old Faithful' : '')
-  w.string(item.shortName === 'note' ? 'Meet at the dome, bring the diesel' : '')
-  w.string('')
-  w.bool(isRifle)
-  if (isRifle) {
-    w.int32(21)
-    w.int32(30)
-    w.string('ammo.rifle')
-  }
-  writeList(w, isRifle ? [{ id: 442289265, shortName: 'weapon.mod.holosight', amount: 1, position: 0, condition: 0.8 }] : [], writeItem)
-  w.int32(0)
-  w.uint64(item.shortName === 'photo' ? photo : 0n)
 }
 
 function writeList<T>(writer: BinaryWriter, items: readonly T[], write: (writer: BinaryWriter, item: T) => void) {

@@ -298,8 +298,7 @@
     "Procedural Map",
     "Carbon 3.0.0/linux/2026.12.18.0 [main] [v3.0.0] on Rust 128733/2618.281.1 (12/18/2026)",
     "Monument",
-    "Old Faithful",
-    "Meet at the dome, bring the diesel",
+    "Loot",
     "Couldn't find that group.",
     "Group {name} has {members} users:\n  {members2}"
   ],
@@ -307,6 +306,9 @@
     "*"
   ],
   "app/tools/server/demo/content.ts": [
+    "*"
+  ],
+  "app/tools/server/demo/inventory.ts": [
     "*"
   ],
   "app/tools/server/demo/creations.ts": [

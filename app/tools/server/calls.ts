@@ -315,12 +315,13 @@ export interface Item {
   /** 0 to 1. */
   conditionLeft: number
   hasCondition: boolean
+  /** Which one it is. Missing when the server runs a Carbon that doesn't send it. */
+  uid?: string
   /** Missing when the server runs a Carbon that doesn't send it. */
   details?: ItemDetails
 }
 
 export interface ItemDetails {
-  id: string
   /** 0 for none. */
   skin: string
   /** The name it was given. */
@@ -332,6 +333,8 @@ export interface ItemDetails {
   ammo: { loaded: number; capacity: number; shortName: string } | null
   /** Attachments, water and the like. */
   contents: Item[]
+  /** Where those are. Missing when it holds nothing, or the server runs a Carbon that doesn't send it. */
+  inside?: { id: string; capacity: number; /** Weapons and armor have their slots drawn on their picture. */ hasVisibleSlots: boolean }
   /** Who made or found it, and how many. */
   ownership: { name: string; reason: string; amount: number }[]
   /** The net ID of its photo, painting or recording. 0 for none. */
@@ -350,7 +353,6 @@ const readItem = (r: Reader): Item => ({
 })
 
 const readItemDetails = (r: Reader): ItemDetails => ({
-  id: id(r),
   skin: id(r),
   name: r.string(),
   text: r.string(),
@@ -363,7 +365,49 @@ const readItemDetails = (r: Reader): ItemDetails => ({
 
 /** They come after the items, one for each. */
 function addDetails(r: Reader, items: Item[]) {
-  for (const item of items) item.details = readItemDetails(r)
+  for (const item of items) {
+    item.uid = id(r)
+    item.details = readItemDetails(r)
+  }
+}
+
+const SHOWS_SLOTS = 0x20
+
+/** The ID of a container, and those of what is inside of its items. Also one for each. */
+function readContainerIds(r: Reader, items: Item[]) {
+  const container = id(r)
+  for (const { details } of items) {
+    if (!r.bool()) continue
+    const [inside, flags, capacity] = [id(r), r.int32(), r.int32()]
+    details!.inside = { id: inside, capacity, hasVisibleSlots: (flags & SHOWS_SLOTS) !== 0 }
+    for (const x of details!.contents) x.uid = id(r)
+  }
+  return container
+}
+
+export interface ItemContainer {
+  capacity: number
+  items: Item[]
+}
+
+export interface LootContainer extends ItemContainer {
+  /** What it is of a person. Missing for the parts of a thing. */
+  kind?: 'main' | 'belt' | 'wear'
+}
+
+/** What a player has open: a box, a corpse, another player. */
+export interface Looting {
+  /** "0" when the server didn't say. */
+  netId: string
+  /** Of the prefab. Only what the game calls its window with an older Carbon. */
+  shortName: string
+  /** The short name of the item it was placed with, if it was. */
+  item: string
+  /** What the game writes over it. */
+  title: string
+  /** Whose body, bag or pockets these are. "0" for a thing. */
+  steamId: string
+  containers: LootContainer[]
 }
 
 export interface Inventory {
@@ -372,42 +416,60 @@ export interface Inventory {
   main: Item[]
   belt: Item[]
   wear: Item[]
-  looting: { panel: string; items: Item[]; netId?: string; capacity?: number } | null
   /** What is in the backpack they wear, null without one. Missing when the server runs a Carbon that doesn't send it. */
-  backpack?: { capacity: number; items: Item[] } | null
+  backpack?: ItemContainer | null
+  looting: Looting | null
+  /** Containers by the name slots have for them. Missing when the server runs a Carbon that can only move what they carry, and only whole stacks. */
+  ids?: Record<string, string>
+}
+
+const [IS_PLAYERS, IS_CLOTHING, IS_BELT] = [1, 2, 4]
+/** Bodies keep things in the order the game puts them there, but don't say so. */
+const OF_BODY = ['main', 'wear', 'belt'] as const
+
+/** Everything that is open, and how to name it when something is moved. */
+function readLooting(r: Reader, ids: Record<string, string>): Looting | null {
+  if (!r.bool()) return null
+  const looting: Looting = { netId: id(r), shortName: r.string(), item: r.string(), title: r.string(), steamId: id(r), containers: [] }
+  const count = r.int32()
+  for (let i = 0; i < count; i++) {
+    const flags = r.int32()
+    const ofPlayer = flags & IS_CLOTHING ? 'wear' : flags & IS_BELT ? 'belt' : flags & IS_PLAYERS ? 'main' : undefined
+    const kind = count === 3 && looting.shortName.includes('corpse') ? OF_BODY[i] : ofPlayer
+    const container = { kind, capacity: r.int32(), items: list(r, readItem) }
+    addDetails(r, container.items)
+    ids[`loot${i}`] = readContainerIds(r, container.items)
+    looting.containers.push(container)
+  }
+  return looting
 }
 
 export const inventory = (server: ServerConnection, steamId: string) =>
   server.call(
     'SendPlayerInventory',
     (r): Inventory => {
-      const inventory: Inventory = {
-        activeSlot: r.int32(),
-        main: list(r, readItem),
-        belt: list(r, readItem),
-        wear: list(r, readItem),
-        looting: r.bool() ? { panel: r.string(), items: list(r, readItem) } : null,
-      }
+      const activeSlot = r.int32()
+      const [main, belt, wear] = [list(r, readItem), list(r, readItem), list(r, readItem)]
+      const box = r.bool() ? { panel: r.string(), items: list(r, readItem) } : null
+      const looting: Looting | null = box && { netId: '0', shortName: box.panel, item: '', title: '', steamId: '0', containers: [{ capacity: box.items.reduce((most, x) => Math.max(most, x.position + 1), 0), items: box.items }] }
       // Older servers stop here.
-      if (r.remaining === 0) return inventory
-      const { main, belt, wear, looting } = inventory
+      if (r.remaining === 0) return { activeSlot, main, belt, wear, looting }
       const backpack = r.bool() ? { capacity: r.int32(), items: list(r, readItem) } : null
       for (const items of [main, belt, wear]) addDetails(r, items)
       if (looting) {
-        addDetails(r, looting.items)
+        addDetails(r, box!.items)
         looting.netId = id(r)
-        looting.capacity = r.int32()
+        looting.containers[0].capacity = r.int32()
       }
       if (backpack) addDetails(r, backpack.items)
-      return { ...inventory, backpack }
+      // And those that only knew storage boxes here.
+      if (r.remaining === 0) return { activeSlot, main, belt, wear, backpack, looting }
+      const ids: Record<string, string> = { main: readContainerIds(r, main), belt: readContainerIds(r, belt), wear: readContainerIds(r, wear) }
+      if (backpack) ids.backpack = readContainerIds(r, backpack.items)
+      return { activeSlot, main, belt, wear, backpack, looting: readLooting(r, ids), ids }
     },
     (w) => w.uint64(BigInt(steamId))
   )
-
-export interface ItemContainer {
-  capacity: number
-  items: Item[]
-}
 
 /** What is in a box, a corpse or a dropped bag. Older servers never answer. */
 export const entityContainers = (server: ServerConnection, netId: string) =>
@@ -423,15 +485,19 @@ export const entityContainers = (server: ServerConnection, netId: string) =>
     4000
   )
 
-export const CONTAINERS = { main: 0, belt: 1, wear: 2, backpack: 3, drop: 10, delete: 11 } as const
-export type Container = keyof typeof CONTAINERS
+const CONTAINERS: Record<string, number> = { main: 0, belt: 1, wear: 2, backpack: 3, drop: 10, delete: 11 }
+
+/** `loot0` is the first container they have open, `in:` with an item's ID what is inside of it. `drop` and `delete` are ways out. */
+export type Container = 'main' | 'belt' | 'wear' | 'backpack' | 'drop' | 'delete' | `loot${number}` | `in:${string}`
 
 export interface Slot {
   container: Container
+  /** -1 for wherever it fits. */
   position: number
 }
 
-export const moveItem = (server: ServerConnection, steamId: string, from: Slot, to: Slot) =>
+/** For servers that only know slots. They don't answer. */
+export const moveSlot = (server: ServerConnection, steamId: string, from: Slot, to: Slot) =>
   server.send('MoveInventoryItem', (w) => {
     w.uint64(BigInt(steamId))
     w.int32(CONTAINERS[from.container])
@@ -439,6 +505,32 @@ export const moveItem = (server: ServerConnection, steamId: string, from: Slot, 
     w.int32(CONTAINERS[to.container])
     w.int32(to.position)
   })
+
+/** Says whether anything moved. `container` is the ID of the one it goes to, and `amount` 0 for all of it. */
+export const moveItem = (server: ServerConnection, steamId: string, uid: string, to: Slot, container: string, amount: number) =>
+  server.call(
+    'MoveItem',
+    (r) => r.bool(),
+    (w) => {
+      w.uint64(BigInt(steamId))
+      w.uint64(BigInt(uid))
+      w.int32(to.container === 'drop' || to.container === 'delete' ? CONTAINERS[to.container] : 0)
+      w.uint64(BigInt(container))
+      w.int32(to.position)
+      w.int32(amount)
+    }
+  )
+
+/** Takes the ammo out of a weapon. The player gets it. */
+export const unloadItem = (server: ServerConnection, steamId: string, uid: string) =>
+  server.call(
+    'UnloadItem',
+    (r) => r.bool(),
+    (w) => {
+      w.uint64(BigInt(steamId))
+      w.uint64(BigInt(uid))
+    }
+  )
 
 // ---------- Teams and clans ----------
 

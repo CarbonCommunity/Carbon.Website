@@ -14,7 +14,7 @@ import { gridSquare } from '../map3d/world/places'
 import { usePanel, usePoll } from '../panel'
 import { change, messageOf } from '../toasts'
 import ItemPicture from '../ui/ItemPicture.vue'
-import { describeItem } from '../use-inventory'
+import { describeItem } from '../inventory/use-inventory'
 import { inSentence, number } from '../format'
 import { loadItems } from '../items'
 
