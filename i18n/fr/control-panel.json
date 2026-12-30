@@ -860,6 +860,7 @@
   "Not on the map": "Pas sur la carte",
   "Not saved": "Non enregistré",
   "Not sent. {error}": "Pas envoyé. {error}",
+  "Not shown for players, as these fields also decide who is an admin.": "Pas affiché pour les joueurs, car ces champs décident aussi de qui est admin.",
   "Not signed in": "Non identifié",
   "Not text, so it doesn’t open here": "Pas du texte, ne s'ouvre donc pas ici",
   "Not there": "Absent",

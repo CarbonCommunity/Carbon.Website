@@ -857,6 +857,7 @@
   "Not on the map": "不在地图上",
   "Not saved": "未保存",
   "Not sent. {error}": "未发送。{error}",
+  "Not shown for players, as these fields also decide who is an admin.": "玩家不显示这些字段，因为它们也决定谁是管理员。",
   "Not signed in": "未登录",
   "Not text, so it doesn’t open here": "不是文本，所以无法在这里打开",
   "Not there": "没有",

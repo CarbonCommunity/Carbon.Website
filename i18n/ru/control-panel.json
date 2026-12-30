@@ -871,6 +871,7 @@
   "Not on the map": "Не на карте",
   "Not saved": "Не сохранено",
   "Not sent. {error}": "Не отправлено. {error}",
+  "Not shown for players, as these fields also decide who is an admin.": "Для игроков не показываются: эти поля определяют и то, кто админ.",
   "Not signed in": "Вход не выполнен",
   "Not text, so it doesn’t open here": "Это не текст, поэтому здесь не открывается",
   "Not there": "Нет",
