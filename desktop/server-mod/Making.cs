@@ -135,9 +135,25 @@ public static class Making
 		Report.Prefabs[path] = new PrefabReport(parameters ? parameters.Count : 1, parameters ? (int)parameters.Priority : (int)PrefabPriority.Default, info ? (int)info.Tier : null, info ? info.MinWorldSize : null);
 		if (Plan.Prefabs?.GetValueOrDefault(path) is not { } change) return;
 		if (change.Priority is { } priority) (parameters ? parameters : prefab.AddComponent<PrefabParameters>()).Priority = (PrefabPriority)priority;
+		if (change.Biome is { } biome) SetBiomes(path, biome);
 		if (!info) return;
 		if (change.Tier is { } tier) info.Tier = (MonumentTier)tier;
 		if (change.MinWorldSize is { } size) info.MinWorldSize = size;
+	}
+
+	/// <summary>Other biomes for a prefab than those of its own filters, like the Excavator's. What else they ask for stays. The same as `filtersFor` in `generate/plan.ts`.</summary>
+	private static void SetBiomes(string path, int biome)
+	{
+		var id = StringPool.Get(path);
+		var filters = PrefabAttribute.server.FindAll<TerrainFilter>(id).Where(x => (int)x.Filter.BiomeType != -1).ToArray();
+		foreach (var x in filters) x.Filter.BiomeType = (TerrainBiome.Enum)biome;
+		if (filters.Length > 0 || biome == -1) return;
+		var rest = new GameObject($"{path} biomes");
+		rest.SetActive(false);
+		Ferrite.Object.DontDestroyOnLoad(rest);
+		var filter = Customs.Add<TerrainFilter>(rest, id, path, Vector3.zero);
+		filter.Filter = new SpawnFilter { BiomeType = (TerrainBiome.Enum)biome };
+		filter.CheckPlacementMap = false;
 	}
 
 	/// <summary>Puts what an own monument is made of into the map.</summary>

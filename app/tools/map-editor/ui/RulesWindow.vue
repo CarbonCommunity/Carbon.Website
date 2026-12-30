@@ -2,13 +2,14 @@
 import { Download, LoaderCircle, Plus, RotateCcw, Search, Trash2, Upload, X } from '@lucide/vue'
 import { computed, inject, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
 import type { AssetClient } from '../../rust-files/client'
-import type { WorldRules } from '../../rust-files/world-rules'
+import type { PlacedPrefab, WorldRules } from '../../rust-files/world-rules'
 import { downloadText } from '../../lib/download'
 import { editorKey } from '../editor'
 import { takesCustoms } from '../generate/custom-monument'
-import { countChanges, emptyPlan, EVERY_TIER, fieldOf, keysOf, PLAIN_BIOMES, PLAIN_TIERS, type PrefabChange, TIER_NAMES } from '../generate/plan'
+import { biomeOf, countChanges, emptyPlan, EVERY_TIER, fieldOf, keysOf, PLAIN_BIOMES, PLAIN_TIERS, type PrefabChange, TIER_NAMES } from '../generate/plan'
 import { type FieldInfo, fieldsOf, RULE_GROUPS } from '../generate/rule-fields'
 import { customPrefabs, readCustomPrefabs } from '../model/custom-prefabs'
+import { BIOMES } from '../model/layers'
 import { addPrefabFiles, PREFAB_FILES } from '../model/import-prefabs'
 import { dropPlan, keepPlan, plan, planFromFile, plans, planToFile, readPlans, usePlan } from '../model/plans'
 import { readableName } from '../model/prefabs'
@@ -100,6 +101,8 @@ function resetRule(key: string, folders: Record<string, string[]>) {
 // ---------- What a rule places ----------
 
 const isMonument = computed(() => !!picked.value?.rule.script.startsWith('PlaceMonuments'))
+/** At sea there are none to choose from. */
+const hasBiomes = computed(() => isMonument.value && picked.value?.rule.script !== 'PlaceMonumentsOffshore')
 const prefabs = computed(() => [...new Set(Object.values(picked.value?.rule.folders ?? {}).flat())].flatMap((path) => {
   const plain = world.value!.prefabs[path]
   return plain ? [{ path, plain, name: readableName(path), change: plan.value.prefabs[path] as PrefabChange | undefined }] : []
@@ -122,6 +125,18 @@ function flipPrefab(path: string) {
   if (!Object.keys(x).length) delete plan.value.prefabs[path]
 }
 
+const EVERY_BIOME = (1 << BIOMES.length) - 1
+const biomesOf = (x: { path: string; plain: PlacedPrefab }) => (plan.value.prefabs[x.path]?.biome ?? biomeOf(x.plain)) & EVERY_BIOME
+
+function flipBiome(x: { path: string; plain: PlacedPrefab }, bit: number) {
+  const next = biomesOf(x) ^ bit
+  if (!next) return
+  const change = (plan.value.prefabs[x.path] ??= {})
+  if (next === (biomeOf(x.plain) & EVERY_BIOME)) delete change.biome
+  else change.biome = next === EVERY_BIOME ? -1 : next
+  if (!Object.keys(change).length) delete plan.value.prefabs[x.path]
+}
+
 const flipTier = (path: string, tier: number, bit: number) => (tier & EVERY_TIER) !== bit && setPrefab(path, 'tier', (tier & EVERY_TIER) ^ bit)
 
 // ---------- Own monuments ----------
@@ -136,7 +151,7 @@ function add(event: Event) {
   const rule = canTake.value.find((x) => x.key === picked.value?.key) ?? canTake.value.find((x) => x.rule.name === 'Main Monuments') ?? canTake.value[0]
   if (!prefab || !rule) return
   const id = crypto.randomUUID()
-  plan.value.customs.push({ id, prefab: prefab.id, rule: rule.key, count: 1, tier: EVERY_TIER, priority: 3, minWorldSize: 0, radius: 0, slack: 6, land: prefab.land ? 'saved' : 'flat', ways: [-1, -1, -1, -1], keepsBuildersOut: true })
+  plan.value.customs.push({ id, prefab: prefab.id, rule: rule.key, count: 1, tier: EVERY_TIER, priority: 3, minWorldSize: 0, radius: 0, slack: 6, land: prefab.land ? 'saved' : 'flat', ways: [-1, -1, -1, -1], keepsBuildersOut: true, height: 0 })
   shown.value = `own:${id}`
 }
 
@@ -278,19 +293,20 @@ function reset() {
           <section v-if="prefabs.length || ownHere.length">
             <h4>What it places</h4>
             <table>
-              <thead><tr><th scope="col">Prefab</th><th scope="col" title="Up to this many of it. In decoration, how often it is picked next to the others">Count</th><template v-if="isMonument"><th scope="col">Tiers</th><th scope="col" title="What goes first gets the best places">Goes first</th><th scope="col">Maps from</th></template><th scope="col" class="end" /></tr></thead>
+              <thead><tr><th scope="col">Prefab</th><th scope="col" title="Up to this many of it. In decoration, how often it is picked next to the others">Count</th><template v-if="isMonument"><th scope="col">Tiers</th><th v-if="hasBiomes" scope="col" title="Where it may stand. The biomes of the rule count too">Biomes</th><th scope="col" title="What goes first gets the best places">Goes first</th><th scope="col">Maps from</th></template><th scope="col" class="end" /></tr></thead>
               <tbody>
                 <tr v-for="x in prefabs" :key="x.path" :class="{ changed: x.change, off: x.change?.isOff }">
                   <th scope="row"><label :title="x.path"><input type="checkbox" :checked="!x.change?.isOff" @change="flipPrefab(x.path)" />{{ x.name }}</label></th>
                   <td><input type="number" min="0" :aria-label="`Count of ${x.name}`" :value="x.change?.count ?? x.plain.count" @change="setPrefab(x.path, 'count', Number(($event.target as HTMLInputElement).value))" /></td>
                   <template v-if="isMonument">
                     <td class="tiers"><button v-for="(t, i) in TIER_NAMES" :key="t" type="button" :title="t" :aria-label="`${x.name} in ${t}`" :aria-pressed="((x.change?.tier ?? x.plain.tier) & (1 << i)) !== 0" @click="flipTier(x.path, x.change?.tier ?? x.plain.tier, 1 << i)">{{ i }}</button></td>
+                    <td v-if="hasBiomes" class="biomes"><button v-for="b in BIOMES" :key="b.index" type="button" :title="b.name" :aria-label="`${x.name} in ${b.name}`" :aria-pressed="(biomesOf(x) & (1 << b.index)) !== 0" @click="flipBiome(x, 1 << b.index)"><i :style="{ background: b.color }" /></button></td>
                     <td><select :aria-label="`When ${x.name} is placed`" :value="x.change?.priority ?? x.plain.priority" @change="setPrefab(x.path, 'priority', Number(($event.target as HTMLSelectElement).value))"><option v-for="(p, i) in ['Last', 'Late', 'Normal', 'Early', 'First of all']" :key="p" :value="i">{{ p }}</option></select></td>
                     <td><input type="number" min="0" step="250" :aria-label="`Smallest map for ${x.name}`" :value="x.change?.minWorldSize ?? x.plain.minWorldSize" @change="setPrefab(x.path, 'minWorldSize', Number(($event.target as HTMLInputElement).value))" /></td>
                   </template>
                   <td class="end"><button v-if="x.change" type="button" class="icon back" :title="`Reset ${x.name} to the game’s values`" :aria-label="`Reset ${x.name} to the game’s values`" @click="delete plan.prefabs[x.path]"><RotateCcw :size="12" /></button></td>
                 </tr>
-                <tr v-for="x in ownHere" :key="x.id" class="changed"><th scope="row"><button type="button" class="link" @click="shown = `own:${x.id}`">{{ nameOf(x.prefab) }}</button></th><td>{{ x.count }}</td><td colspan="4">Your own{{ x.replaces ? `, in place of ${readableName(x.replaces)}` : '' }}</td></tr>
+                <tr v-for="x in ownHere" :key="x.id" class="changed"><th scope="row"><button type="button" class="link" @click="shown = `own:${x.id}`">{{ nameOf(x.prefab) }}</button></th><td>{{ x.count }}</td><td colspan="5">Your own{{ x.replaces ? `, in place of ${readableName(x.replaces)}` : '' }}</td></tr>
               </tbody>
             </table>
           </section>
@@ -304,7 +320,7 @@ function reset() {
 .rules {
   display: flex;
   flex-direction: column;
-  width: min(960px, calc(100vw - 24px));
+  width: min(1040px, calc(100vw - 24px));
   height: min(720px, calc(100dvh - 48px));
   margin: auto;
   padding: 0;
@@ -659,6 +675,32 @@ td input[type='number'] {
 .tiers button[aria-pressed='true'] {
   background: var(--picked);
   color: var(--text);
+}
+
+.biomes {
+  white-space: nowrap;
+}
+
+.biomes button {
+  width: 18px;
+  height: 24px;
+  margin-right: 1px;
+  background: var(--well);
+}
+
+.biomes button[aria-pressed='true'] {
+  background: var(--picked);
+}
+
+.biomes i {
+  display: block;
+  width: 10px;
+  height: 10px;
+  margin: auto;
+}
+
+.biomes button:not([aria-pressed='true']) i {
+  opacity: 0.18;
 }
 
 .hint {

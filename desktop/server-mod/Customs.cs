@@ -62,7 +62,8 @@ public static class Customs
 		Places[place.Path] = place;
 	}
 
-	private static T Add<T>(GameObject on, uint id, string name, Vector3 at) where T : PrefabAttribute
+	/// <summary>Gives a prefab something more to go by when Rust looks for a place. Only before Rust has asked for all of that kind.</summary>
+	public static T Add<T>(GameObject on, uint id, string name, Vector3 at) where T : PrefabAttribute
 	{
 		var x = on.AddComponent<T>();
 		x.fullName = x.hierachyName = x.localName = name;

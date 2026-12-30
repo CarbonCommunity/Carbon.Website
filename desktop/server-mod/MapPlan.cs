@@ -20,7 +20,8 @@ public record MapPlan(Dictionary<string, RuleChange> Rules, Dictionary<string, P
 /// <param name="Fields">Numbers by where they are in the rule, like Filter.BiomeType or Side.0.Density.</param>
 public record RuleChange(bool IsOff, Dictionary<string, double> Fields);
 
-public record PrefabChange(bool IsOff, float? Count, int? Tier, int? Priority, int? MinWorldSize);
+/// <param name="Biome">Bits of the biomes it may be in, or -1 for all of them.</param>
+public record PrefabChange(bool IsOff, float? Count, int? Tier, int? Priority, int? MinWorldSize, int? Biome);
 
 /// <summary>A monument that Rust doesn't have. For Rust it is a prefab without anything in it, and what is really there goes into the map in its place.</summary>
 /// <param name="Path">A name of its own in the folder that the rule reads.</param>

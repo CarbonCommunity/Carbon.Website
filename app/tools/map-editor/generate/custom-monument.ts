@@ -91,7 +91,10 @@ export function makeMonument(custom: CustomMonument, prefab: CustomPrefab, rule:
   const sides: Vec3[] = [[0, 0, edge], [edge, 0, 0], [0, 0, -edge], [-edge, 0, 0]]
   const around = Array.from({ length: 8 }, (_, i): Vec3 => [Math.sin((i * Math.PI) / 4) * edge, 0, Math.cos((i * Math.PI) / 4) * edge])
   const folder = Object.entries(rule.folders).find(([, paths]) => custom.replaces && paths.includes(custom.replaces))?.[0] ?? Object.keys(rule.folders)[0] ?? 'monument'
-  const heights = prefab.objects.map((x) => x.position[1])
+  // Only what it is made of goes up or down. Its land, and the roads that come in, stay on the ground. A field that was emptied has no number.
+  const up = Number(custom.height) || 0
+  const objects = up ? prefab.objects.map((x) => ({ ...x, position: [x.position[0], x.position[1] + up, x.position[2]] as Vec3 })) : prefab.objects
+  const heights = objects.map((x) => x.position[1])
   const high = heights.reduce((a, b) => Math.max(a, b), 0) + EDGE
   const low = heights.reduce((a, b) => Math.min(a, b), 0)
   return {
@@ -101,7 +104,7 @@ export function makeMonument(custom: CustomMonument, prefab: CustomPrefab, rule:
     folder,
     stamp,
     bounds: [0, (high + low) / 2, 0, reach, (high - low) / 2, reach],
-    objects: prefab.objects,
+    objects,
     placed: {
       path: `${FOLDER}${folder}/custom_${custom.id}.prefab`.toLowerCase(),
       priority: custom.priority,

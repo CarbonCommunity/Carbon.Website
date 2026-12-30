@@ -3,7 +3,7 @@ import { Trash2 } from '@lucide/vue'
 import { computed } from 'vue'
 import type { WorldRules } from '../../rust-files/world-rules'
 import { reachOf, takesCustoms } from '../generate/custom-monument'
-import { type CustomMonument, keysOf, TIER_NAMES } from '../generate/plan'
+import { type CustomMonument, keysOf, MOST_HEIGHT, TIER_NAMES } from '../generate/plan'
 import { customPrefabs } from '../model/custom-prefabs'
 import { readableName } from '../model/prefabs'
 
@@ -43,6 +43,7 @@ const lands = computed(() => [
     <div v-if="!isAtSea" class="line"><span>Land</span><div class="chips"><button v-for="[id, name, about] in lands" :key="id" type="button" :title="about" :disabled="id === 'saved' && !prefab?.land" :aria-pressed="custom.land === id || (id === 'flat' && custom.land === 'saved' && !prefab?.land)" @click="custom.land = id">{{ name }}</button></div></div>
     <label v-if="custom.land !== 'saved' || !prefab?.land" class="line"><span>Its size</span><input v-model.number="custom.radius" type="number" min="0" step="5" /><i>m from its middle, 0 goes by its objects</i></label>
     <label v-if="!isAtSea && !isAtRoad" class="line"><span>Land may differ by</span><input v-model.number="custom.slack" type="number" min="0.5" step="1" /><i>m, more finds a place more easily</i></label>
+    <label class="line" title="Only the monument itself goes up or down. The land and the roads to it stay where they are"><span>Height</span><input v-model.number="custom.height" type="number" :min="-MOST_HEIGHT" :max="MOST_HEIGHT" step="1" /><i v-if="isAtSea">m above the water, minus is below it</i><i v-else>m above the land, minus is below it</i></label>
     <div v-if="!isAtSea" class="line"><span>Comes in from</span><div class="ways"><label v-for="(x, i) in SIDES" :key="x">{{ x }}<select v-model.number="custom.ways[i]"><option v-for="[id, name] in WAYS" :key="id" :value="id">{{ name }}</option></select></label></div></div>
     <label v-if="!isAtSea" class="line"><span>Nobody can build there</span><input v-model="custom.keepsBuildersOut" type="checkbox" :disabled="custom.land === 'none'" /></label>
     <p v-if="isAtRoad" class="about">A road always goes through it, from north to south unless you pick east and west.</p>

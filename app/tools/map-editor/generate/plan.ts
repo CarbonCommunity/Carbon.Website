@@ -26,6 +26,8 @@ export interface PrefabChange {
   tier?: number
   priority?: number
   minWorldSize?: number
+  /** Bits of the biomes it may be in, whatever its own filters say. -1 is all of them. */
+  biome?: number
 }
 
 /** One of the prefabs somebody saved, as a monument for the generator. */
@@ -50,7 +52,12 @@ export interface CustomMonument {
   /** What comes in from the north, east, south and west: a type of link, or -1. */
   ways: number[]
   keepsBuildersOut: boolean
+  /** Metres from the land, or from the water at sea, to where it stands. Below 0 is under it. */
+  height: number
 }
+
+/** As high as land can be, and as deep. */
+export const MOST_HEIGHT = 500
 
 export const TIER_NAMES = ['Tier 0', 'Tier 1', 'Tier 2']
 export const EVERY_TIER = 7
@@ -84,6 +91,15 @@ function setField(data: any, path: string, value: number) {
   if (on && last in on) on[last] = value
 }
 
+/** The biomes a prefab asks for by itself, next to those of its rule. The Excavator only goes to the arid one. */
+export const biomeOf = ({ filters }: Pick<PlacedPrefab, 'filters'>) => filters.reduce((bits, { filter }) => bits & filter.biome, -1)
+
+/** Other biomes for a prefab. What else its filters ask for stays. The same as `SetBiomes` in `server-mod/Making.cs`. */
+function filtersFor(filters: PlacedPrefab['filters'], biome: number): PlacedPrefab['filters'] {
+  if (filters.some((x) => x.filter.biome !== -1)) return filters.map((x) => (x.filter.biome === -1 ? x : { ...x, filter: { ...x.filter, biome } }))
+  return biome === -1 ? filters : [...filters, { at: [0, 0, 0], filter: { splat: -1, biome, any: -1, all: 0, not: 0 }, checksBlocked: false, radius: 0 }]
+}
+
 const isEmpty = (x: RuleChange) => !x.isOff && !Object.keys(x.fields).length
 
 /** How much is different, for a word about it on a button. */
@@ -93,9 +109,9 @@ export const countChanges = (plan: WorldPlan) =>
 /** The rules with everything in a plan done to them. What was given stays as it is. */
 export function applyPlan({ rules, prefabs }: WorldRules, plan: WorldPlan, customs: MadeMonument[]): WorldRules {
   const nextPrefabs: Record<string, PlacedPrefab> = { ...prefabs }
-  for (const [path, { count, tier, priority, minWorldSize }] of Object.entries(plan.prefabs)) {
+  for (const [path, { count, tier, priority, minWorldSize, biome }] of Object.entries(plan.prefabs)) {
     const old = prefabs[path]
-    if (old) nextPrefabs[path] = { ...old, count: count ?? old.count, tier: tier ?? old.tier, priority: priority ?? old.priority, minWorldSize: minWorldSize ?? old.minWorldSize }
+    if (old) nextPrefabs[path] = { ...old, count: count ?? old.count, tier: tier ?? old.tier, priority: priority ?? old.priority, minWorldSize: minWorldSize ?? old.minWorldSize, filters: biome === undefined ? old.filters : filtersFor(old.filters, biome) }
   }
   for (const x of customs) nextPrefabs[x.placed.path] = x.placed
 
@@ -138,7 +154,7 @@ export function readPlan(value: unknown): WorldPlan {
   if (isRecord(value.prefabs)) {
     for (const [path, x] of Object.entries(value.prefabs)) {
       if (!isRecord(x)) continue
-      const change: PrefabChange = without({ isOff: x.isOff === true || undefined, count: number(x.count), tier: number(x.tier), priority: number(x.priority), minWorldSize: number(x.minWorldSize) })
+      const change: PrefabChange = without({ isOff: x.isOff === true || undefined, count: number(x.count), tier: number(x.tier), priority: number(x.priority), minWorldSize: number(x.minWorldSize), biome: number(x.biome) || undefined })
       if (Object.keys(change).length) plan.prefabs[path] = change
     }
   }
@@ -158,6 +174,7 @@ export function readPlan(value: unknown): WorldPlan {
       land: x.land === 'flat' || x.land === 'none' ? x.land : 'saved',
       ways: Array.isArray(x.ways) && x.ways.length === 4 ? x.ways.map((v: unknown) => number(v) ?? -1) : [-1, -1, -1, -1],
       keepsBuildersOut: x.keepsBuildersOut !== false,
+      height: Math.min(MOST_HEIGHT, Math.max(-MOST_HEIGHT, number(x.height) ?? 0)),
     }))
   }
   plan.tiers = numbers(value.tiers, 3)
