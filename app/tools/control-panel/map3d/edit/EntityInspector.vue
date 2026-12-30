@@ -48,11 +48,13 @@ const states = computed(() => {
 })
 
 const showsFields = ref(false)
-const values = shallowRef<EntityValues | null>(null)
+const values = shallowRef<(EntityValues & { withFields: boolean }) | null>(null)
 const problems = ref(new Map<string, string>())
 const usual = computed(() => values.value?.values.filter((x) => x.part === 'usual' && x.key in VALUE_NAMES) ?? [])
 const fields = computed(() => values.value?.values.filter((x) => x.part !== 'usual') ?? [])
-const isReading = computed(() => showsFields.value && !fields.value.length)
+const isReading = computed(() => showsFields.value && !values.value?.withFields)
+/** The server doesn't give out those of people who play, as they also say who is an admin. */
+const isKept = computed(() => !!about.value?.isPlayer && !fields.value.length)
 
 async function read() {
   const id = one.value
@@ -61,7 +63,7 @@ async function read() {
   const found = await entityValues(props.connection, id, withFields)
   if (one.value !== id || withFields !== showsFields.value) return
   if (!found) return props.editor.forget(id)
-  values.value = found
+  values.value = { ...found, withFields }
 }
 usePoll(read, () => (showsFields.value ? ASK_ALL_EVERY : ASK_EVERY))
 const readNow = () => void read().catch(() => {})
@@ -173,6 +175,7 @@ function setSize(text: string) {
     <button type="button" class="unfold" :aria-expanded="showsFields" @click="showsFields = !showsFields"><span>All fields</span><em v-if="values" translate="no">{{ values.type }}</em><ChevronDown :size="14" /></button>
     <template v-if="showsFields">
       <p v-if="isReading" class="note" role="status">Asking the server</p>
+      <p v-else-if="isKept" class="note">Not shown for players, as these fields also decide who is an admin.</p>
       <FieldList v-else :values="fields" :problems="problems" @change="change" />
     </template>
   </section>
