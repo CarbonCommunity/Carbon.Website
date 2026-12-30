@@ -6,6 +6,9 @@ import { GroundLines } from './ground-lines'
 import type { FlySettings } from './fly-motion'
 import { splitSkin } from '../../../rust-files/skin'
 import { EffectLayer, type PlacedEffect } from './effect-layer'
+import type { ServerConnection } from '../../../server/types'
+import type { EntityEditor } from '../edit/entity-editor'
+import { EntityTool } from '../edit/entity-tool'
 import type { LiveFeed } from '../live/live-feed'
 import { LiveLayer } from '../live/live-layer'
 import { viewpointOf } from '../live/viewpoint'
@@ -63,6 +66,8 @@ export class MapTools {
   private zonesChecked = 0
   /** What is around the camera. */
   readonly finder: Finder
+  /** While somebody edits what is on the server. */
+  edit: EntityTool | null = null
   /** Has a frame around it. */
   private picked: ThingId | null = null
   private readonly pointer = new THREE.Vector2()
@@ -84,7 +89,7 @@ export class MapTools {
   ) {
     scene.terrainOverlay = this.lines
     scene.onFrame = this.update
-    this.navigation = new Navigation(scene, { isViewer: true })
+    this.navigation = new Navigation(scene, { isViewer: true, middle: () => this.edit?.middle() ?? null, rightClick: () => this.edit?.letGo() })
     this.finder = new Finder(scene, () => this)
     const canvas = scene.renderer.domElement
     canvas.addEventListener('pointermove', this.onMove)
@@ -126,6 +131,13 @@ export class MapTools {
     this.live?.dispose()
     this.live = feed && new LiveLayer(this.scene, feed)
     this.bringLive()
+  }
+
+  /** The tools to spawn and move entities, for as long as somebody has them open. */
+  setEditor(editor: EntityEditor | null, connection: () => ServerConnection) {
+    this.edit?.dispose()
+    const { scene, navigation, finder } = this
+    this.edit = editor && new EntityTool({ scene, navigation, editor, connection, parts: () => this, flyTo: (target, reach) => finder.goAround(target, reach, navigation) })
   }
 
   /** The place what is live should be around, for a server that sends so far around it (m). Null while there is no map. */
@@ -171,6 +183,7 @@ export class MapTools {
 
   private readonly update = (seconds: number) => {
     const { scene } = this
+    this.edit?.begin()
     if (scene.loader !== this.loader) this.changeLoader()
     const added = this.placed?.update() ?? []
     if (added.length) {
@@ -178,6 +191,7 @@ export class MapTools {
       this.live?.onPlaced(added)
     }
     this.live?.update(seconds)
+    this.edit?.update()
     this.updateEffects(seconds)
     this.updateDoors(seconds, added)
     this.updateZones()
@@ -211,6 +225,7 @@ export class MapTools {
 
   private clear() {
     this.live?.setFiles(null)
+    this.edit?.dropModels()
     this.doors?.dispose()
     this.zones?.dispose()
     this.zoning = null
@@ -307,6 +322,8 @@ export class MapTools {
   }
 
   dispose() {
+    this.edit?.dispose()
+    this.edit = null
     this.showLive(null)
     this.clear()
     this.navigation.dispose()

@@ -89,7 +89,13 @@
     "Shift R",
     "Tab",
     "Esc",
-    "Shift"
+    "Shift",
+    "End",
+    "Ctrl D",
+    "Del",
+    "Ctrl Z, Ctrl Y",
+    "Ctrl",
+    "Ctrl Z"
   ],
   "app/tools/control-panel/map3d/live/bullets.ts": [
     "Bullets"

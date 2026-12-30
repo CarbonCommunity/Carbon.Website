@@ -29,6 +29,10 @@ export class BinaryReader implements Reader {
     return this.view.getUint8(this.take(1)) !== 0
   }
 
+  uint8() {
+    return this.view.getUint8(this.take(1))
+  }
+
   int32() {
     return this.view.getInt32(this.take(4), true)
   }
@@ -85,6 +89,11 @@ export class BinaryWriter implements Writer {
   bool(value: boolean) {
     const at = this.grow(1)
     this.view.setUint8(at, value ? 1 : 0)
+  }
+
+  uint8(value: number) {
+    const at = this.grow(1)
+    this.view.setUint8(at, value)
   }
 
   int32(value: number) {

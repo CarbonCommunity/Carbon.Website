@@ -23,6 +23,7 @@ import { LivePeople } from './people'
 import { Poses } from './poses'
 import { EntityStates } from './states'
 import { LiveStills } from './stills'
+import type { Place } from './track'
 
 /** Who draws something. 'map': the map has it already. */
 type Drawer = 'person' | 'animal' | 'mover' | 'door' | 'still' | 'map'
@@ -49,6 +50,8 @@ const SOLID_EVERY = 1200
 const FLAME_EVERY = 110
 const MOST_FIRES = 40
 const FIRE_RANGE = 200
+/** The server had what was moved here for this long and says something else: then that counts (ms). */
+const HELD_FOR = 1500
 /** Puffs of what is destroyed are as large as it is, up to this (m). */
 const LARGEST_PUFF = 3
 
@@ -90,6 +93,8 @@ export class LiveLayer {
   private readonly swinging = new Set<number>()
   /** What moved since the last frame, and wasn't on its way before. */
   private readonly woken = new Set<number>()
+  /** What somebody moves in this page. `given` is the scale the server says, and `until` when it is let go of at the latest. */
+  private readonly held = new Map<number, { scale: number; given: number; until: number }>()
   private settled = 0
   private flamed = 0
   private solid = { version: 0, at: 0 }
@@ -200,12 +205,64 @@ export class LiveLayer {
     return this.poses.at(id, this.clock.time)
   }
 
+  /** Which way a person looks (degrees), as they don't turn with their place. Null for everything else. */
+  yawOf(id: number) {
+    return this.feed.entities.get(id)?.person ? (this.poses.gazeOf(id, this.clock.time)?.yaw ?? 0) : null
+  }
+
+  /** Whether the picture of the map has it, and not only what is drawn for what moves. */
+  isStill(id: number) {
+    const thing = this.things.get(id)
+    return thing?.drawer === 'map' || (thing?.drawer === 'still' && !this.movers.has(id) && !this.boxes[0].has(id))
+  }
+
+  /** It is drawn by itself, and gone from the picture of the map or about to be. */
+  isLifted(id: number) {
+    return this.things.get(id)?.drawer !== 'still' && !this.stills.has(id)
+  }
+
+  /** Somebody here has it, or just did. */
+  isHeld(id: number) {
+    return this.held.has(id)
+  }
+
+  /** While somebody moves something with the tools it is where they have it, however late the server is. */
+  hold(id: number, place: Place, scale: number, yaw: number | null) {
+    const entity = this.things.get(id)?.entity
+    if (!entity) return
+    const held = this.held.get(id)
+    this.held.set(id, { scale, given: held?.given ?? entity.scale, until: Infinity })
+    entity.scale = scale
+    this.poses.hold(id, place, yaw, performance.now())
+    this.wake(id)
+  }
+
+  /** It stays there until the server says the same, or doesn't for a while. */
+  release(ids: Iterable<number>) {
+    for (const id of ids) {
+      const held = this.held.get(id)
+      if (!held) continue
+      held.until = performance.now() + HELD_FOR
+      this.poses.countNews(id)
+    }
+  }
+
+  private letGoOfHeld(now: number) {
+    for (const [id, { scale, given, until }] of this.held) {
+      if (until === Infinity || (now < until && !(this.poses.hasArrived(id) && Math.abs(scale - given) < 0.005))) continue
+      this.held.delete(id)
+      this.things.get(id)!.entity.scale = given
+      this.poses.letGo(id, now)
+      this.wake(id)
+    }
+  }
+
   // What the feed tells. Nothing is drawn before the next frame.
 
   private readonly startOver = () => {
     for (const thing of this.things.values()) this.doors?.drop(thing.entity.id)
     this.things.clear()
-    for (const x of [this.waiting, this.swinging, this.woken]) x.clear()
+    for (const x of [this.waiting, this.swinging, this.woken, this.held]) x.clear()
     this.poses.clear()
     this.stills.startOver()
     this.movers.clear()
@@ -225,6 +282,11 @@ export class LiveLayer {
   }
 
   private readonly change = (entity: LiveEntity) => {
+    const held = this.held.get(entity.id)
+    if (held) {
+      held.given = entity.scale
+      entity.scale = held.scale
+    }
     if (this.poses.put(entity, this.clock.stamp(), this.clock.interval)) this.wake(entity.id)
     this.waiting.add(entity.id)
     this.swinging.add(entity.id)
@@ -260,9 +322,10 @@ export class LiveLayer {
     this.things.delete(id)
     this.poses.delete(id)
     for (const child of this.poses.childrenOf(id)) this.waiting.add(child)
-    for (const x of [this.waiting, this.swinging, this.woken]) x.delete(id)
+    for (const x of [this.waiting, this.swinging, this.woken, this.held]) x.delete(id)
     for (const x of [this.stills, this.movers, this.animals, this.people, this.doors]) x?.drop(id)
     if (thing.key === null) return
+    this.onMap?.free(thing.key)
     // The map goes on showing what only went out of sight.
     if (isGoneForGood) this.onMap?.hide(thing.key)
     else this.onMap?.show(thing.key)
@@ -339,6 +402,7 @@ export class LiveLayer {
     const { camera, field } = scene
     const time = clock.step(seconds)
     const now = performance.now()
+    this.letGoOfHeld(now)
     for (const id of this.woken) this.waiting.add(id)
     this.woken.clear()
     if (now - this.settled > SETTLE_EVERY) {

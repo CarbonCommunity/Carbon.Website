@@ -6,6 +6,7 @@ import type { PrefabSet } from '../../control-panel/map3d/world/map-data'
 import type { MapDocument } from '../model/document'
 import { EffectLayer, type PlacedEffect } from '../../control-panel/map3d/render/effect-layer'
 import type { GrowthLayer } from './growth-layer'
+import { missOf } from './ray-parts'
 import type { SpawnLayer } from './spawn-layer'
 import type { Vec3 } from '../format/world-file'
 import type { MapObject } from '../model/objects'
@@ -648,28 +649,4 @@ export class ObjectLayer {
     this.marks?.dispose()
     this.markers.removeFromParent()
   }
-}
-
-/** How far the nearest place the ray goes through the parts is from the point, in metres. */
-function missOf(ray: THREE.Ray, parts: { matrix: THREE.Matrix4; mesh: { positions: Float32Array; indices: Uint16Array | Uint32Array; boundsCenter: number[]; boundsExtent: number[] } }[], matrix: THREE.Matrix4, point: THREE.Vector3) {
-  let best = Infinity
-  const inverse = new THREE.Matrix4()
-  const own = new THREE.Ray()
-  const box = new THREE.Box3()
-  const center = new THREE.Vector3()
-  const [a, b, c] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()]
-  const hit = new THREE.Vector3()
-  for (const { matrix: part, mesh } of parts) {
-    own.copy(ray).applyMatrix4(inverse.copy(part).invert())
-    box.setFromCenterAndSize(center.fromArray(mesh.boundsCenter), a.fromArray(mesh.boundsExtent).multiplyScalar(2)).expandByScalar(0.02)
-    if (!own.intersectsBox(box)) continue
-    const { positions, indices } = mesh
-    for (let i = 0; i < indices.length; i += 3) {
-      a.fromArray(positions, indices[i] * 3)
-      b.fromArray(positions, indices[i + 1] * 3)
-      c.fromArray(positions, indices[i + 2] * 3)
-      if (own.intersectTriangle(a, b, c, false, hit)) best = Math.min(best, hit.applyMatrix4(part).applyMatrix4(matrix).distanceTo(point))
-    }
-  }
-  return best
 }

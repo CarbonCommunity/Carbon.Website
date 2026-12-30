@@ -47,6 +47,11 @@ export class PlacedPrefabs {
     return this.byPath.get(path) ?? []
   }
 
+  /** How many there are of all prefabs. */
+  get size() {
+    return this.count
+  }
+
   has(key: number) {
     return key < this.count
   }

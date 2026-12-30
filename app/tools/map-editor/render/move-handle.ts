@@ -246,6 +246,8 @@ export class MoveHandle {
     this.scope.stop()
     this.readout.dispose()
     this.gizmo.detach()
+    this.gizmo.getHelper().removeFromParent()
+    this.object.removeFromParent()
     this.gizmo.dispose()
   }
 }

@@ -7,7 +7,7 @@ import { skyAt } from './places'
 import { ServerClock } from './server-clock'
 
 /** What the account may ask for. Anything not listed counts as allowed. */
-export type MapPermissions = Partial<Record<'map_view' | 'map_terrain' | 'map_data' | 'map_entities' | 'entities_view', boolean>>
+export type MapPermissions = Partial<Record<'map_view' | 'map_terrain' | 'map_data' | 'map_entities' | 'entities_view' | 'entities_edit', boolean>>
 
 export type WorldStep = 'world' | 'heights' | 'ground' | 'ready'
 

@@ -14,6 +14,18 @@ export const MOUSE_KEYS: KeyGroup[] = [
   ] },
 ]
 
+/** Only for those who may change entities. */
+export const EDIT_KEYS: KeyGroup = { name: 'Editing entities', note: 'While you edit, the letters pick tools. Hold the right button to fly.', keys: [
+  ['T', 'Start and stop'], ['O', 'Everything the server can spawn'], ['Click', 'Select. Shift adds, Ctrl adds and takes out, again takes what is behind'], ['Drag', 'Select all in a box'], ['W E R', 'Move, turn, scale'], ['Shift + arrows', 'Pull out a copy'], ['Ctrl while moving', 'To the surface under the pointer. Shift tilts it too'], ['0 to 9 while moving', 'Type how far'], ['N', 'Snap to even steps'], ['J', 'Snap to objects'], ['Z, X', 'Where the arrows are, and which way they point'], ['Ctrl + arrows, Page up and down', 'Move by a step'], ['End', 'To the ground'], ['Ctrl D', 'Duplicate'], ['Del', 'Remove'], ['Ctrl Z, Ctrl Y', 'Undo, redo'], ['F', 'Look at it'], ['Shift + wheel', 'Turn what you are about to spawn'], ['Esc, right button', 'Let go of it'],
+] }
+
+/** The same while somebody edits. */
+export function editHints(isPlacing: boolean, hasSelection: boolean): [string, string][] {
+  if (isPlacing) return [['Click', 'spawn it'], ['Click + drag', 'say which way it faces'], ['Shift + wheel', 'turn'], ['N', 'snap'], ['J', 'snap to objects'], ['Esc', 'done']]
+  if (hasSelection) return [['W E R', 'move, turn, scale'], ['Shift + arrows', 'copy'], ['Ctrl', 'to the surface'], ['Del', 'remove'], ['Ctrl Z', 'undo'], ['F', 'look at it'], ['Right button', 'look around and fly']]
+  return [['Click', 'select'], ['Drag', 'select all in a box'], ['O', 'spawn'], ['Right button', 'look around and fly'], ['Middle button', 'move the view'], ['T', 'stop editing']]
+}
+
 export const TOUCH_KEYS: KeyGroup[] = [{ name: 'Looking around', keys: [['One finger', 'Move the map'], ['Pinch', 'Zoom'], ['Twist', 'Turn']] }]
 
 /** What the mouse and the keys do right now, for the line at the bottom. */

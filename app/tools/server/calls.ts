@@ -2,13 +2,13 @@ import type { Reader, ServerConnection, Writer } from './types'
 
 /** Every call Carbon's panel answers, with the shape of what comes back. */
 
-function list<T>(reader: Reader, read: (reader: Reader) => T): T[] {
+export function list<T>(reader: Reader, read: (reader: Reader) => T): T[] {
   const length = reader.int32()
   if (length < 0 || length > reader.remaining) throw new RangeError('The message has a list that can’t be right')
   return Array.from({ length }, () => read(reader))
 }
 
-const strings = (reader: Reader) => list(reader, (r) => r.string())
+export const strings = (reader: Reader) => list(reader, (r) => r.string())
 
 // ---------- Account ----------
 

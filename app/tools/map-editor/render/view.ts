@@ -40,7 +40,7 @@ import { LandMemory, moveRoadbed } from '../terrain/roadbed-move'
 import { shaping } from '../check/footing'
 import { fitsLand, guessUnder, laidUnder, LandTrial, layLand, onlyParts, partsIn, type Standing } from '../terrain/monument-land'
 import { MONUMENT, type MonumentSeat, seatHeight, seatOf } from '../terrain/monument-seat'
-import { type Boxed, snapBox, snapTo } from './box-snap'
+import { type Boxed, lineUp, snapBox, snapTo } from './box-snap'
 import { type Mark, Outlines } from './outline'
 import { BrushTool } from './brush-tool'
 import { Crowd } from './crowd'
@@ -1376,27 +1376,10 @@ export class EditorView {
     if (editor.bases.isBase(custom)) return { at: [at[0], editor.bases.heightAt(custom, this.document!, at, turn, this.size), at[2]], turn, isOnGround: false }
     const box = path && editor.snap.toObjects ? this.shapes?.peek(path)?.box : null
     if (!box) return { at, turn, isOnGround }
-    // As it stands next to others, it looks the way they do.
     const reach = this.snapReach(at)
     const others = this.boxesNear(at, NEAREST + box.getSize(new THREE.Vector3()).length() / 2, NONE)
-    let closest: Boxed | null = null
-    let least = Infinity
-    const here = new THREE.Vector3(at[0], at[1], at[2])
-    const inside = new THREE.Vector3()
-    for (const other of others) {
-      const far = other.box.distanceToPoint(inside.copy(here).applyMatrix4(new THREE.Matrix4().copy(other.matrix).invert()))
-      if (far >= least) continue
-      least = far
-      closest = other
-    }
-    if (!closest) return { at, turn, isOnGround }
-    const yaw = Math.atan2(closest.matrix.elements[8], closest.matrix.elements[10]) * THREE.MathUtils.RAD2DEG
-    const straight = (this.anchor?.facing ?? editor.place.turn) - yaw
-    const own = yaw + Math.round(straight / 90) * 90
-    const position: Vec3 = [at[0], at[1] + editor.place.offset, at[2]]
-    const matrix = matrixOf({ position, rotation: [0, own, 0], scale: [this.size, this.size, this.size] })
-    const by = snapTo({ matrix, box: snapBox(path, box) }, others, reach)
-    return by ? { at: [at[0] + by.x, at[1] + by.y, at[2] + by.z], turn: own, isOnGround: false } : { at, turn, isOnGround }
+    const next = lineUp({ at: new THREE.Vector3(at[0], at[1] + editor.place.offset, at[2]), turn: this.anchor?.facing ?? editor.place.turn, scale: this.size, box: snapBox(path, box) }, others, reach)
+    return next ? { at: [at[0] + next.by.x, at[1] + next.by.y, at[2] + next.by.z], turn: next.turn, isOnGround: false } : { at, turn, isOnGround }
   }
 
   /** How close is close enough to snap to: about the same on screen from near and far. */
