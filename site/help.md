@@ -1,9 +1,10 @@
 ---
-title: Get help
+title: Help
 description: How to ask for help with Carbon so that you get an answer, and where to ask.
+keywords: Get help
 ---
 
-# Get help
+# Help
 
 People answer in their free time, and they answer what they can understand. Fill this in and paste the result into the [Carbon Discord](https://discord.gg/carbonmod).
 
@@ -13,7 +14,7 @@ Nothing you type here is sent anywhere.
 
 ## Where to look first
 
-- [Fix a problem](/owners/troubleshooting) has the common messages and what to do about them.
+- [Troubleshooting](/owners/troubleshooting) has the common messages and what to do about them.
 - Press <kbd>Ctrl</kbd> <kbd>K</kbd> and search this site for the error, a command or a hook.
 - If one plugin misbehaves and the rest is fine, ask its author. The page you got it from usually has a support tab.
 

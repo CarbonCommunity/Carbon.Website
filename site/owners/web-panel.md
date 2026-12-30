@@ -1,9 +1,10 @@
 ---
-title: Manage it from a browser
+title: Control Panel
 description: Turn on Carbon's browser panel, connect to it safely and give each person on your team their own access.
+keywords: Manage it from a browser
 ---
 
-# Manage it from a browser
+# Control Panel
 
 Console, chat, players, plugins and a map of your server, from any browser. The server part comes with every edition of Carbon and is switched off until you turn it on.
 

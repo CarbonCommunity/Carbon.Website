@@ -74,4 +74,4 @@ tools\build\win\build.bat Debug auto auto -ferrite
 tools\build\win\test_server.bat -ferrite
 ```
 
-Rust's Ferrite files have to be there first. `tools\build\win\update.bat` gets them along with the Unity ones. [Build from source](/devs/internals/building) has the rest, and [docs/FERRITE.md](https://github.com/CarbonCommunity/Carbon/blob/main/docs/FERRITE.md) in the repository goes deeper.
+Rust's Ferrite files have to be there first. `tools\build\win\update.bat` gets them along with the Unity ones. [Building](/devs/internals/building) has the rest, and [docs/FERRITE.md](https://github.com/CarbonCommunity/Carbon/blob/main/docs/FERRITE.md) in the repository goes deeper.

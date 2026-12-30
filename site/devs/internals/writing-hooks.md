@@ -1,13 +1,14 @@
 ---
-title: Add a hook to Carbon
+title: Adding hooks
 description: Write a hook class, get its number, test it on a local server and send it in.
+keywords: Add a hook to Carbon
 ---
 
-# Add a hook to Carbon
+# Adding hooks
 
 A hook is one C# file with a Harmony patch and a few attributes. If you only need it in your own plugin, a [Harmony patch in the plugin](/devs/harmony) is less work. Add it to Carbon when other plugins would want it too.
 
-You need a copy of the repository that builds. See [Build from source](/devs/internals/building).
+You need a copy of the repository that builds. See [Building](/devs/internals/building).
 
 ## A complete hook
 

@@ -1,9 +1,10 @@
 ---
-title: Compiler and references
+title: Compiler
 description: What C# you can use in a plugin, how to use another DLL or plugin, and how to compile code for some servers only.
+keywords: Compiler and references
 ---
 
-# Compiler and references
+# Compiler
 
 Carbon compiles your plugin on the server with the newest C# its compiler knows. Preview features and `unsafe` are on, so you don't need a build step or a project setting.
 
@@ -120,8 +121,15 @@ This one blocks `/duel` while `PVE` is set. Reload the plugin after you add or r
 
 ## When it doesn't compile
 
-The console shows the error with its line. Saving a file unloads the old version before the new one compiles, so the plugin is off until you fix it. Try big changes on a test server first. Only the first error of each kind is printed, so fix it and save again to see if there is more.
+The console shows the error with its line. Only the first error of each kind is printed, so fix it and save again to see if there is more.
+
+The old version keeps running until the new one has compiled, so a typo doesn't take your plugin down. Two things to know:
+
+- After a restart there is no old version. The plugin is then off until its file compiles.
+- Code that compiles can still fail when it runs, and by then the old version is gone. Try big changes on a test server first.
+
+If you'd rather have the plugin stop when its file doesn't compile, type `c.unloadonfailure 1`.
 
 To check a folder of plugins without running them, set `CompileTestMode` to `true` under `Compiler` in `carbon/config.json`. It is `false` by default.
 
-Where the file goes after you save it is in [How plugins compile](/devs/internals/compilation).
+Where the file goes after you save it is in [Compilation](/devs/internals/compilation).

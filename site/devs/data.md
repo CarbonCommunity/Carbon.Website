@@ -116,7 +116,7 @@ public class Visits : VanillaPlugin
 }
 ```
 
-This writes `carbon/data/Visits.json`. The Oxide data library isn't part of Carbon Vanilla, and neither is the hook for the server's own save, so the plugin saves every five minutes and when it unloads. To save when the server shuts down as well, see [Clean shutdown](/devs/shutdown).
+This writes `carbon/data/Visits.json`. The Oxide data library isn't part of Carbon Vanilla, and neither is the hook for the server's own save, so the plugin saves every five minutes and when it unloads. To save when the server shuts down as well, see [Shutdown](/devs/shutdown).
 
 </For>
 

@@ -13,6 +13,8 @@ export interface Frontmatter {
   layout?: 'doc' | 'wide' | 'page' | 'landing' | 'app' | 'home' | 'missing'
   /** Address of the picture that links to the page show, 1200 by 630. The others have public/social.png. */
   image?: string
+  /** What people may type into the search when the title is shorter than what they look for */
+  keywords?: string
   /** false keeps the page out of the search */
   search?: boolean
   /** Where "Change this page" leads, for pages made from Carbon's source */

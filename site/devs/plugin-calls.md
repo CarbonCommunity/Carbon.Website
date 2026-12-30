@@ -1,9 +1,10 @@
 ---
-title: Talk to other plugins
+title: Plugin calls
 description: Call a method of another plugin, let others call yours, and depend on a plugin.
+keywords: Talk to other plugins
 ---
 
-# Talk to other plugins
+# Plugin calls
 
 Declare a field with the other plugin's name and call its methods by name:
 

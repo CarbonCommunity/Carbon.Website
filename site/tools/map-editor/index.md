@@ -31,7 +31,7 @@ Pick the **Weather** under **View**, next to the time of day: overcast, rain, a 
 
 Select a crate, a vending machine or anything with sockets to see what it holds, sells or is wired to, and change it right there. It starts with what the game puts in it. To get at one thing in a group, double click it.
 
-On a Carbon server, a map can also bring its own route for the cargo ship, places for Bradleys to patrol, wires between switches, doors and lights, loot, shops, and points where players start. [Use your own map](/owners/custom-maps) says how to load it.
+On a Carbon server, a map can also bring its own route for the cargo ship, places for Bradleys to patrol, wires between switches, doors and lights, loot, shops, and points where players start. [Custom maps](/owners/custom-maps) says how to load it.
 
 Your maps stay on your computer. Nothing is uploaded.
 
@@ -213,7 +213,7 @@ You see it on the map right away. Neon signs that go through several pictures ha
 
 The pictures are saved in the map file, in the size the game has for each sign, so nothing has to be uploaded anywhere else. The same picture on many signs of one size is only in there once. Turn on **Locked** if players shouldn't paint over it.
 
-This needs a Carbon server. [Use your own map](/owners/custom-maps#what-carbon-adds) says which builds of Carbon have it.
+This needs a Carbon server. [Custom maps](/owners/custom-maps#what-carbon-adds) says which builds of Carbon have it.
 
 ## Use it without internet
 

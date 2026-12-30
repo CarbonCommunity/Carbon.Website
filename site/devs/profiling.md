@@ -1,9 +1,10 @@
 ---
-title: Debug and profile
+title: Debugging
 description: Find the slow method in your plugin, watch its hooks, test it and step through it.
+keywords: Debug and profile
 ---
 
-# Debug and profile
+# Debugging
 
 Your plugin is slow and you want to know where. Record it for 30 seconds:
 

@@ -249,5 +249,11 @@
   ],
   "desktop/src/steam.ts": [
     "Steam answered {status}"
+  ],
+  "app/three/Restart.vue": [
+    "(prefers-reduced-motion: reduce)"
+  ],
+  "app/three/Tour.vue": [
+    "(prefers-reduced-motion: reduce)"
   ]
 }

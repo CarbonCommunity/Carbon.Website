@@ -1,9 +1,10 @@
 ---
-title: How Carbon boots
+title: Startup
 description: Every step from starting the Rust server to a running plugin, with the source and the console output of each.
+keywords: How Carbon boots
 ---
 
-# How Carbon boots
+# Startup
 
 Nine steps sit between starting the server and your plugin's `OnServerInitialized`. Pick one to see what it does and what it prints.
 

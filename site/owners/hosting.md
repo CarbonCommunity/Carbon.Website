@@ -1,9 +1,10 @@
 ---
-title: Hosting and Linux
+title: Hosting
 description: Get Carbon onto a rented server, LinuxGSM, Pterodactyl, Docker or your own Linux start script, and move its folders.
+keywords: Hosting and Linux
 ---
 
-# Hosting and Linux
+# Hosting
 
 Carbon runs wherever you can put files next to `RustDedicated` and, on Linux, have a say in how it starts. Find your setup below.
 
@@ -14,7 +15,7 @@ Carbon runs wherever you can put files next to `RustDedicated` and, on Linux, ha
 | LinuxGSM | [`./rustserver mods-install`](#linuxgsm) |
 | Pterodactyl or Pelican | [Set the framework to `carbon`](#pterodactyl-and-pelican) |
 | Your own Linux script, systemd or Docker | [Add one line](#keep-your-own-linux-start-script) |
-| Your own Windows or Linux machine, nothing special | [Install Carbon](/owners/install) |
+| Your own Windows or Linux machine, nothing special | [Installation](/owners/install) |
 
 ## A rented server with a panel
 

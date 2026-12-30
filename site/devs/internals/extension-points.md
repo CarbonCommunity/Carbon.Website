@@ -15,7 +15,7 @@ The Oxide package adds a whole plugin API to Carbon without a single special cas
 | Implements | [`ICarbonExtension`](/api/carbon-icarbonextension) | [`IModulePackage`](/api/carbon-imodulepackage) | [`ICarbonComponent`](/api/carbon-icarboncomponent) |
 | Loads | After Carbon has started | With the module system | Before `Carbon.dll` |
 | Good for | A library that plugins use | A feature that owners switch on and configure | Changing how Carbon itself works |
-| Guide | [Extensions](/devs/extensions) | [Write a module](/devs/writing-modules) | This page |
+| Guide | [Extensions](/devs/extensions) | [Writing modules](/devs/writing-modules) | This page |
 
 Use a package only if you need to be there early. By the time an extension loads, Carbon's startup events have already fired and the libraries are set up.
 
@@ -297,4 +297,4 @@ Carbon Vanilla has no Oxide types at all. A plugin that should run there derives
 | `using Oxide.Game.Rust.Cui;` | `using Carbon.Components;` |
 | `permission`, `lang`, `Config`, data files | Your own code. `AccessControl.Current` connects a permission system to modules and `[Access]` commands |
 
-[Carbon or Vanilla plugin?](/devs/editions) helps you choose.
+[Editions](/devs/editions) helps you choose.

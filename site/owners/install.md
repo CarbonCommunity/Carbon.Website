@@ -1,9 +1,10 @@
 ---
-title: Install Carbon
+title: Installation
 description: Put Carbon on a Rust server on Windows or Linux, check that it runs and make yourself an owner.
+keywords: Install Carbon
 ---
 
-# Install Carbon
+# Installation
 
 Unpack one archive into the folder of your Rust server and start it. It takes about five minutes, and your map and players stay as they are.
 
@@ -68,7 +69,7 @@ C:\steamcmd\steamcmd.exe +force_install_dir C:\rustserver +login anonymous +app_
 
 </For>
 
-If Oxide is on this server, read [Move from Oxide](/owners/from-oxide) now. The order matters there.
+If Oxide is on this server, read [From Oxide](/owners/from-oxide) now. The order matters there.
 
 ### Download Carbon
 
@@ -212,7 +213,7 @@ Look for the file `carbon/logs/Carbon.Preloader.log` in the server folder.
 
 </For>
 
-**It is there.** Then Carbon started and something stopped it. The last lines of the console say what. Paste them into [Fix a problem](/owners/troubleshooting).
+**It is there.** Then Carbon started and something stopped it. The last lines of the console say what. Paste them into [Troubleshooting](/owners/troubleshooting).
 
 ## Make a start script
 

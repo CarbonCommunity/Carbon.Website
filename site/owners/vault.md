@@ -1,9 +1,10 @@
 ---
-title: Keep keys in the vault
+title: Vault
 description: Store webhooks, passwords and API keys encrypted, so that you can share a config file without giving them away.
+keywords: Keep keys in the vault
 ---
 
-# Keep keys in the vault
+# Vault
 
 Put a secret in the vault once, and write a placeholder in the config. You can then post that config when you ask for help, or show it on stream.
 

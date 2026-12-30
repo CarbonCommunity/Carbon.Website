@@ -1,9 +1,10 @@
 ---
-title: Find what causes lag
+title: Performance
 description: Find the plugin that slows your server down, in about two minutes, with Carbon's own profiler.
+keywords: Find what causes lag
 ---
 
-# Find what causes lag
+# Performance
 
 You need two minutes and the server console. First look who is suspicious, then record that plugin and read off which part of it is slow.
 

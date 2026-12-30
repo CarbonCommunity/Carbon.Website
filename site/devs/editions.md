@@ -1,9 +1,10 @@
 ---
-title: Carbon or Vanilla plugin?
+title: Editions
 description: Which base class to pick, what each one gives you, and what replaces Oxide's helpers on Carbon Vanilla.
+keywords: Carbon or Vanilla plugin?
 ---
 
-# Carbon or Vanilla plugin?
+# Editions
 
 Use `CarbonPlugin` if you want permissions, config files and all hooks. Use `VanillaPlugin` if the plugin should run on every edition of Carbon.
 

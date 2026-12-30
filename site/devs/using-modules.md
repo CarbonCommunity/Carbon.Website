@@ -1,9 +1,10 @@
 ---
-title: Use modules in a plugin
+title: Using modules
 description: Ask a player for input, let them pick a color or a date, and show your own images with Carbon's built-in modules.
+keywords: Use modules in a plugin
 ---
 
-# Use modules in a plugin
+# Using modules
 
 Carbon has ready-made windows your plugin can open: a form, a color picker, a date picker and a file browser. It also stores images for your interfaces. They are there in every edition and always on.
 

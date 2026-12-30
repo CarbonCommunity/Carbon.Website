@@ -81,4 +81,4 @@ Carbon reloads the plugin with tracking, records it for 30 seconds and reloads i
 
 To check a fix, record before and after it for the same length and drop both files here together. The older file counts as the one before.
 
-More about lag on a server is in [Find what causes lag](/owners/performance). For your own plugins, see [Debug and profile](/devs/profiling).
+More about lag on a server is in [Performance](/owners/performance). For your own plugins, see [Debugging](/devs/profiling).

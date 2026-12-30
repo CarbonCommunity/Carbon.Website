@@ -1,9 +1,10 @@
 ---
-title: From source to plugin
+title: Compilation
 description: What Carbon does between you saving a .cs file and the plugin running, and what it adds to your code.
+keywords: From source to plugin
 ---
 
-# From source to plugin
+# Compilation
 
 You save `Armchair.cs`. A moment later the console prints `Loaded plugin Armchair v1.0.0 by You [198ms]`. This is everything that happened in between.
 
@@ -11,30 +12,41 @@ You save `Armchair.cs`. A moment later the console prints `Loaded plugin Armchai
 
 | Step | What happens | Code |
 | --- | --- | --- |
-| 1. Notice | A file watcher puts the path in a queue. It runs on another thread, so it does nothing else | [PluginSource.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/PluginSource.cs#L131) |
-| 2. Collect | Five times a second the main thread empties the queue and unloads the old version of each plugin in it. Saving twice quickly gives one compile | [PluginSource.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/PluginSource.cs#L147) |
-| 3. Read | The file is read, along with its `// Reference:` and `// Requires:` lines. If another program still has it open, Carbon tries again | [ScriptLoader.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/ScriptLoader.cs#L159) |
-| 4. Compile | Roslyn turns the source into an assembly in memory. No DLL is written to disk | [ScriptCompilationThread.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/ScriptCompilationThread.cs#L517) |
-| 5. Start | The new version is created and set up | [ModLoader.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Modding/ModLoader.cs#L255) |
+| 1. Notice | A file watcher puts the path in a queue. It runs on another thread, so it does nothing else | [PluginSource.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/PluginSource.cs#L130) |
+| 2. Collect | Five times a second the main thread empties the queue. Saving twice quickly gives one compile | [PluginSource.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/PluginSource.cs#L146) |
+| 3. Read | The file is read, along with its `// Reference:` and `// Requires:` lines. If another program still has it open, Carbon tries again | [ScriptLoader.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/ScriptLoader.cs#L255) |
+| 4. Compile | Roslyn turns the source into an assembly. Carbon loads it from memory and keeps a copy for the next start | [ScriptCompilationThread.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/ScriptCompilationThread.cs#L520) |
+| 5. Swap | The old version is unloaded. The new one is created and set up | [ScriptLoader.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/ScriptLoader.cs#L540) |
 
-The old version unloads in step 2, before the new one is compiled. If your change doesn't compile, the plugin is off until you fix it.
+The old version runs until step 5. If your change doesn't compile, it never gets there and the old version stays. `c.unloadonfailure 1` stops it in that case.
 
-Step 4 runs on the main thread while the server starts, because nobody is playing yet and the order is easier to follow. Once the server is up it moves to a background thread:
+Step 4 runs on threads of its own, so players on the server don't notice it. Up to four plugins compile at once:
 
-<!-- excerpt: src/Carbon.Components/Carbon.Common/src/Base/BaseThreadedJob.cs -->
+<!-- excerpt: src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/CompilerThreads.cs -->
 ```cs
-if (Community.IsServerInitialized)
-{
-	cancellationToken = new CancellationTokenSource();
-	_task = Task.Factory.StartNew(Run, cancellationToken.Token);
-}
-else
-{
-	Run();
-}
+private static readonly int MaxThreads = Math.Min(Environment.ProcessorCount, 4);
 ```
 
-[BaseThreadedJob.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Base/BaseThreadedJob.cs#L45)
+[CompilerThreads.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/CompilerThreads.cs#L12)
+
+Step 5 is always on the main thread, one plugin after another. While the server starts, plugins load in the same order every time, no matter which one compiled first. Only a plugin that waits for one it `// Requires:` lets others pass.
+
+## When the server starts
+
+Carbon keeps every compiled plugin in `carbon/cache/compiler`. At the next start it takes the copy from there and compiles only what has no copy that fits:
+
+<!-- excerpt: src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/ScriptCompilationThread.cs -->
+```cs
+if (!_isBoot || !CompiledPlugins.TryRead(name, key, this, out var assembly))
+{
+	assembly = Compile(conditionals);
+```
+
+[ScriptCompilationThread.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/ScriptCompilationThread.cs#L553)
+
+`key` stands for everything the result depends on: the source, the symbols, the references, and the versions of Rust and Carbon. If one of them changes, the plugin compiles again. That's why the first start after a Rust update takes longer.
+
+To compile everything on every start, set `CacheCompiledPlugins` to `false` under `Compiler` in `carbon/config.json`.
 
 ## What Carbon adds to your code
 
@@ -109,11 +121,11 @@ The language version is C# preview, `unsafe` code is allowed, and the build is o
 | `MODIFIERS_PATCHED` | A [modifier](/devs/modifiers) file with the plugin's name was applied |
 | Your own | Listed in `Compiler.ConditionalCompilationSymbols` in [config.json](/owners/config) |
 
-**References** are the game's assemblies, the libraries Carbon ships, and every package, module and extension. For anything else write `// Reference: Name` at the top. Carbon looks in `carbon/extensions`, then `carbon/managed/lib`, then the game's own folder, and prints ` Couldn't find reference 'Name' for 'Armchair'` if it's in none of them. [Compiler options](/devs/compiler) covers this from a plugin's side.
+**References** are the game's assemblies, the libraries Carbon ships, and every package, module and extension. For anything else write `// Reference: Name` at the top. Carbon looks in `carbon/extensions`, then `carbon/managed/lib`, then the game's own folder, and prints ` Couldn't find reference 'Name' for 'Armchair'` if it's in none of them. [Compiler](/devs/compiler) covers this from a plugin's side.
 
 ## How the plugin starts
 
-[`InitializePlugin`](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Modding/ModLoader.cs#L255) goes through these in order. If one fails, the plugin is taken down again.
+[`InitializePlugin`](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Modding/ModLoader.cs#L288) goes through these in order. If one fails, the plugin is taken down again.
 
 1. Unload the plugin with the same name, if one is still there.
 2. Set name, author and version. Run the constructor.

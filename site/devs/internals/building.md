@@ -1,9 +1,10 @@
 ---
-title: Build from source
+title: Building
 description: Get Carbon's source, build it with one script, and run your build on a local Rust server.
+keywords: Build from source
 ---
 
-# Build from source
+# Building
 
 One script downloads everything and builds Carbon. A second one starts a Rust server with your build on it.
 

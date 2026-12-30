@@ -1,9 +1,10 @@
 ---
-title: Move from Oxide
+title: From Oxide
 description: Switch a server from Oxide to Carbon and keep plugins, settings, data and permissions. What moves by itself, what to type now and how to go back.
+keywords: Move from Oxide
 ---
 
-# Move from Oxide
+# From Oxide
 
 Clean Rust’s files, unpack Carbon, start. Your plugins, their settings, their data and all permissions come along by themselves.
 
@@ -48,7 +49,7 @@ C:\steamcmd\steamcmd.exe +force_install_dir C:\rustserver +login anonymous +app_
 
 ### Unpack Carbon and start
 
-Do steps 2 to 5 of [Install Carbon](/owners/install#download-carbon). Don’t put anything into `carbon/plugins` yet. Carbon copies your old files only while its own folders are empty.
+Do steps 2 to 5 of [Installation](/owners/install#download-carbon). Don’t put anything into `carbon/plugins` yet. Carbon copies your old files only while its own folders are empty.
 
 On the first start the console says:
 
@@ -135,7 +136,7 @@ c.assignalias o.grant c.grant
 
 ## A plugin doesn’t work on Carbon
 
-Get its newest version first. Plugins made for an older Rust fail on Oxide and Carbon alike. If the error stays, look it up in [Fix a problem](/owners/troubleshooting#plugins-that-don-t-load).
+Get its newest version first. Plugins made for an older Rust fail on Oxide and Carbon alike. If the error stays, look it up in [Troubleshooting](/owners/troubleshooting#plugins-that-don-t-load).
 
 A plugin that needs an extension, a file named `Oxide.Ext.something.dll`, needs that file in `carbon/extensions`.
 

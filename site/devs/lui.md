@@ -1,9 +1,10 @@
 ---
-title: Interfaces with LUI
+title: LUI interfaces
 description: Draw windows, buttons, lists and images on a player's screen with LUI, Carbon's recommended UI builder.
+keywords: Interfaces with LUI
 ---
 
-# Interfaces with LUI
+# LUI interfaces
 
 Show a window when a player types `/welcome`, and close it when they press the button. LUI is the builder to use for anything new.
 

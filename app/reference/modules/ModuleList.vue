@@ -1,12 +1,13 @@
 <script setup lang="ts">
 import { data } from './modules.data'
+import { byUse } from '../../lib/modules'
 import { sceneStyle } from '../../lib/scenes'
 import InlineText from '../api/InlineText.vue'
 
 const props = defineProps<{ for: 'server' | 'plugins' }>()
 
 // Modules nobody can turn off are there for plugins to build on.
-const modules = data.filter((x) => (x.state === 'always') === (props.for === 'plugins')).sort((a, b) => Number(b.state === 'on') - Number(a.state === 'on'))
+const modules = byUse(data).filter((x) => (x.state === 'always') === (props.for === 'plugins'))
 </script>
 
 <template>

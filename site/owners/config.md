@@ -1,9 +1,10 @@
 ---
-title: Carbon settings
+title: Settings
 description: The settings in carbon/config.json that owners change most, how to change them and which ones need a restart.
+keywords: Carbon settings
 ---
 
-# Carbon settings
+# Settings
 
 A fresh Carbon needs no setup. When you do want to change something, most settings have a console command that applies at once and saves itself.
 

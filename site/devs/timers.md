@@ -1,9 +1,10 @@
 ---
-title: Timers and frames
+title: Timers
 description: Run code later, again and again, on the next frame, or on another thread.
+keywords: Timers and frames
 ---
 
-# Timers and frames
+# Timers
 
 <For edition="carbon minimal">
 

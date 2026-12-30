@@ -16,8 +16,8 @@ interface Moment {
 const moments: Moment[] = [
   {
     name: 'Compile',
-    when: 'You saved the file. Carbon unloads the old version, then compiles the new one.',
-    safe: 'Nothing of yours runs yet. If it fails, the console shows the error and the plugin is off until you fix it.',
+    when: 'You saved the file. Carbon compiles the new version while the old one keeps running.',
+    safe: 'Nothing of the new version runs yet. If it fails, the console shows the error and the old version stays.',
   },
   {
     name: 'Constructor',

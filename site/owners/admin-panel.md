@@ -1,9 +1,10 @@
 ---
-title: The admin panel
+title: Admin panel
 description: Open Carbon's in-game admin panel, find your way around it and decide who else gets in.
+keywords: The admin panel
 ---
 
-# The admin panel
+# Admin panel
 
 Type `/cp` in the game chat and you get a window with your players, plugins, permissions and settings. It ships with Carbon, so there is nothing to install.
 
@@ -62,7 +63,7 @@ OxideMod (formerly uMod) is there too, switched off. Open the gear at the top ri
 
 </For>
 
-A plugin from anywhere else goes into the `carbon/plugins` folder by hand. [Add your first plugin](/owners/plugins) shows how.
+A plugin from anywhere else goes into the `carbon/plugins` folder by hand. [Plugins](/owners/plugins) shows how.
 
 ## Let moderators in
 

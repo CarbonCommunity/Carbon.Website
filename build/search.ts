@@ -25,12 +25,12 @@ function* sectionsOf(html: string) {
 
 /** The index the search window loads, as JSON for MiniSearch. */
 export async function buildSearchIndex(madePages: Record<string, MadePage[]>) {
-  const index = new MiniSearch({ fields: ['title', 'titles', 'text'], storeFields: ['title', 'titles'], tokenize: wordsOf })
+  const index = new MiniSearch({ fields: ['title', 'titles', 'text', 'keywords'], storeFields: ['title', 'titles'], tokenize: wordsOf })
   for (const file of pageFiles()) {
     if (madePages[file]) continue // Found by their names, from lib/lookup.data.ts
     const { html, page } = await renderMarkdown(readPage(file), file)
     if (page.frontmatter.search === false) continue
-    for (const { anchor, ...section } of sectionsOf(html)) index.add({ id: `${addressOf(file)}#${anchor}`, ...section })
+    for (const [i, { anchor, ...section }] of [...sectionsOf(html)].entries()) index.add({ id: `${addressOf(file)}#${anchor}`, ...section, keywords: i === 0 ? page.frontmatter.keywords : undefined })
   }
   return JSON.stringify(index)
 }

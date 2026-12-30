@@ -1,10 +1,14 @@
 import { Box, Braces, Gauge, History, Landmark, LayoutTemplate, Mountain, Package, ScrollText, Server, Shapes, SlidersHorizontal, Terminal } from '@lucide/vue'
 import type { Component } from 'vue'
+import { byUse } from './lib/modules'
 import type { Audience } from './lib/prefs'
+import { data as modules } from './reference/modules/modules.data'
 
 export interface NavLink {
   text: string
   link: string
+  /** Pages under this one. The sidebar shows them while you are on one of them, or after a click on the arrow. */
+  pages?: NavLink[]
 }
 
 export interface NavGroup {
@@ -12,82 +16,85 @@ export interface NavGroup {
   items: NavLink[]
 }
 
+/** In the order of the Modules page. */
+const modulePages: NavLink[] = byUse(modules).map((x) => ({ text: x.title, link: `/modules/${x.slug}` }))
+
 const owners: NavGroup[] = [
   {
-    text: 'Start here',
+    text: 'Getting started',
     items: [
-      { text: 'What is Carbon?', link: '/owners/' },
-      { text: 'What’s new in 3.0', link: '/carbon-3' },
-      { text: 'Install Carbon', link: '/owners/install' },
-      { text: 'Pick an edition', link: '/owners/editions' },
-      { text: 'Move from Oxide', link: '/owners/from-oxide' },
-      { text: 'Add your first plugin', link: '/owners/plugins' },
-      { text: 'Give players permissions', link: '/owners/permissions' },
+      { text: 'About Carbon', link: '/owners/' },
+      { text: 'Carbon 3.0', link: '/carbon-3' },
+      { text: 'Installation', link: '/owners/install' },
+      { text: 'Editions', link: '/owners/editions' },
+      { text: 'From Oxide', link: '/owners/from-oxide' },
+      { text: 'Plugins', link: '/owners/plugins' },
+      { text: 'Permissions', link: '/owners/permissions' },
     ],
   },
   {
-    text: 'Run your server',
+    text: 'Your server',
     items: [
-      { text: 'The admin panel', link: '/owners/admin-panel' },
-      { text: 'Carbon settings', link: '/owners/config' },
+      { text: 'Admin panel', link: '/owners/admin-panel' },
+      { text: 'Control Panel', link: '/owners/web-panel' },
+      { text: 'Settings', link: '/owners/config' },
       { text: 'Updates', link: '/owners/updates' },
-      { text: 'Gameplay tweaks', link: '/owners/gameplay' },
-      { text: 'Use your own map', link: '/owners/custom-maps' },
-      { text: 'Find what causes lag', link: '/owners/performance' },
-      { text: 'Manage it from a browser', link: '/owners/web-panel' },
-      { text: 'Extensions and Harmony mods', link: '/owners/extensions' },
-      { text: 'Keep keys in the vault', link: '/owners/vault' },
-      { text: 'Hosting and Linux', link: '/owners/hosting' },
-      { text: 'Fix a problem', link: '/owners/troubleshooting' },
+      { text: 'Gameplay', link: '/owners/gameplay' },
+      { text: 'Custom maps', link: '/owners/custom-maps' },
+      { text: 'Performance', link: '/owners/performance' },
+      { text: 'Extensions', link: '/owners/extensions' },
+      { text: 'Vault', link: '/owners/vault' },
+      { text: 'Hosting', link: '/owners/hosting' },
+      { text: 'Troubleshooting', link: '/owners/troubleshooting' },
     ],
   },
   {
-    text: 'Look things up',
+    text: 'Reference',
     items: [
-      { text: 'Modules', link: '/modules/' },
+      { text: 'Modules', link: '/modules/', pages: modulePages },
       { text: 'Console commands', link: '/references/commands/' },
       { text: 'Launch switches', link: '/references/switches/' },
       { text: 'Release notes', link: '/references/release-notes/' },
-      { text: 'Get help', link: '/help' },
+      { text: 'Help', link: '/help' },
     ],
   },
 ]
 
 const developers: NavGroup[] = [
   {
-    text: 'Start here',
+    text: 'Getting started',
     items: [
       { text: 'Overview', link: '/devs/' },
-      { text: 'Set up your machine', link: '/devs/setup' },
-      { text: 'Write your first plugin', link: '/devs/first-plugin' },
-      { text: 'How a plugin works', link: '/devs/plugin-anatomy' },
-      { text: 'Carbon or Vanilla plugin?', link: '/devs/editions' },
+      { text: 'Setup', link: '/devs/setup' },
+      { text: 'First plugin', link: '/devs/first-plugin' },
+      { text: 'Plugin lifecycle', link: '/devs/plugin-anatomy' },
+      { text: 'Editions', link: '/devs/editions' },
       { text: 'Recipes', link: '/devs/recipes' },
     ],
   },
   {
-    text: 'React to the game',
+    text: 'Game',
     items: [
       { text: 'Hooks', link: '/devs/hooks' },
       { text: 'Harmony patches', link: '/devs/harmony' },
-      { text: 'Timers and frames', link: '/devs/timers' },
-      { text: 'Talk to other plugins', link: '/devs/plugin-calls' },
+      { text: 'Timers', link: '/devs/timers' },
+      { text: 'Plugin calls', link: '/devs/plugin-calls' },
     ],
   },
   {
-    text: 'Work with players',
+    text: 'Players',
     items: [
       { text: 'Commands', link: '/devs/commands' },
       { text: 'Permissions', link: '/devs/permissions' },
       { text: 'Translations', link: '/devs/localization' },
-      { text: 'Interfaces with CUI', link: '/devs/cui' },
-      { text: 'Interfaces with LUI', link: '/devs/lui' },
+      { text: 'CUI interfaces', link: '/devs/cui' },
+      { text: 'LUI interfaces', link: '/devs/lui' },
       { text: 'Custom vitals', link: '/devs/vitals' },
       { text: 'Client entities', link: '/devs/client-entities' },
     ],
   },
   {
-    text: 'Store and connect',
+    text: 'Data and web',
     items: [
       { text: 'Config files', link: '/devs/config' },
       { text: 'Data files', link: '/devs/data' },
@@ -97,41 +104,41 @@ const developers: NavGroup[] = [
     ],
   },
   {
-    text: 'Package and polish',
+    text: 'Advanced',
     items: [
       { text: 'Multi-file plugins', link: '/devs/zip-plugins' },
-      { text: 'Compiler and references', link: '/devs/compiler' },
+      { text: 'Compiler', link: '/devs/compiler' },
       { text: 'Extensions', link: '/devs/extensions' },
       { text: 'Modifiers', link: '/devs/modifiers' },
-      { text: 'Clean shutdown', link: '/devs/shutdown' },
-      { text: 'Debug and profile', link: '/devs/profiling' },
+      { text: 'Shutdown', link: '/devs/shutdown' },
+      { text: 'Debugging', link: '/devs/profiling' },
     ],
   },
   {
     text: 'Modules',
     items: [
-      { text: 'All modules', link: '/modules/' },
-      { text: 'Use modules in a plugin', link: '/devs/using-modules' },
-      { text: 'Write a module', link: '/devs/writing-modules' },
+      { text: 'All modules', link: '/modules/', pages: modulePages },
+      { text: 'Using modules', link: '/devs/using-modules' },
+      { text: 'Writing modules', link: '/devs/writing-modules' },
     ],
   },
   {
-    text: 'Inside Carbon',
+    text: 'Internals',
     items: [
       { text: 'Architecture', link: '/devs/internals/' },
-      { text: 'How Carbon boots', link: '/devs/internals/boot' },
-      { text: 'From source to plugin', link: '/devs/internals/compilation' },
-      { text: 'How hooks work', link: '/devs/internals/hooks' },
-      { text: 'Add a hook to Carbon', link: '/devs/internals/writing-hooks' },
+      { text: 'Startup', link: '/devs/internals/boot' },
+      { text: 'Compilation', link: '/devs/internals/compilation' },
+      { text: 'Hook internals', link: '/devs/internals/hooks' },
+      { text: 'Adding hooks', link: '/devs/internals/writing-hooks' },
       { text: 'Extension points', link: '/devs/internals/extension-points' },
       { text: 'Lifecycle events', link: '/devs/internals/events' },
       { text: 'Ferrite', link: '/devs/internals/ferrite' },
-      { text: 'Build from source', link: '/devs/internals/building' },
-      { text: 'Test and contribute', link: '/devs/internals/contributing' },
+      { text: 'Building', link: '/devs/internals/building' },
+      { text: 'Contributing', link: '/devs/internals/contributing' },
     ],
   },
   {
-    text: 'Look things up',
+    text: 'Reference',
     items: [
       { text: 'API reference', link: '/api/' },
       { text: 'Hook list', link: '/references/hooks/' },

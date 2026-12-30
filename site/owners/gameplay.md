@@ -1,9 +1,10 @@
 ---
-title: Gameplay tweaks
+title: Gameplay
 description: Make furnaces, recyclers and crafting faster without a plugin, and find out what lists your server as Modded.
+keywords: Gameplay tweaks
 ---
 
-# Gameplay tweaks
+# Gameplay
 
 Pick what should go faster and copy the command. Carbon changes these things itself, you don't need a plugin for them.
 

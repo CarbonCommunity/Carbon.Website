@@ -19,11 +19,11 @@ Everything is in [one repository](https://github.com/CarbonCommunity/Carbon). `C
 
 | You want to know | Open |
 | --- | --- |
-| What happens when the server starts | [Community.Lifecycle.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Community.Lifecycle.cs#L18), and [How Carbon boots](/devs/internals/boot) |
-| How a saved file turns into a running plugin | [PluginSource.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/PluginSource.cs#L147), and [From source to plugin](/devs/internals/compilation) |
+| What happens when the server starts | [Community.Lifecycle.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Community.Lifecycle.cs#L18), and [Startup](/devs/internals/boot) |
+| How a saved file turns into a running plugin | [PluginSource.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/PluginSource.cs#L147), and [Compilation](/devs/internals/compilation) |
 | How a plugin is set up and taken down | [ModLoader.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Modding/ModLoader.cs#L255) |
 | Which method in the game a hook sits on | [the hook reference](/references/hooks/) |
-| When that method gets patched | [PatchManager.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Hooking/PatchManager.cs#L340), and [How hooks work](/devs/internals/hooks) |
+| When that method gets patched | [PatchManager.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Hooking/PatchManager.cs#L340), and [Hook internals](/devs/internals/hooks) |
 | What `c.` commands do | [CorePlugin](https://github.com/CarbonCommunity/Carbon/tree/main/src/Carbon.Components/Carbon.Common/src/Carbon/CorePlugin), one file per topic |
 | What the plugin base classes offer | [VanillaPlugin.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Plugins/VanillaPlugin.cs), [CarbonPlugin.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Oxide/src/Oxide/CarbonPlugin.cs) |
 | Where Oxide support is | [OxidePackage.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Oxide/src/Package/OxidePackage.cs#L112) registers all of it |

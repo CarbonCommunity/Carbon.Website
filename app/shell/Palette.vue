@@ -27,14 +27,14 @@ const KINDS: Record<Entry['k'], [name: string, icon: Component]> = {
 
 const SUGGESTIONS = {
   owner: [
-    ['Install Carbon', '/owners/install'],
-    ['Add your first plugin', '/owners/plugins'],
-    ['Give players permissions', '/owners/permissions'],
-    ['Move from Oxide', '/owners/from-oxide'],
-    ['Fix a problem', '/owners/troubleshooting'],
+    ['Installation', '/owners/install'],
+    ['Plugins', '/owners/plugins'],
+    ['Permissions', '/owners/permissions'],
+    ['From Oxide', '/owners/from-oxide'],
+    ['Troubleshooting', '/owners/troubleshooting'],
   ],
   developer: [
-    ['Write your first plugin', '/devs/first-plugin'],
+    ['First plugin', '/devs/first-plugin'],
     ['Hooks', '/devs/hooks'],
     ['Recipes', '/devs/recipes'],
     ['API reference', '/api/'],
@@ -55,7 +55,7 @@ const hasFailed = ref(false)
 async function load() {
   try {
     const [index, lookup] = await Promise.all([import('#search-index'), import('../lib/lookup.data')])
-    pages.value = MiniSearch.loadJSON(index.default, { fields: ['title', 'titles', 'text'], storeFields: ['title', 'titles'], tokenize: wordsOf })
+    pages.value = MiniSearch.loadJSON(index.default, { fields: ['title', 'titles', 'text', 'keywords'], storeFields: ['title', 'titles'], tokenize: wordsOf })
     entries.value = (lookup as unknown as { data: Entry[] }).data
   } catch {
     hasFailed.value = true
@@ -72,7 +72,7 @@ const audienceBoost = (link: string) => {
 }
 
 function searchPages(text: string): Result[] {
-  const found = pages.value?.search(text, { prefix: true, fuzzy: 0.15, boost: { title: 5, titles: 2 }, combineWith: 'AND' }) ?? []
+  const found = pages.value?.search(text, { prefix: true, fuzzy: 0.15, boost: { title: 5, keywords: 4, titles: 2 }, combineWith: 'AND' }) ?? []
   return found.slice(0, 40).map((x) => {
     const titles = (x.titles as string[]).filter(Boolean)
     const isPage = titles.length === 0

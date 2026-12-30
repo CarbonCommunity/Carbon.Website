@@ -17,6 +17,8 @@ import { writeSitemap } from './sitemap'
 export const hostname = 'https://carbonmod.gg'
 
 const SEARCH_INDEX = '#search-index'
+/** Without the #, as the dev server puts this into an address. */
+const SEARCH_INDEX_ID = '\0search-index'
 const NO_PAGE_META = '\0carbon:no-page-meta'
 
 /** Turns the Markdown files in site/ into pages, and writes what else belongs to the site. */
@@ -161,9 +163,9 @@ function markdownPages(isDev: boolean, restart: () => void): Plugin {
 function searchIndex(build: () => Promise<string>): Plugin {
   return {
     name: 'carbon:search',
-    resolveId: (id) => (id === SEARCH_INDEX ? `\0${SEARCH_INDEX}` : undefined),
+    resolveId: (id) => (id === SEARCH_INDEX ? SEARCH_INDEX_ID : undefined),
     async load(id, options) {
-      if (id !== `\0${SEARCH_INDEX}`) return
+      if (id !== SEARCH_INDEX_ID) return
       return `export default ${options?.ssr ? "''" : JSON.stringify(await build())}`
     },
   }

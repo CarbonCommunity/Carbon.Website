@@ -1,9 +1,10 @@
 ---
-title: What is Carbon?
+title: About Carbon
 description: Carbon runs plugins on your Rust server. What a plugin is, how the pieces fit together and what your first ten minutes look like.
+keywords: What is Carbon?
 ---
 
-# What is Carbon?
+# About Carbon
 
 Carbon is a free program that sits inside your Rust server and runs plugins. Plugins are how servers get homes, kits, teleports, shops and everything else that Rust doesn’t have.
 
@@ -63,7 +64,7 @@ You need a Rust server for this. If you don’t have one yet, [the install page]
 
 **Is my server still in the normal server list?** Yes, under Modded. That’s where servers with plugins that change the game belong. [Which list you’re in](/owners/troubleshooting#my-server-is-listed-as-modded) is a setting.
 
-**I use Oxide. Do I lose anything?** No. Carbon copies your plugins, their settings, data and permissions on the first start and leaves the originals where they are. [Move from Oxide](/owners/from-oxide) has the steps.
+**I use Oxide. Do I lose anything?** No. Carbon copies your plugins, their settings, data and permissions on the first start and leaves the originals where they are. [From Oxide](/owners/from-oxide) has the steps.
 
 **What happens on wipe day?** You update Rust, start the server, and Carbon fetches the version that fits. [Updates](/owners/updates) explains the details.
 

@@ -1,9 +1,10 @@
 ---
-title: Write plugins for Rust
+title: Plugin development
 description: A Carbon plugin is one C# file. Save it on the server and it runs.
+keywords: Write plugins for Rust
 ---
 
-# Write plugins for Rust
+# Plugin development
 
 A plugin is one C# file. Save it in `carbon/plugins` and it runs. Save it again and the new version takes over, with players online.
 
@@ -19,7 +20,7 @@ Join the server and type `/greeter` in chat.
 
 ## If you have never written one
 
-[Set up your machine](/devs/setup) gets you a server on your own computer and an editor that knows Rust's classes. [Write your first plugin](/devs/first-plugin) then starts from an empty file and explains each line as you add it. You need to know a little C#: what a class, a method and an `if` are.
+[Setup](/devs/setup) gets you a server on your own computer and an editor that knows Rust's classes. [First plugin](/devs/first-plugin) then starts from an empty file and explains each line as you add it. You need to know a little C#: what a class, a method and an `if` are.
 
 ## If you know what you are looking for
 
@@ -42,6 +43,6 @@ They run as they are. `RustPlugin` and `CovalencePlugin` exist, and so do `permi
 </For>
 <For edition="vanilla">
 
-Carbon Vanilla contains no Oxide code, so Oxide plugins don't load on it. [Carbon or Vanilla plugin?](/devs/editions) shows what replaces each Oxide helper.
+Carbon Vanilla contains no Oxide code, so Oxide plugins don't load on it. [Editions](/devs/editions) shows what replaces each Oxide helper.
 
 </For>

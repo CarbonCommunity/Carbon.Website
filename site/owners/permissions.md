@@ -1,9 +1,10 @@
 ---
-title: Give players permissions
+title: Permissions
 description: Make a group, give it permissions and put players in it. Default groups, inheritance, wildcards and what to do when a permission does not exist.
+keywords: Give players permissions
 ---
 
-# Give players permissions
+# Permissions
 
 A permission is a word like `kits.vip` that a plugin checks before it lets someone do something. You give it to a group or to a single player, with one line in the server console.
 
@@ -115,4 +116,4 @@ Load all your plugins first. One that’s merely unloaded counts as gone, and it
 
 Names with a space need quotes. A SteamID works even before the player has ever joined.
 
-Everything is saved in `carbon/data`, in `carbon.users.data` and `carbon.groups.data`. The names of the three groups and whether players are sorted into them are in [Carbon settings](/owners/config).
+Everything is saved in `carbon/data`, in `carbon.users.data` and `carbon.groups.data`. The names of the three groups and whether players are sorted into them are in [Settings](/owners/config).

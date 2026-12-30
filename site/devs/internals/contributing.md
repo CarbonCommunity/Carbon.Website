@@ -1,9 +1,10 @@
 ---
-title: Test and contribute
+title: Contributing
 description: Write tests that run on a real server, follow the code style and open a pull request that gets merged.
+keywords: Test and contribute
 ---
 
-# Test and contribute
+# Contributing
 
 Fork the [repository](https://github.com/CarbonCommunity/Carbon), make your change on a branch, and open a pull request against `main`. GitHub then builds it and runs the tests on a real Rust server.
 

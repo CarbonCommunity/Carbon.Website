@@ -40,7 +40,7 @@ While the server runs, the file is locked. Stop the server to open it in another
 c.migrate_perms_proto
 ```
 
-It copies everything from the database into the old kind of file. More on both in [Give players permissions](/owners/permissions).
+It copies everything from the database into the old kind of file. More on both in [Permissions](/owners/permissions).
 
 </NewsSection>
 <NewsSection scene="raid">

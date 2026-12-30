@@ -35,7 +35,7 @@ These are always on, in every edition. Players never see them until a plugin, or
 
 <For audience="developer">
 
-How to call them is in [Use modules in a plugin](/devs/using-modules). To make your own, read [Write a module](/devs/writing-modules).
+How to call them is in [Using modules](/devs/using-modules). To make your own, read [Writing modules](/devs/writing-modules).
 
 </For>
 

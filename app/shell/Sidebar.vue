@@ -1,14 +1,19 @@
 <script setup lang="ts">
+import { ChevronRight } from '@lucide/vue'
 import { useRoute } from '../lib/page'
-import { computed, nextTick, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { prefs } from '../lib/prefs'
-import { isCurrent } from '../lib/path'
-import { sidebars } from '../nav'
+import { isCurrent, isUnder } from '../lib/path'
+import { sidebars, type NavLink } from '../nav'
 import SetupPicker from './SetupPicker.vue'
 
 const route = useRoute()
 const groups = computed(() => sidebars[prefs.audience])
 const root = ref<HTMLElement>()
+
+/** What the reader opened or closed with the arrow. Coming to one of the pages inside opens the list again. */
+const switched = reactive<Record<string, boolean>>({})
+const isOpen = (item: NavLink) => switched[item.link] ?? isUnder(route.path, item.link)
 
 function reveal() {
   nextTick(() => {
@@ -21,7 +26,13 @@ function reveal() {
 }
 
 onMounted(reveal)
-watch(() => route.path, reveal)
+watch(
+  () => route.path,
+  (path) => {
+    for (const link in switched) if (isUnder(path, link)) delete switched[link]
+    reveal()
+  }
+)
 </script>
 
 <template>
@@ -29,7 +40,18 @@ watch(() => route.path, reveal)
     <SetupPicker />
     <section v-for="group in groups" :key="group.text">
       <h2>{{ group.text }}</h2>
-      <a v-for="item in group.items" :key="item.link" :href="item.link" :aria-current="isCurrent(route.path, item.link) ? 'page' : undefined">{{ item.text }}</a>
+      <template v-for="item in group.items" :key="item.link">
+        <a v-if="!item.pages" :href="item.link" :aria-current="isCurrent(route.path, item.link) ? 'page' : undefined">{{ item.text }}</a>
+        <template v-else>
+          <div class="parent">
+            <a :href="item.link" :aria-current="isCurrent(route.path, item.link) ? 'page' : undefined">{{ item.text }}</a>
+            <button type="button" :aria-expanded="isOpen(item)" :aria-label="`Pages under ${item.text}`" @click="switched[item.link] = !isOpen(item)"><ChevronRight :size="15" /></button>
+          </div>
+          <template v-if="isOpen(item)">
+            <a v-for="page in item.pages" :key="page.link" class="under" :href="page.link" :aria-current="isCurrent(route.path, page.link) ? 'page' : undefined">{{ page.text }}</a>
+          </template>
+        </template>
+      </template>
     </section>
   </nav>
 </template>
@@ -66,7 +88,36 @@ a {
   transition: color 0.12s;
 }
 
-a:hover {
+.parent {
+  position: relative;
+}
+
+.under {
+  padding-block: 3px;
+  padding-left: 28px;
+  font-size: 14px;
+}
+
+button {
+  position: absolute;
+  inset: 0 0 0 auto;
+  display: grid;
+  width: 36px;
+  place-items: center;
+  color: var(--faint);
+  transition: color 0.12s;
+}
+
+button svg {
+  transition: rotate 0.12s;
+}
+
+button[aria-expanded='true'] svg {
+  rotate: 90deg;
+}
+
+a:hover,
+button:hover {
   color: var(--text);
 }
 

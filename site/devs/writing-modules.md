@@ -1,9 +1,10 @@
 ---
-title: Write a module
+title: Writing modules
 description: Build a DLL with hooks, commands, config and data that server owners turn on and off.
+keywords: Write a module
 ---
 
-# Write a module
+# Writing modules
 
 A module is like a plugin that ships as a DLL and has a switch. Carbon keeps its config and data for you. Vanish and Whitelist are modules.
 

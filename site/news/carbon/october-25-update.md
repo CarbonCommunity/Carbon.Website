@@ -23,7 +23,7 @@ A panel can be made draggable, and your plugin hears where the player put it. Ku
 
 <video controls preload="none" poster="/news/draggables-demo.webp" src="/news/draggables-demo.mp4" width="1280" height="720"></video>
 
-You can also rotate any element, thanks to 0xF in [#69](https://github.com/Facepunch/Rust.Community/pull/69). [Interfaces with CUI](/devs/cui) shows how to use both.
+You can also rotate any element, thanks to 0xF in [#69](https://github.com/Facepunch/Rust.Community/pull/69). [CUI interfaces](/devs/cui) shows how to use both.
 
 </NewsSection>
 <NewsSection>
@@ -81,7 +81,7 @@ Put the CRC of a picture from `FileStorage` in `item.itemImageId` and call `item
 
 Until now the [Control Panel](/tools/control-panel/) connected through Rust's RCON, with one password that could do everything. Carbon now has its own connection, and every person can have a password with only the rights they need. They see the tabs they have rights for and nothing else.
 
-It is off until you configure it. [Manage it from a browser](/owners/web-panel) walks you through it.
+It is off until you configure it. [Control Panel](/owners/web-panel) walks you through it.
 
 The full list of changes is in the [release notes](/references/release-notes/) of 2.0.211.
 

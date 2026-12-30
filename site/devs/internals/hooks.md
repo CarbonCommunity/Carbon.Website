@@ -1,9 +1,10 @@
 ---
-title: How hooks work
+title: Hook internals
 description: How a method in your plugin turns into a patch in the game, what a hook call does, and how to inspect both on a running server.
+keywords: How hooks work
 ---
 
-# How hooks work
+# Hook internals
 
 A hook is a small Harmony patch that calls every plugin with a method of the same name. Carbon applies the patch when the first such plugin loads and removes it when the last one unloads.
 
@@ -83,7 +84,7 @@ In your own code, `HookStringPool.GetOrAdd("OnChairComfort")` gives the same num
 [`HookCaller.CallStaticHook`](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Components/HookCaller.cs#L183) goes through everyone who listens to the hook:
 
 - Modules come first, then plugins.
-- Each plugin's generated `InternalCallHook` finds the method by number. If the arguments don't fit its parameters, the method isn't called. [From source to plugin](/devs/internals/compilation#what-carbon-adds-to-your-code) shows that code.
+- Each plugin's generated `InternalCallHook` finds the method by number. If the arguments don't fit its parameters, the method isn't called. [Compilation](/devs/internals/compilation#what-carbon-adds-to-your-code) shows that code.
 - An exception is caught, and the next plugin still gets its call. The console prints `Failed to call internal hook 'X' on plugin 'Name v1.0.0' [number]` with the message and the stack trace.
 - A call that takes more than 100 ms prints a warning with the hook's name and the time.
 - An `async` hook method runs, but what it returns is ignored.

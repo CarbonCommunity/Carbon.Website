@@ -1,9 +1,10 @@
 ---
-title: Extensions and Harmony mods
+title: Extensions
 description: Where a .dll goes that a plugin or author tells you to install, and how to check that it loaded.
+keywords: Extensions and Harmony mods
 ---
 
-# Extensions and Harmony mods
+# Extensions
 
 Sometimes a plugin needs a `.dll` next to it. Which folder it belongs in depends on what it is, and the author's instructions say so.
 

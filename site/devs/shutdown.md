@@ -1,9 +1,10 @@
 ---
-title: Clean shutdown
+title: Shutdown
 description: Finish saving to a database or sending a message before the server closes.
+keywords: Clean shutdown
 ---
 
-# Clean shutdown
+# Shutdown
 
 Write your last data to a database when the server stops, and have the server wait until it is there. Override `OnAsyncServerShutdown` and `await` your work in it:
 

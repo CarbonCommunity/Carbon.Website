@@ -19,7 +19,7 @@ public class Hello : CarbonPlugin
 {
     private void OnServerInitialized() => Puts("Ready");
 }`,
-    guide: { text: 'Write your first plugin', link: '/devs/first-plugin' },
+    guide: { text: 'First plugin', link: '/devs/first-plugin' },
     isStart: true,
   },
   'Carbon.Plugins.VanillaPlugin': {
@@ -35,7 +35,7 @@ public class Hello : VanillaPlugin
         player.ChatMessage($"Hello, {player.displayName}!");
     }
 }`,
-    guide: { text: 'Carbon or Vanilla plugin?', link: '/devs/editions' },
+    guide: { text: 'Editions', link: '/devs/editions' },
     isStart: true,
   },
   ChatCommandAttribute: {
@@ -63,7 +63,7 @@ private bool CanUse(BasePlayer player) => permission.UserHasPermission(player.Us
     code: `timer.Once(5f, () => Puts("Five seconds later"));
 
 timer.Every(300f, () => server.Broadcast("Read the rules."));`,
-    guide: { text: 'Timers and frames', link: '/devs/timers' },
+    guide: { text: 'Timers', link: '/devs/timers' },
     isStart: true,
   },
   'Carbon.Components.LUI': {
@@ -72,7 +72,7 @@ timer.Every(300f, () => server.Broadcast("Read the rules."));`,
 var root = cui.v2.CreateParent(CUI.ClientPanels.Overlay, LuiPosition.Full, "my.root").SetDestroy("my.root");
 cui.v2.CreateText(root, LuiPosition.Full, LuiOffset.None, 18, LuiColors.White, "Hello", TextAnchor.MiddleCenter);
 cui.v2.SendUi(player);`,
-    guide: { text: 'Interfaces with LUI', link: '/devs/lui' },
+    guide: { text: 'LUI interfaces', link: '/devs/lui' },
     isStart: true,
   },
   'Carbon.Components.CUI': {
@@ -82,7 +82,7 @@ var container = cui.CreateContainer("my.panel", "0.1 0.1 0.1 0.95",
     xMin: 0.35f, xMax: 0.65f, yMin: 0.4f, yMax: 0.6f, destroyUi: "my.panel");
 cui.CreateText(container, "my.panel", "1 1 1 1", "Hello", 18);
 cui.Send(container, player);`,
-    guide: { text: 'Interfaces with CUI', link: '/devs/cui' },
+    guide: { text: 'CUI interfaces', link: '/devs/cui' },
     isStart: true,
   },
   'Oxide.Core.DataFileSystem': {
@@ -122,7 +122,7 @@ private string Hello(BasePlayer player) =>
 using Carbon.Modules;
 
 var images = BaseModule.GetModule<ImageDatabaseModule>();`,
-    guide: { text: 'Use modules in a plugin', link: '/devs/using-modules' },
+    guide: { text: 'Using modules', link: '/devs/using-modules' },
     isStart: true,
   },
   'Carbon.Community': {
@@ -138,7 +138,7 @@ var images = BaseModule.GetModule<ImageDatabaseModule>();`,
 private void OnServerInitialized() => _tick = Community.Runtime.Scheduler.Every(60f, () => Puts("A minute passed"));
 
 private void Unload() => _tick?.Destroy();`,
-    guide: { text: 'Timers and frames', link: '/devs/timers' },
+    guide: { text: 'Timers', link: '/devs/timers' },
   },
   ConsoleCommandAttribute: {
     text: 'Add a console command.',
@@ -157,7 +157,7 @@ private void CloseCommand(ConsoleSystem.Arg arg)
     using var cui = CreateCUI();
     cui.Destroy("my.panel", arg.Player());
 }`,
-    guide: { text: 'Interfaces with CUI', link: '/devs/cui' },
+    guide: { text: 'CUI interfaces', link: '/devs/cui' },
   },
   'Carbon.Components.Vault': {
     text: 'Keep keys and passwords out of your configs.',
@@ -180,14 +180,14 @@ var vital = CustomVitalManager.AddSharedVital(info);`,
 }
 
 const GUIDES: [pattern: RegExp, guide: MemberLink][] = [
-  [/^Carbon\.Components\.(Lui|LUI)/, { text: 'Interfaces with LUI', link: '/devs/lui' }],
-  [/^(Carbon\.Components|Oxide\.Game\.Rust\.Cui)\.(Cui|ICui|CUI)/, { text: 'Interfaces with CUI', link: '/devs/cui' }],
+  [/^Carbon\.Components\.(Lui|LUI)/, { text: 'LUI interfaces', link: '/devs/lui' }],
+  [/^(Carbon\.Components|Oxide\.Game\.Rust\.Cui)\.(Cui|ICui|CUI)/, { text: 'CUI interfaces', link: '/devs/cui' }],
   [/^Carbon\.Components\.Bridge/, { text: 'Bridge', link: '/devs/bridge' }],
   [/^Carbon\.Components\.Vault/, { text: 'Vault', link: '/devs/vault' }],
-  [/^Carbon\.Hooks\./, { text: 'Add a hook to Carbon', link: '/devs/internals/writing-hooks' }],
+  [/^Carbon\.Hooks\./, { text: 'Adding hooks', link: '/devs/internals/writing-hooks' }],
   [/AutoPatchAttribute/, { text: 'Harmony patches', link: '/devs/harmony' }],
-  [/^Carbon\.Base\.CarbonModule|IModulePackage$/, { text: 'Write a module', link: '/devs/writing-modules' }],
-  [/^Carbon\.HookCaller|HookMethodAttribute$/, { text: 'Talk to other plugins', link: '/devs/plugin-calls' }],
+  [/^Carbon\.Base\.CarbonModule|IModulePackage$/, { text: 'Writing modules', link: '/devs/writing-modules' }],
+  [/^Carbon\.HookCaller|HookMethodAttribute$/, { text: 'Plugin calls', link: '/devs/plugin-calls' }],
 ]
 
 export function usageOf(type: ApiType): Omit<Usage, 'text' | 'isStart'> | undefined {

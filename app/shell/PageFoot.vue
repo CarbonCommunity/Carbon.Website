@@ -11,7 +11,7 @@ const route = useRoute()
 const { page, frontmatter } = useData()
 
 const around = computed(() => {
-  const all = sidebars[prefs.audience].flatMap((x) => x.items)
+  const all = sidebars[prefs.audience].flatMap((x) => x.items).flatMap((x) => [x, ...(x.pages ?? [])])
   const index = all.findIndex((x) => isCurrent(route.path, x.link))
   return index < 0 ? {} : { previous: all[index - 1], next: all[index + 1] }
 })

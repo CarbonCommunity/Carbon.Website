@@ -1,9 +1,10 @@
 ---
-title: Pick an edition
+title: Editions
 description: Carbon + Oxide, Carbon Vanilla or Carbon Minimal. Answer two questions, compare them in a table and switch later.
+keywords: Pick an edition
 ---
 
-# Pick an edition
+# Editions
 
 Take Carbon + Oxide if you’re not sure. It runs every plugin the other two run. The others leave parts out for servers that don’t need them.
 

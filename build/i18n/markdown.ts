@@ -25,7 +25,7 @@ export function collectMarkdown(source: string, tokens: Token[], onLost: (text: 
   if (lines[0]?.trim() === '---') {
     shift = lines.findIndex((x, i) => i > 0 && x.trim() === '---') + 1
     for (let i = 1; i < shift - 1; i++) {
-      const [, name, value] = /^(title|description):\s*(.+?)\s*$/.exec(lines[i]!) ?? []
+      const [, name, value] = /^(title|description|keywords):\s*(.+?)\s*$/.exec(lines[i]!) ?? []
       if (!name || !value) continue
       const key = /^(['"]).*\1$/.test(value) ? (value.startsWith('"') ? JSON.parse(value) : value.slice(1, -1).replaceAll("''", "'")) : value
       const start = starts[i]! + lines[i]!.indexOf(value, name.length + 1)

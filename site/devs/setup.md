@@ -1,9 +1,10 @@
 ---
-title: Set up your machine
+title: Setup
 description: Run a Rust server with Carbon on your own computer and get an editor that knows Rust's and Carbon's classes.
+keywords: Set up your machine
 ---
 
-# Set up your machine
+# Setup
 
 You need a Rust server to run plugins on and an editor that knows Rust's classes. Both fit on one computer, and the server doesn't have to be reachable from outside.
 
@@ -11,7 +12,7 @@ You need a Rust server to run plugins on and an editor that knows Rust's classes
 
 ### Install a server with Carbon
 
-Follow [Install Carbon](/owners/install) and come back once `c.version` answers in the server console. Pick the edition your plugin is for.
+Follow [Installation](/owners/install) and come back once `c.version` answers in the server console. Pick the edition your plugin is for.
 
 ### Start it with a small map
 
@@ -151,4 +152,4 @@ The server is right. These are the usual reasons:
 | Thousands of warnings about versions (`MSB3277`) | Ignore them. They come from Rust's own files |
 | Hundreds of errors about `System` | `TargetFramework` has to be `net48`, unless the server runs on [Ferrite](/devs/internals/ferrite) |
 
-To step through a plugin with a debugger, see [Debug and profile](/devs/profiling).
+To step through a plugin with a debugger, see [Debugging](/devs/profiling).

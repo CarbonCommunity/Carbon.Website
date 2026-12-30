@@ -1,9 +1,10 @@
 ---
-title: Interfaces with CUI
+title: CUI interfaces
 description: Read, keep and move Oxide style interfaces, and use Carbon's classic CUI builder.
+keywords: Interfaces with CUI
 ---
 
-# Interfaces with CUI
+# CUI interfaces
 
 CUI is the older way to draw interfaces, and most plugins you'll meet are written with it. They run as they are. For a new interface, use [LUI](/devs/lui).
 

@@ -1,9 +1,10 @@
 ---
-title: Write your first plugin
+title: First plugin
 description: Start from an empty file and end with a plugin that has a command, reacts to the game and asks for a permission.
+keywords: Write your first plugin
 ---
 
-# Write your first plugin
+# First plugin
 
 You start with an empty file and save it after every step. At the end you have a plugin with a chat command, a reaction to players joining, and a permission.
 
@@ -86,7 +87,7 @@ Failed compiling 'Greeter.cs':
      (Greeter 25 line 8)
 ```
 
-`line 8` is the line, `25` the column, and `CS1002` is a code you can search for. Carbon unloads the old version before it compiles the new one, so the plugin is off until the file compiles again. Put the semicolon back and save.
+`line 8` is the line, `25` the column, and `CS1002` is a code you can search for. The version from before keeps running until the file compiles again. Put the semicolon back and save.
 
 ::: details Two more messages you will meet
 
@@ -299,7 +300,7 @@ public class Greeter : VanillaPlugin
 
 </For>
 
-Change something and save again. The [recipes](/devs/recipes) have small plugins to take apart, and [How a plugin works](/devs/plugin-anatomy) says what is safe to do when.
+Change something and save again. The [recipes](/devs/recipes) have small plugins to take apart, and [Plugin lifecycle](/devs/plugin-anatomy) says what is safe to do when.
 
 ::: tip Start the next one from the console
 `c.createplugin "MyPlugin" "You" "What it does"` writes the first file for you.

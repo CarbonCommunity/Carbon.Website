@@ -12,4 +12,4 @@ Carbon is made by people who run and mod Rust servers themselves. It is free and
 
 ## Join in
 
-Fix something and open a pull request, on [Carbon](https://github.com/CarbonCommunity/Carbon) or on this site. [Test and contribute](/devs/internals/contributing) shows how to get the code running.
+Fix something and open a pull request, on [Carbon](https://github.com/CarbonCommunity/Carbon) or on this site. [Contributing](/devs/internals/contributing) shows how to get the code running.

@@ -1,9 +1,10 @@
 ---
-title: How a plugin works
+title: Plugin lifecycle
 description: What Carbon does with your file from save to unload, and what your code can use at each point.
+keywords: How a plugin works
 ---
 
-# How a plugin works
+# Plugin lifecycle
 
 Carbon compiles your file, creates one object of your class and calls its methods until the plugin is unloaded. Most bugs in new plugins are code that runs too early, so this is the order:
 

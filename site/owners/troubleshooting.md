@@ -1,9 +1,10 @@
 ---
-title: Fix a problem
+title: Troubleshooting
 description: Paste a line from your server console and get what it means and what to do. Start-up, plugins, updates, permissions and the admin panel.
+keywords: Fix a problem
 ---
 
-# Fix a problem
+# Troubleshooting
 
 Copy the line from your console into the box. If there’s no message at all, start at [nothing happens](#nothing-happens).
 
@@ -31,7 +32,7 @@ Carbon loads files that end in `.cs` or `.cszip`, and not from folders inside `c
 
 ### `WE HAVE DETECTED YOUR SERVER IS STILL PATCHED WITH`
 
-…Oxide. Oxide changed Rust’s files and they’re still changed. Run SteamCMD with `validate`, and turn off whatever installs Oxide on each start. [Move from Oxide](/owners/from-oxide)
+…Oxide. Oxide changed Rust’s files and they’re still changed. Run SteamCMD with `validate`, and turn off whatever installs Oxide on each start. [From Oxide](/owners/from-oxide)
 
 ### `YOU'RE TRYING TO RUN CARBON FOR … ON A …`
 
@@ -53,7 +54,7 @@ If you have the newest, the lines below the message say what’s missing:
 - `The type or namespace name '…' could not be found`: often a missing extension. It’s a `.dll` that goes into `carbon/extensions`. Restart after adding it.
 - Something with `does not contain a definition for`: Rust changed and the plugin didn’t yet. Tell the author, with the whole message.
 
-The plugin is off until its file compiles. If an older version worked, put that one back.
+If an older version was running, it keeps running until you restart. After that, the plugin is off until its file compiles. If an older file worked, put that one back.
 
 ### `Failed compiling '…' due to it being in use.`
 

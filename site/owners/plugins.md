@@ -1,9 +1,10 @@
 ---
-title: Add your first plugin
+title: Plugins
 description: Put a plugin into carbon/plugins, see it load, change its settings, update it and take it out again.
+keywords: Add your first plugin
 ---
 
-# Add your first plugin
+# Plugins
 
 Put a `.cs` file into `carbon/plugins`. Carbon loads it right away, while people play.
 
@@ -113,7 +114,7 @@ The first three take several names, separated by spaces, or `*` for all. A plugi
 
 ## Update one
 
-Replace the file with the new version. Carbon swaps it while the server runs. If the new one has an error, the plugin stays off and the console tells you why. Keep the old file until you know the new one works.
+Replace the file with the new version. Carbon swaps it while the server runs. If the new one doesn’t compile, the old one keeps running until the next restart and the console tells you why. Keep the old file until you know the new one works.
 
 Settings stay. Whether a new version adds its new settings to your file depends on the plugin, so read its notes.
 
@@ -128,7 +129,7 @@ c.scriptwatchersoption 1
 ## Plugins that need something else
 
 - **Another plugin.** The console says `Couldn't find required plugin 'ImageLibrary' for 'Shop', retrying..` Put that plugin into the folder too. The order doesn’t matter.
-- **An extension**, a `.dll` file. It goes into `carbon/extensions`. See [Extensions and Harmony mods](/owners/extensions).
+- **An extension**, a `.dll` file. It goes into `carbon/extensions`. See [Extensions](/owners/extensions).
 - **A permission.** <For edition="carbon minimal">Many plugins stay silent until you [allow players to use them](/owners/permissions).</For><For edition="vanilla">Vanilla has no groups. Who may use a command is decided by the plugin.</For>
 
-Something else is wrong? Paste the line from your console into [Fix a problem](/owners/troubleshooting).
+Something else is wrong? Paste the line from your console into [Troubleshooting](/owners/troubleshooting).

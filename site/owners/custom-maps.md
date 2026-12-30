@@ -1,9 +1,10 @@
 ---
-title: Use your own map
+title: Custom maps
 description: Make a map in the Map Editor, load it on your server, and let Carbon add ship routes, Bradleys, wiring, loot and shops to it.
+keywords: Use your own map
 ---
 
-# Use your own map
+# Custom maps
 
 Rust can load any `.map` file instead of making one from a seed. Make yours in the [Map Editor](/tools/map-editor/), or open one the game made and change it.
 
