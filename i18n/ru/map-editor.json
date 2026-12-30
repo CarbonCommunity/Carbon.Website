@@ -1146,6 +1146,7 @@
   "Mouse speed": "Скорость мыши",
   "Move": {
     "*": "Переместить",
+    "HandleBar.vue": "Сдвиг",
     "hints.ts": "Двигать",
     "keys.ts": "Переместить"
   },
@@ -1723,7 +1724,7 @@
   "Saving {savedPart}%": "Сохранение {savedPart}%",
   "Scale": {
     "*": "Масштаб",
-    "HandleBar.vue": "Масштабировать"
+    "HandleBar.vue": "Масштаб"
   },
   "Scarecrows": "Пугала",
   "Scatter": "Россыпь",
@@ -1916,7 +1917,10 @@
   "Smooth land": "Сгладить землю",
   "Smooth, with every brush for the land": "Сгладить, с любой кистью для рельефа",
   "Smooth, without any edges": "Плавная, без краёв",
-  "Snap": "Привязка",
+  "Snap": {
+    "*": "Привязка",
+    "HandleBar.vue": "Шаг"
+  },
   "Snap to objects <kbd>J</kbd>": "Привязка к объектам <kbd>J</kbd>",
   "Snap to steps <kbd>N</kbd>": "Привязка к шагам <kbd>N</kbd>",
   "Snap to the sides of other things": "Привязка к сторонам других объектов",
@@ -2307,6 +2311,7 @@
   "Tunnel dwellers": "Жители туннелей",
   "Turn": {
     "*": "Повернуть",
+    "HandleBar.vue": "Поворот",
     "PlacePanel.vue": "Поворот"
   },
   "Turn (R)": "Поворот (R)",
@@ -2962,7 +2967,7 @@
   "{name} isn’t where it was. It was moved, renamed or deleted.": "{name}: файла нет на прежнем месте. Его переместили, переименовали или удалили.",
   "{name} panel": "Панель: {name}",
   "{name} reported something": "Новый репорт: {name}",
-  "{name} what is selected ({key})": "{name} выделенное ({key})",
+  "{name} what is selected ({key})": "{name} выделенного ({key})",
   "{name} zone": "{name} (зона)",
   "{name}, {fps} fps{used}": "{name}, {fps} кадр/с{used}",
   "{name}, {i} of {scenes}": "{name}, {i} из {scenes}",

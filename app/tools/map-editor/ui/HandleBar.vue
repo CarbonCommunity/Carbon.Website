@@ -74,6 +74,23 @@ function pick(id: (typeof HANDLES)[number]['id']) {
   gap: 6px;
   height: 30px;
   font-weight: 560;
+  line-height: 30px;
+}
+
+/* Where the words are long, the pictures go to a second line that nobody sees. */
+.line .segments > button {
+  flex: 1 1 auto;
+  flex-flow: row-reverse wrap;
+  align-content: flex-start;
+  gap: 0 6px;
+  min-width: 0;
+  padding: 0 4px;
+  overflow: hidden;
+}
+
+.segments svg {
+  order: 1;
+  height: 30px;
 }
 
 .snap {
