@@ -76,6 +76,22 @@ export class PlacedPrefabs {
     return [set.rotations[i * 4], set.rotations[i * 4 + 1], set.rotations[i * 4 + 2], set.rotations[i * 4 + 3]]
   }
 
+  /** The ID of its prefab if the server spawned it, which can be gone by now. Null for what is in the map file. */
+  spawnedIdOf(key: number) {
+    const { set, i } = this.find(key)
+    return set.prefabIds?.[set.pathIndex[i]] ?? null
+  }
+
+  /** Those that the server spawned within `radius` of (x, z). */
+  spawnedNear(x: number, z: number, radius: number) {
+    const keys: number[] = []
+    for (const { set, from } of this.sets) {
+      if (!set.prefabIds) continue
+      for (let i = 0; i < set.count; i++) if (Math.hypot(set.positions[i * 3] - x, set.positions[i * 3 + 2] - z) <= radius) keys.push(from + i)
+    }
+    return keys
+  }
+
   matrixOf(key: number) {
     const { set, i } = this.find(key)
     return new THREE.Matrix4().compose(
@@ -88,6 +104,11 @@ export class PlacedPrefabs {
   private cellOf(key: number) {
     const [x, , z] = this.positionOf(key)
     return this.loader.cellOf(x, z)
+  }
+
+  /** What `by` has out of the picture. */
+  wishOf(by: string): Iterable<number> {
+    return this.wishes.get(by) ?? []
   }
 
   /** Takes these out of the picture while something else (`by`) draws them, and puts all others it had back. Resolves once that shows. */

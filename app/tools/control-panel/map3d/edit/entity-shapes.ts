@@ -219,7 +219,7 @@ export class EntityShapes {
     }
     const taken = live?.keysOnMap()
     for (const key of this.around.keys) {
-      if (taken?.has(key)) continue
+      if (taken?.has(key) || live?.isTaken(key)) continue
       const path = placed.pathOf(key)
       const shape = shapes.peek(path)
       if (!shape) void shapes.of(path)

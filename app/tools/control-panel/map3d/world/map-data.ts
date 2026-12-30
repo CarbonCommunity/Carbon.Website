@@ -95,6 +95,8 @@ export interface PrefabSet {
   rotations: Float32Array
   scales: Float32Array
   categories: string[] | null
+  /** The IDs of the prefabs, only for what the server spawned. Unlike the rest of the map that can go away again. */
+  prefabIds?: number[]
 }
 
 export const enum PathKind {

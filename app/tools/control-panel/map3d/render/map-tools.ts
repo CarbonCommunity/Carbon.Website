@@ -11,6 +11,7 @@ import type { EntityEditor } from '../edit/entity-editor'
 import { EntityTool } from '../edit/entity-tool'
 import type { LiveFeed } from '../live/live-feed'
 import { LiveLayer } from '../live/live-layer'
+import type { LiveServer } from '../live/missing'
 import { viewpointOf } from '../live/viewpoint'
 import { Finder, type Frame, type ThingId } from '../nearby/finder'
 import type { MapScene } from './map-scene'
@@ -126,10 +127,10 @@ export class MapTools {
   }
 
   /** Draws what a feed has, or nothing of that kind anymore. */
-  showLive(feed: LiveFeed | null) {
+  showLive(feed: LiveFeed | null, server: LiveServer) {
     if (this.live?.feed === feed) return
     this.live?.dispose()
-    this.live = feed && new LiveLayer(this.scene, feed)
+    this.live = feed && new LiveLayer(this.scene, feed, server)
     this.bringLive()
   }
 
@@ -324,7 +325,8 @@ export class MapTools {
   dispose() {
     this.edit?.dispose()
     this.edit = null
-    this.showLive(null)
+    this.live?.dispose()
+    this.live = null
     this.clear()
     this.navigation.dispose()
     this.scene.onFrame = null
