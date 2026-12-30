@@ -114,6 +114,9 @@ const enum Hair {
 /** PlayerModelSkin.SkinMaterialType: which of the skin set's materials a renderer takes. */
 const SKIN_MATERIALS = ['HeadMaterial', 'EyeMaterial', 'BodyMaterial'] as const
 
+/** Every face has these elsewhere: where the skin set puts them, by bone. */
+const FACE_BONES: Record<string, string> = { l_eye: 'LeftEyePosition', r_eye: 'RightEyePosition', jaw: 'JawPosition' }
+
 interface ModelNode {
   name: string
   parent: number
@@ -222,6 +225,9 @@ export class FigureReader {
     const deform = worn.reduce((most, x) => Math.max(most, x.wearable?.deformHair ?? 0), 0)
 
     const figure = new FigureBuilder(player)
+    for (const [bone, field] of Object.entries(FACE_BONES)) {
+      figure.place(bone, skinSet.data[field])
+    }
     const add = async (model: Model | null, material: (key: AssetKey | null, renderer: ModelRenderer, slot: number) => Promise<FigureMaterial | null>, mesh?: (key: AssetKey) => Promise<AssetKey>) => {
       if (!model) {
         return
@@ -690,7 +696,7 @@ function placeOf(covered: number, { IsBackpack, removeSkin }: any): GarmentPlace
   return body ? 'body' : legs ? 'legs' : has('feet', Skin.Feet) ? 'feet' : has('hands', Skin.Hands) ? 'hands' : 'head'
 }
 
-/** The same clip with its tracks by the index of the bone they move, without those of others. */
+/** The same clip with its tracks by the index of the bone they move, without those of others. Some put the eyes and the jaw in one place for everyone, which is up to the face. */
 export function onBones(clip: ClipData, bones: FigureBone[]): ClipData {
   const paths: string[] = []
   const byHash = new Map<number, number>()
@@ -701,7 +707,8 @@ export function onBones(clip: ClipData, bones: FigureBone[]): ClipData {
       byHash.set(hash, i)
     }
   })
-  return { ...clip, tracks: clip.tracks.flatMap((x) => (byHash.has(x.path) ? [{ ...x, path: byHash.get(x.path)! }] : [])) }
+  const tracks = clip.tracks.flatMap((x) => (byHash.has(x.path) ? [{ ...x, path: byHash.get(x.path)! }] : []))
+  return { ...clip, tracks: tracks.filter((x) => x.kind !== 'position' || !(bones[x.path].name in FACE_BONES)) }
 }
 
 /** What of a piece is on show, given everything else that is worn. */
@@ -746,6 +753,14 @@ class FigureBuilder {
         this.byName.set(bone.name, i)
       }
     })
+  }
+
+  /** Puts one of the player's bones elsewhere on the bone it hangs on. */
+  place(name: string, at: { x: number; y: number; z: number } | undefined) {
+    const index = this.byName.get(name)
+    if (index !== undefined && at) {
+      this.bones[index] = { ...this.bones[index], position: [at.x, at.y, at.z] }
+    }
   }
 
   bonesOf(model: Model, renderer: ModelRenderer): number[] {

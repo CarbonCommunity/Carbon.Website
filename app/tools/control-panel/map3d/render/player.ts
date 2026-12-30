@@ -64,6 +64,8 @@ export class Player {
   private steamId = NOBODY
   private worn = ''
   private motion: PlayerMotion | null = null
+  /** Whose bones it moves. Faces have some of them elsewhere. */
+  private movesAs = ''
   private body: Body | null = null
   /** Goes up with every body asked for, so one that took longer can't replace a newer one. */
   private asked = 0
@@ -265,13 +267,15 @@ export class Player {
     const isStale = () => current !== this.asked || loader !== this.loader
     this.setState('loading')
     try {
-      const [data, clips] = await Promise.all([client.figure({ steamId, clothing }), this.motion ? null : client.moves()])
+      const [data, clips] = await Promise.all([client.figure({ steamId, clothing }), this.motion && this.movesAs === steamId ? null : client.moves()])
       if (isStale()) return
-      if (clips) this.motion = new PlayerMotion(data.bones, clips)
+      const motion = clips ? new PlayerMotion(data.bones, clips) : this.motion!
       const body = await build(data, loader)
       if (isStale()) return body.release()
       this.letGo()
       this.body = body
+      this.motion = motion
+      this.movesAs = steamId
       this.leaning = new Float32Array(this.motion!.rotations.length)
       // Not where the last one stopped: people may have turned meanwhile.
       if (this.last && clips) this.motion!.place(this.last.yaw)
