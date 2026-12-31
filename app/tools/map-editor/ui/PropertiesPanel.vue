@@ -314,8 +314,8 @@ function saveAs() {
             <button v-if="canGet && skinTypes?.length" type="button" class="button small" title="Choose one from Steam’s Workshop" @click="isBrowsing = true">Browse</button>
           </span>
         </label>
-        <SkinNote v-if="options?.skin && path" :id="options.skin" :types="skinTypes" />
-        <SkinsWindow v-if="isBrowsing && skinTypes?.length" :types="skinTypes" :chosen="options?.skin" @choose="chooseSkin" @close="isBrowsing = false" />
+        <SkinNote v-if="options?.skin && path" :id="options.skin" :skins="editor.skins" :types="skinTypes" />
+        <SkinsWindow v-if="isBrowsing && skinTypes?.length" :skins="editor.skins" :types="skinTypes" :chosen="options?.skin" @choose="chooseSkin" @close="isBrowsing = false" />
       </section>
 
       <section v-if="one && fields.wires">

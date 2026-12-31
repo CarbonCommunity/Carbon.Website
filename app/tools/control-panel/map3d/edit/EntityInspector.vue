@@ -6,21 +6,24 @@ import CopyButton from '../../../../content/CopyButton.vue'
 import type { Vec3 } from '../../../map-editor/format/world-file'
 import { quaternionOf, rotationOf } from '../../../map-editor/model/transform'
 import VectorField from '../../../map-editor/ui/VectorField.vue'
+import type { AssetClient } from '../../../rust-files/client'
 import { type EntityFlag, type EntityValue, type EntityValues, entityValues, MOVED, type WorldPlace } from '../../../server/entity-tools'
 import type { ServerConnection } from '../../../server/types'
 import OwnerField from '../../entities/OwnerField.vue'
 import { usePoll } from '../../panel'
 import { messageOf } from '../../toasts'
 import type { LiveFeed } from '../live/live-feed'
+import type { LiveSkins } from '../live/live-skins'
 import { nameOf } from '../nearby/rows'
 import type { EntityEditor } from './entity-editor'
 import FieldList from './FieldList.vue'
 import FlagFields from './FlagFields.vue'
+import SkinField from './SkinField.vue'
 import { GRADES, VALUE_NAMES } from './value-names'
 import ValueField from './ValueField.vue'
 
 /** All about what is selected on the live map, to be changed: where it is, what people know it by, its flags and everything the game's code has. */
-const props = defineProps<{ editor: EntityEditor; feed: LiveFeed; connection: ServerConnection }>()
+const props = defineProps<{ editor: EntityEditor; feed: LiveFeed; connection: ServerConnection; skins: LiveSkins; /** Null until Rust's folder is open. */ client: AssetClient | null }>()
 const { selection, flags } = props.editor
 
 /** What moves shows its place this often, and the server is asked for the rest this often (ms). */
@@ -39,7 +42,7 @@ const one = computed(() => (ids.value.length === 1 ? ids.value[0] : null))
 const about = computed(() => {
   void turn.value
   const entity = one.value === null ? undefined : props.feed.entities.get(one.value)
-  return entity ? { name: nameOf(entity), path: entity.look.path, isPerson: !!entity.person, isPlayer: !!entity.person?.steamId } : null
+  return entity ? { name: nameOf(entity), path: entity.look.path, isPerson: !!entity.person, isPlayer: !!entity.person?.steamId, shown: entity.shown.path, skin: entity.skin, isBuilding: entity.look.kind === 'building' } : null
 })
 const title = computed(() => (one.value === null ? `${ids.value.length.toLocaleString('en')} entities` : (about.value?.name ?? `Entity ${one.value}`)))
 const states = computed(() => {
@@ -165,6 +168,7 @@ function setSize(text: string) {
           <p v-if="problems.get(x.key)" class="problem" role="alert">{{ problems.get(x.key) }}</p>
         </div>
       </div>
+      <SkinField v-else-if="x.key === 'skin' && about" :key="one!" :value="x" :problem="problems.get(x.key)" :skins="skins" :client="client" :entity="about" :grade="usual.find((y) => y.key === 'grade')?.value" @change="(text) => change(x, text)" />
       <ValueField v-else :value="shownOf(x)" :label="VALUE_NAMES[x.key].name" :about="VALUE_NAMES[x.key].about" :problem="problems.get(x.key)" @change="(text) => change(x, text)" />
     </template>
   </section>

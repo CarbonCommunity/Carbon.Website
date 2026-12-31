@@ -1,12 +1,11 @@
 <script setup lang="ts">
 import { Download, ExternalLink, FolderOpen, LoaderCircle } from '@lucide/vue'
-import { computed, inject, onBeforeUnmount, onMounted, onScopeDispose, ref, useTemplateRef, watch } from 'vue'
-import { editorKey } from '../editor'
+import { computed, onBeforeUnmount, onMounted, onScopeDispose, ref, useTemplateRef, watch } from 'vue'
+import { isGamesOwn, type SkinStore } from '../model/skin-store'
 
 /** What there is to say about a skin ID: how it looks, or why it can't be seen. */
-const props = defineProps<{ id: string; /** The skins this can have. Null until that is known. */ types: string[] | null }>()
-const { skins } = inject(editorKey)!
-const { isOpen, kept, problem, isRefused, isPlain, known, loading, canGet, hasTool, getting, refused } = skins
+const props = defineProps<{ skins: SkinStore; id: string; /** The skins this can have. Null until that is known. */ types: string[] | null }>()
+const { isOpen, kept, problem, isRefused, isPlain, known, loading, canGet, hasTool, getting, refused } = props.skins
 const input = useTemplateRef('input')
 
 const skin = computed(() => known.get(props.id))
@@ -15,33 +14,41 @@ const link = computed(() => `https://steamcommunity.com/sharedfiles/filedetails/
 
 const isOther = computed(() => !!skin.value && !!props.types && !props.types.includes(skin.value.itemType))
 
-const lookAgain = () => skins.lookAgain(props.id)
-watch(() => props.id, lookAgain, { immediate: true })
+const lookAgain = () => props.skins.lookAgain(props.id)
+watch(() => props.id, (id) => {
+  props.skins.look(id)
+  void lookAgain()
+}, { immediate: true })
 onMounted(() => addEventListener('focus', lookAgain))
 onBeforeUnmount(() => removeEventListener('focus', lookAgain))
 
 const icon = ref('')
-watch(skin, (value) => {
+let isGone = false
+watch(skin, async (value) => {
   URL.revokeObjectURL(icon.value)
-  const file = value?.files.get('icon.png')
-  icon.value = file ? URL.createObjectURL(file) : ''
+  icon.value = ''
+  const file = value && (await props.skins.iconOf(value).catch(() => null))
+  if (file && skin.value === value && !isGone) icon.value = URL.createObjectURL(file)
 }, { immediate: true })
-onScopeDispose(() => URL.revokeObjectURL(icon.value))
+onScopeDispose(() => {
+  isGone = true
+  URL.revokeObjectURL(icon.value)
+})
 
 function choose() {
   if (isPlain.value) input.value?.click()
-  else void skins.pick()
+  else void props.skins.pick()
 }
 
 function takeFiles() {
   const files = input.value?.files
-  if (files?.length) skins.takeFiles(files)
+  if (files?.length) props.skins.takeFiles(files)
   if (input.value) input.value.value = ''
 }
 </script>
 
 <template>
-  <div class="skin">
+  <div v-if="!isGamesOwn(id)" class="skin">
     <template v-if="skin">
       <img v-if="icon" :src="icon" alt="" width="40" height="40" />
       <p class="note">
@@ -62,10 +69,6 @@ function takeFiles() {
       <button type="button" class="button small" @click="skins.want(id)"><Download :size="15" /> {{ refused.has(id) ? 'Try again' : 'Download from Steam' }}</button>
       <p v-if="!hasTool" class="note wide">The first time, this also gets SteamCMD, Steam’s own download tool. It takes 180 MB. You don’t have to sign in.</p>
     </template>
-    <p v-else-if="skin === null" class="note">
-      This skin isn’t on your computer, so the map shows the plain one. Steam downloads skins you subscribe to.
-      <a :href="link" target="_blank" rel="noopener">Steam page <ExternalLink :size="12" /></a>
-    </p>
     <template v-else-if="!isOpen">
       <button v-if="kept" type="button" class="button small" @click="skins.reopen()"><FolderOpen :size="15" /> Show skins again</button>
       <template v-else>
@@ -79,6 +82,10 @@ function takeFiles() {
       </p>
       <p v-else-if="isPlain && !kept" class="note">The browser may call it an upload, but the files stay on this computer.</p>
     </template>
+    <p v-else-if="skin === null" class="note">
+      This skin isn’t on your computer, so the map shows the plain one. Steam downloads skins you subscribe to.
+      <a :href="link" target="_blank" rel="noopener">Steam page <ExternalLink :size="12" /></a>
+    </p>
     <input ref="input" type="file" webkitdirectory multiple hidden @change="takeFiles" />
   </div>
 </template>

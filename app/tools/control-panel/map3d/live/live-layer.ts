@@ -14,6 +14,7 @@ import { Bullets } from './bullets'
 import { LiveClock } from './clock'
 import { lieDown, reachOf } from './kinds'
 import type { LiveEffect, LiveEntity, LiveFeed } from './live-feed'
+import type { LiveSkins } from './live-skins'
 import { DUST, FLAME, markOf, Marks, SHOT } from './marks'
 import { type LiveServer, Missing } from './missing'
 import { LiveMovers } from './movers'
@@ -105,7 +106,8 @@ export class LiveLayer {
   constructor(
     private readonly scene: MapScene,
     readonly feed: LiveFeed,
-    private readonly server: LiveServer
+    private readonly server: LiveServer,
+    readonly skins: LiveSkins
   ) {
     this.people = new LivePeople(scene, this.poses, (id) => feed.entities.get(id))
     for (const x of [this.boxes[0].group, this.boxes[1].group, this.bullets.mesh, this.marks.group]) scene.root.add(x)
@@ -123,6 +125,7 @@ export class LiveLayer {
       onEffect: this.play,
       onActed: ({ id }, act) => this.animals?.tell(id, act, this.clock.stamp()),
     })
+    skins.onFound = this.dress
     scene.isExtraMoving = () => this.isMoving
     scene.movingThings = () => this.movers.solids()
     for (const entity of feed.entities.values()) this.add(entity)
@@ -136,11 +139,12 @@ export class LiveLayer {
   /** The game's files were opened or closed, or another map came: all of it is drawn anew. */
   setFiles(files: LiveFiles | null) {
     this.letGo()
-    const { scene, poses } = this
+    const { scene, poses, skins } = this
+    if (files) skins.use(files.client)
     const parts = files && new BlockParts(files.client, this.arrangeAll)
     const states = (this.states = files && new EntityStates(files.client, this.arrangeAll))
     this.effects = files?.effects ?? null
-    const piecesOf = (entity: LiveEntity) => parts?.piecesOf(entity, states!.pathOf(entity)) ?? [{ path: entity.shown.path, at: null }]
+    const piecesOf = (entity: LiveEntity) => parts?.piecesOf(entity, skins.lookOf(entity, states!.pathOf(entity))) ?? [{ path: entity.shown.path, at: null }]
     this.stills = new LiveStills(scene, files?.loader ?? null, this.boxes[0], piecesOf, (id) => this.shown(id, 'still'))
     this.movers = new LiveMovers(scene.root, poses, files?.shapes ?? null, this.boxes[1], () => scene.environment.movingShadows, piecesOf, (id) => this.shown(id, 'mover'))
     this.people.setFiles(files?.client ?? null, files?.loader ?? null)
@@ -149,7 +153,7 @@ export class LiveLayer {
       this.onMap = new OnMap(files.placed)
       this.missing = new Missing(files.placed, this.onMap, this.server)
       this.animals = new LiveAnimals(scene, poses, files.client, files.shapes, (x) => states!.pathOf(x), (id) => this.waiting.add(id), (id) => this.shown(id, 'animal'))
-      this.doors = new OpenDoors(scene, poses, files.client, files.shapes, noises.play, (id) => this.shown(id, 'door'), (id, isForGood) => {
+      this.doors = new OpenDoors(scene, poses, files.client, files.shapes, this.lookOf, noises.play, (id) => this.shown(id, 'door'), (id, isForGood) => {
         const thing = this.things.get(id)
         if (!thing) return
         thing.isStuck ||= isForGood
@@ -173,6 +177,14 @@ export class LiveLayer {
   private readonly arrangeAll = (path: string) => {
     for (const [id, { entity }] of this.things) if (entity.shown.path === path) this.waiting.add(id)
   }
+
+  /** A skin was found. */
+  private readonly dress = (skin: string) => {
+    for (const [id, { entity }] of this.things) if (entity.skin === skin) this.waiting.add(id)
+  }
+
+  /** The prefab with the skin it has, whatever its flags change about it. */
+  readonly lookOf = (entity: LiveEntity) => this.skins.lookOf(entity, entity.shown.path)
 
   /** What the files gave goes back. */
   private letGo() {
@@ -377,7 +389,7 @@ export class LiveLayer {
     const isOpen = !thing.isStuck && !!this.doors && (entity.flags & ENTITY_FLAGS.open) !== 0 && isDoorPath(entity.shown.path.toLowerCase())
     const isShutting = !isOpen && !!this.doors?.shut(entity)
     const before = thing.drawer
-    const next = (thing.drawer = entity.person ? 'person' : this.animals?.put(entity) ? 'animal' : isOpen || isShutting ? 'door' : !this.rests(entity) ? 'mover' : thing.key !== null && this.onMap!.isThere(thing.key, entity) && this.states!.isPlain(entity) ? 'map' : 'still')
+    const next = (thing.drawer = entity.person ? 'person' : this.animals?.put(entity) ? 'animal' : isOpen || isShutting ? 'door' : !this.rests(entity) ? 'mover' : thing.key !== null && this.onMap!.isThere(thing.key, entity) && this.states!.isPlain(entity) && !this.skins.isReady(entity.skin) ? 'map' : 'still')
     if (entity.person) return this.people.put(entity)
     if (next === 'door') {
       if (isOpen) this.doors!.open(entity, isNews && before !== null)
@@ -467,6 +479,7 @@ export class LiveLayer {
 
   dispose() {
     this.stopListening()
+    this.skins.onFound = () => {}
     this.scene.isExtraMoving = () => false
     this.scene.movingThings = () => []
     this.letGo()

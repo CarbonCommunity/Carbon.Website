@@ -90,9 +90,9 @@ export class EntityShapes {
     return person || look.kind === 'building' ? null : (this.parts().shapes?.peek(shown.path) ?? null)
   }
 
-  /** The prefab whose edges are its own. Without one it gets a box. */
+  /** The prefab it is a copy of, with its skin, and whose edges are its own. Without one it gets a box. */
   lookOf(entity: LiveEntity) {
-    return entity.person || entity.look.kind === 'building' ? undefined : entity.shown.path
+    return entity.person || entity.look.kind === 'building' ? undefined : (this.parts().live?.lookOf(entity) ?? entity.shown.path)
   }
 
   /** Reads those that aren't known yet, for as long as a click can wait. */

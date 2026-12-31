@@ -253,7 +253,7 @@ The 3D map under **Map** shows your server as it is right now: players and NPCs 
 
 - It takes `map_entities`. Real players only show with `players_view`, and that goes for their bodies and shots too.
 - Only what is around the camera comes over, so go close to see more. The server does nothing for it while nobody watches, and **View** says how much of a server frame it takes.
-- With the folder Rust is installed in picked, you see the real models. Without it, things are plain boxes.
+- With the folder Rust is installed in picked, you see the real models, with their skins. Without it, things are plain boxes.
 - Vehicles don't turn their wheels and rotors. Players stand, run, sit, sleep and aim with their item like in the game, but you don't see them swing, reload or throw it.
 
 Three settings in `carbon/config.webpanel.json` limit it, under `LiveMap`: `Enabled`, `MaxViewers` for how many people can watch at once, and `MaxRadius` for how far around the camera it goes.
@@ -267,6 +267,7 @@ Press **Edit** on the map, or T, to change what is on your server. Players see i
 - **Spawn**, or O, lists everything the server can spawn. Pick something and click on the map, or drag it there.
 - Click things to select them, or drag a box around them. Move, turn and scale them with the same handles and keys as in the [Map Editor](/tools/map-editor/).
 - What you selected shows on the side. Change its health, owner, skin, code or fuel there, and turn its flags on and off.
+- **Skin** takes the number of a Steam skin, and the map shows it right away. In the app for Windows, press **Browse** beside it to choose one from Steam's Workshop.
 - **All fields** opens every value the game keeps for it. They come straight from the game's code, and a wrong one can break the thing. Players don't have it, as their fields also decide who is an admin.
 - What you put in the air stays there, also after a restart. **Needs no support** on the side shows that and turns it off, so that it breaks like anything else that nothing holds. Back on the ground it turns off by itself.
 - Ctrl Z takes back what you did, and also brings back what you removed.

@@ -37,6 +37,7 @@ import PickedFrame from './nearby/PickedFrame.vue'
 import MapNote from './MapNote.vue'
 import WaitScreen from './WaitScreen.vue'
 import WalkSight from './WalkSight.vue'
+import { LiveSkins } from './live/live-skins'
 import { useLive } from './live/use-live'
 import { useBundles } from './use-bundles'
 import type { FrameStats, MapScene } from './render/map-scene'
@@ -239,12 +240,13 @@ const live = useLive({
   isWanted: () => settings.live,
   view: liveView,
 })
+const skins = new LiveSkins(live.feed)
 // Whether it comes from the server or from a recording.
 watch([scene, live.isShown], ([drawn, isShown]) => drawn && tools?.showLive(isShown ? live.feed : null, {
   // What is played back is from another time.
   view: () => (live.status.value === 'on' && !live.isHeld.value ? liveView() : null),
   places: (prefabIds, area) => placesNow(props.connection, prefabIds, area),
-}))
+}, skins))
 
 watch(() => picked.value?.id ?? null, (id) => tools?.pick(id), { flush: 'sync' })
 const middle = () => (world.value ? (tools?.liveView(0) ?? null) : null)
@@ -471,6 +473,8 @@ function onKey(event: KeyboardEvent) {
   const isOnMap = !!canvas.value?.contains(target)
   const isMine = target === document.body || !!root.value?.contains(target)
   if (!isMine || event.metaKey || event.altKey || waitProgress.value !== null) return
+  // Its window is over the map, and nothing below it should move.
+  if (skins.isBrowsing.value) return event.stopImmediatePropagation()
   if (isMapOpen.value) {
     if (event.key === 'Escape' || (event.code === 'KeyM' && !event.ctrlKey)) {
       if (!event.repeat) toggleMap(false)
@@ -700,7 +704,7 @@ function setHour(value: number) {
       <DockWindow id="places" title="Places" hotkey="H" :workspace="workspace"><MonumentList :world="world" :deep-sea="deepSea.places.value" :is-loading="isLoading || !world" @pick="goTo" /></DockWindow>
       <DockWindow id="nearby" title="Nearby" hotkey="N" :workspace="workspace"><NearbyPanel v-model:picked="picked" :feed="live.feed" :finder="() => tools?.finder ?? null" :middle="middle" :is-shown="live.isShown.value" :note="live.note.value" :can-turn-on="isAllowed('map_entities') && !settings.live" :is-live="live.status.value === 'on' && !live.isHeld.value" @go="goToThing" @turn-on="settings.live = true"><button v-if="mayEdit && !isEditing && !editing.why.value" type="button" class="button" title="Move it and change what it is (T)" @click="editing.start()"><Pencil :size="14" /> Edit</button></NearbyPanel></DockWindow>
       <template v-if="isEditing">
-        <DockWindow id="tool" title="Edit" hotkey="T" :workspace="workspace"><EditPanel :editor="editor" :feed="live.feed" :connection="connection" @spawn="workspace.open('prefabs')" /></DockWindow>
+        <DockWindow id="tool" title="Edit" hotkey="T" :workspace="workspace"><EditPanel :editor="editor" :feed="live.feed" :connection="connection" :skins="skins" :client="hasModels ? bundles.files.client.value : null" @spawn="workspace.open('prefabs')" /></DockWindow>
         <DockWindow id="prefabs" title="Spawn" hotkey="O" :workspace="workspace"><SpawnPanel :editor="editor" :client="hasModels ? bundles.files.client.value : null" /></DockWindow>
       </template>
       <template v-if="!isTouch">

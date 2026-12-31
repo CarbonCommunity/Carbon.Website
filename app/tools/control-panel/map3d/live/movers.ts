@@ -5,6 +5,7 @@ import type { MovingThing } from '../render/moving-solids'
 import type { MovingEffect } from '../render/effect-layer'
 import type { HeldShape, Shapes } from '../render/shapes'
 import { splitState } from '../../../rust-files/entity-state'
+import { splitSkin } from '../../../rust-files/skin'
 import type { Piece } from './block-parts'
 import { type LiveBoxes, matrixOf } from './boxes'
 import { boxAt, colorOf, isUnseen, lieDown, reachOf } from './kinds'
@@ -233,7 +234,7 @@ export class LiveMovers {
     if (seats.length && isMissing && kind === 'danger') this.burning.set(id, { at: position.clone(), path: seats[0].piece.path })
     else if (isMissing) {
       // In a state in which it shows nothing there is nothing to see.
-      if ((!seats.length || (!isUnseen(entity) && splitState(seats[0].piece.path).flags === null)) && boxAt(entity.shown, mover.at, box)) this.boxes.set(id, box, colorOf(kind))
+      if ((!seats.length || (!isUnseen(entity) && splitState(splitSkin(seats[0].piece.path).name).flags === null)) && boxAt(entity.shown, mover.at, box)) this.boxes.set(id, box, colorOf(kind))
     } else {
       // Its models are still being read.
       const isReady = !seats.some((x) => x.slot < 0 && !x.pool.isMissing)
