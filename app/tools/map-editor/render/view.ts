@@ -30,12 +30,13 @@ import { countOf, distance, drawnPath, evenly, flatDistance, isLoop, nextName, r
 import { noteUsed } from '../model/favourites'
 import { Near } from '../model/near'
 import { addNote } from '../model/notes'
+import { PATH_NAMES } from '../model/path-names'
 import { NotePins } from './note-pins'
 import { matrixOf, mirrored, placeOfMatrix, quaternionOf } from '../model/transform'
 import { isLabelled, namedOn } from '../model/named'
 import { reshaped } from '../model/zones'
 import { sample } from '../terrain/brush'
-import { applyRoadbed } from '../terrain/roadbed'
+import { applyRoadbed, type RoadbedOptions } from '../terrain/roadbed'
 import { LandMemory, moveRoadbed } from '../terrain/roadbed-move'
 import { shaping } from '../check/footing'
 import { fitsLand, guessUnder, laidUnder, LandTrial, layLand, onlyParts, partsIn, type Standing } from '../terrain/monument-land'
@@ -2429,19 +2430,22 @@ export class EditorView {
     this.setPoints([])
   }
 
-  /** Changes the land along a path the way the tool is set. Part of the step that is open. */
-  fitLand(path: MapPathItem) {
-    const { shape, ground, topology } = this.editor.route
+  /** Changes the land along a path, the way the tool is set unless told otherwise. Part of the step that is open. */
+  fitLand(path: MapPathItem, { shape, ground, topology }: RoadbedOptions = this.editor.route) {
     if (shape || ground || topology) this.land.watch(path.key, this.document!.grids.height.data, () => applyRoadbed(this.document!, path, { shape, ground, topology }))
   }
 
-  /** The land goes along with a road or river, the way the tool is set. */
+  /** The land goes along with a road or river that runs somewhere else now. Part of the step that is open. */
+  moveLand(path: MapPathItem, next: MapPathItem, { shape, ground, topology }: RoadbedOptions = this.editor.route) {
+    const document = this.document!
+    if (path.width && (shape || ground || topology)) moveRoadbed(document, path, next, { shape, ground, topology }, [...document.paths.values()].filter((x) => x.key !== path.key), this.land)
+  }
+
   private bendPath(path: MapPathItem, nodes: Vec3[], name: string) {
     const document = this.document!
-    const { shape, ground, topology } = this.editor.route
     const next = { ...path, nodes }
     document.edit(name, () => {
-      if (path.width && (shape || ground || topology)) moveRoadbed(document, path, next, { shape, ground, topology }, [...document.paths.values()].filter((x) => x.key !== path.key), this.land)
+      this.moveLand(path, next)
       document.change('paths', [next])
     })
   }
@@ -2658,8 +2662,6 @@ class GhostPlace {
   }
 }
 
-/** What the game calls them. A number comes after it. */
-const PATH_NAMES = { ring: 'Road', road: 'Road', trail: 'Road', rail: 'Rail', river: 'River' }
 const SPAWN_COLORS = { trees: '#4fd06a', ore: '#ffb43c', animals: '#ff6d8a' }
 const NONE: ReadonlySet<number> = new Set()
 /** With more objects selected, their wires aren't shown. */

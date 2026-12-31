@@ -135,6 +135,8 @@ The app starts the server with `-noconsole` and talks with it through its input 
 - The app itself is an MCP server at `http://127.0.0.1:28940/mcp` (`src/ai/mcp.ts`). It answers programs that speak the version of 2026-07-28 and older ones. Only this computer reaches it, each request needs the key, and pages in a browser are refused. The port and the key are in `map-ai.json` in the app's folder in AppData, and stay the same, as AI programs keep them.
 - It isn't a program the AI starts by itself: one that runs out of the app's exe would keep updates from being put in place.
 - `app/tools/map-editor/ai/definitions.ts` has the commands with what they take, and `hands.ts` beside it does them in the page. To add one, put it in both, and its short name for people in `use-map-ai.ts`. What it changes goes through `step`, so it is one step to undo, and what the user is in the middle of isn't disturbed.
+- Roads, rivers and tracks (`ai/paths.ts`) find their way and shape the land with the parts of the world generator (`generate/travel.ts`, `generate/course.ts`).
+- Zones, and settings of devices that only the next Carbon reads, are left out of the commands until `HAS_NEXT_CARBON` in `model/awaited.ts` is on, as in the editor's panels. To try them, define `import.meta.dev` as true in `build.mjs`.
 - `resources/map-ai.cmd` in the app does the same from a terminal (`src/ai/cli.ts`). Here it is `node dist/ai.cjs`, and `CARBON_SUITE_DATA` says where `map-ai.json` is if that isn't the usual folder.
 - The texts in both `ai` folders are for AIs and scripts, so they aren't translated.
 - While an AI works, the window isn't slowed down when it is behind others.

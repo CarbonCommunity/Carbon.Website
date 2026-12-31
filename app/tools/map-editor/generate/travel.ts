@@ -66,6 +66,18 @@ export class Travel {
     return at(z) * this.res + at(x)
   }
 
+  /** The cells within so many metres of one. */
+  around(i: number, radius: number) {
+    const { res, cell } = this
+    const reach = Math.floor(radius / cell)
+    const [x, z] = [i % res, Math.floor(i / res)]
+    const found: number[] = []
+    for (let nz = Math.max(0, z - reach); nz <= Math.min(res - 1, z + reach); nz++) for (let nx = Math.max(0, x - reach); nx <= Math.min(res - 1, x + reach); nx++) {
+      if (Math.hypot(nx - x, nz - z) * cell <= radius) found.push(nz * res + nx)
+    }
+    return found
+  }
+
   /** The cheapest way from a place to the first one that will do. Null when there is none, or only one that costs too much. */
   find(way: Way, from: Flat, isGoal: (i: number) => boolean, most: number, avoids: (i: number) => number = () => 1): number[] | null {
     const { res, cell, heights, bits, wild } = this
@@ -185,17 +197,22 @@ export class Travel {
     // In even steps first, or the smoothing would pull more where the cells are far apart.
     points = evenFlat(points, 10)
     if (isLoop) points[points.length - 1] = points[0]
-    for (let pass = 0; pass < passes; pass++) {
-      const last = points.length - 1
-      points = points.map(([x, z], i) => {
-        if (!isLoop && (i === 0 || i === last)) return [x, z]
-        const a = points[i === 0 ? last - 1 : i - 1]
-        const b = points[i === last ? 1 : i + 1]
-        return [(a[0] + x * 2 + b[0]) / 4, (a[1] + z * 2 + b[1]) / 4]
-      })
-    }
-    return points.map(([x, z]) => [x, 0, z])
+    return rounded(points, passes, isLoop).map(([x, z]) => [x, 0, z])
   }
+}
+
+/** Takes the corners off a line. The last point of a loop is its first one again, and the ends of others stay. */
+export function rounded(points: Flat[], passes: number, isLoop: boolean): Flat[] {
+  const last = points.length - 1
+  for (let pass = 0; pass < passes; pass++) {
+    points = points.map(([x, z], i) => {
+      if (!isLoop && (i === 0 || i === last)) return [x, z]
+      const a = points[i === 0 ? last - 1 : i - 1]
+      const b = points[i === last ? 1 : i + 1]
+      return [(a[0] + x * 2 + b[0]) / 4, (a[1] + z * 2 + b[1]) / 4]
+    })
+  }
+  return points
 }
 
 export function evenFlat(points: Flat[], gap: number): Flat[] {

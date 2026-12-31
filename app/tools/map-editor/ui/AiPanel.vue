@@ -34,7 +34,7 @@ function renew() {
   <div v-if="connection" class="panel-body">
     <section>
       <label class="check"><input type="checkbox" :checked="connection.isOn" @change="app.set(($event.target as HTMLInputElement).checked)" /> Let an AI work on this map</label>
-      <p class="note">A program like Claude Code can then shape and paint the land, place things and look at the result. Ctrl Z takes back each of its steps.</p>
+      <p class="note">A program like Claude Code can then shape the land, draw roads, place things and wire them up. Ctrl Z takes back each of its steps.</p>
       <p v-if="connection.problem" class="note problem" role="alert">{{ connection.problem }}</p>
       <p v-else-if="connection.isOn && (ai.doing.value || connection.client)" class="note" role="status">{{ ai.doing.value || `Connected: ${connection.client}` }}</p>
     </section>

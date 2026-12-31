@@ -224,7 +224,7 @@ This needs a Carbon server. [Custom maps](/owners/custom-maps#what-carbon-adds) 
 
 ## Let an AI work on your map
 
-In the [app for Windows](#use-it-without-internet), an AI program on your computer can work on the map you have open, such as Claude Code or another one that connects to MCP servers. It shapes and paints the land, finds and places prefabs, and takes pictures to see how it came out.
+In the [app for Windows](#use-it-without-internet), an AI program on your computer can work on the map you have open, such as Claude Code or another one that connects to MCP servers. It shapes and paints the land, draws roads, rivers and train tracks, finds and places prefabs, wires up doors and lights, fills crates and shops, and takes pictures to see how it came out.
 
 1. Open a map, then **Menu**, **AI**, and turn on **Let an AI work on this map**.
 2. For Claude Code, press **Copy the command**, paste it into a terminal and press Enter. You only do this once. Other programs take what **Copy the settings** gives you.
@@ -232,7 +232,7 @@ In the [app for Windows](#use-it-without-internet), an AI program on your comput
 
 You can go on working while it does. Each of its steps can be undone with Ctrl Z like your own, and it can't undo yours. When you ask it to save, it writes a copy into the folder `Carbon Suite` in your documents, unless you tell it to save into your file.
 
-It needs Rust's folder open to place prefabs. It can't make roads, rivers, wiring, loot or zones yet.
+It needs Rust's folder open to place prefabs and wire them up. Wires, loot, shops and patrols only work on a server with Carbon.
 
 Only programs on this computer that have the key can connect, and the copied texts contain that key. **Make a new key** locks out everything that had the old one.
 

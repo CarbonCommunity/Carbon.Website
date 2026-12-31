@@ -33,14 +33,31 @@ function connection() {
   throw new Misuse('The connection for AI is off. Turn it on in the Map Editor of Carbon Suite: menu, "AI".')
 }
 
-const typeOf = ({ type, enum: values }: Schema) => values?.join('|') ?? type
+/** Such as "list of [number, number]", with the least and the most of what it can be. */
+function typeOf(schema: Schema): string {
+  const { type, enum: values, items, minItems, maxItems, minimum, maximum } = schema
+  if (values) return values.join('|')
+  if (type === 'array' && items) {
+    if (minItems === maxItems && minItems) return `[${Array.from({ length: minItems }, () => typeOf(items)).join(', ')}]`
+    return `list of ${typeOf(items)}${maxItems ? `, up to ${maxItems}` : ''}`
+  }
+  if (minimum !== undefined && maximum !== undefined) return `${type} ${minimum} to ${maximum}`
+  return minimum === undefined ? maximum === undefined ? type : `${type} up to ${maximum}` : `${type} from ${minimum}`
+}
+
+/** What an object takes, and under each part what that takes in turn. */
+function partsOf({ properties = {}, required = [] }: Schema, indent = '  '): string[] {
+  return Object.entries(properties).flatMap(([key, schema]) => {
+    let inner = schema
+    while (inner.items) inner = inner.items
+    return [`${indent}${key}${required.includes(key) ? ' (needed)' : ''}: ${typeOf(schema)}${schema.description ? `. ${schema.description}` : ''}`, ...partsOf(inner, `${indent}  `)]
+  })
+}
 
 function describe(name: string) {
   const command = commandOf(name)
   if (!command) throw new Misuse(`There is no command "${name}". "map-ai tools" lists them.`)
-  const { properties = {}, required = [] } = command.inputSchema
-  const lines = Object.entries(properties).map(([key, schema]) => `  ${key}${required.includes(key) ? ' (needed)' : ''}: ${typeOf(schema)}${schema.description ? `. ${schema.description}` : ''}`)
-  return [`${name}: ${command.description}`, ...lines].join('\n')
+  return [`${name}: ${command.description}`, ...partsOf(command.inputSchema)].join('\n')
 }
 
 function valueOf(text: string, schema: Schema | undefined) {

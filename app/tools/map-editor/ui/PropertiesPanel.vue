@@ -5,7 +5,7 @@ import { editorKey } from '../editor'
 import type { Vec3 } from '../format/world-file'
 import type { PrefabFacts } from '../../rust-files/catalog'
 import { isBlockPath } from '../model/blocks'
-import { hasSwitch } from '../model/entity-kinds'
+import { abilitiesOf } from '../model/entity-kinds'
 import type { NpcProfile } from '../model/logic'
 import { readableName } from '../model/prefabs'
 import { WHOLE_MAP } from '../model/ranges'
@@ -27,14 +27,6 @@ import WireFields from './WireFields.vue'
 defineProps<{ /** Its name is above it already. */ hasName?: boolean }>()
 const editor = inject(editorKey)!
 const { selected, prefabs } = editor
-
-/** The game's scripts for things with an inventory anyone can look into. */
-const CONTAINERS = /^(LootContainer|LootContainerAchievement|FreeableLootContainer|HackableLockedCrate|LockedByEntCrate|SupplyDrop|WhitelistLootContainer|StorageContainer|BoxStorage|DisplayingBoxStorage|VisualStorageContainer|StashContainer|Locker)$/
-/** NPCs that can have settings of their own. The older ones have an inventory, the newer ones only a weapon. */
-const OLD_NPCS = /^(HumanNPC|ScientistNPC|BanditGuard|ScarecrowNPC|TunnelDweller|UnderwaterDweller|GingerbreadNPC)$/
-const NEW_NPCS = /^ScientistNPC2$/
-const ANIMALS = /^(Bear|PolarBear|Boar|Chicken|Crocodile|Panther|Stag|Tiger|Wolf2)$/
-const SHOPS = /^(NPCVendingMachine|InvisibleVendingMachine)$/
 
 /** The scale of what the server spawns only counts when someone chose it. */
 const shown = computed(() => selected.value.map((x) => prefabs.shown(x)))
@@ -115,35 +107,25 @@ const profiles = (kind: 'loot' | 'shop' | 'npc' | 'route') => {
 }
 /** Only what the server can do with this one is offered. What it was given before can still be taken away. */
 const fields = computed(() => {
-  const { value: known } = facts
+  const { returns, breaks, locked, powered, opens, starts, code, wires } = can.value
   const { value: set } = options
-  const { health = 0, takesLock, opens, isPickedUp, inputs = [], outputs = [], pictures } = known ?? {}
-  // The game gives this much to what nobody should break.
-  const breaks = health > 0 && health < ENDLESS
   return {
-    returns: breaks || isPickedUp || holds.value || isNpc.value || isA(COMES_BACK) || set?.respawnMinutes !== undefined,
+    opens, wires,
+    returns: returns || set?.respawnMinutes !== undefined,
     damage: breaks || set?.isInvincible !== undefined,
     health: breaks || set?.health !== undefined,
-    locked: isPickedUp || inputs.length > 0 || outputs.length > 0 || !!pictures || set?.isLocked !== undefined,
-    powered: inputs.some((x) => x.type === ELECTRIC || x.type === ANY) || set?.isPowered !== undefined,
-    opens: !!opens,
-    starts: opens || hasSwitch(facts.value) || set?.isOn !== undefined,
-    code: takesLock || !!set?.code,
+    locked: locked || set?.isLocked !== undefined,
+    powered: powered || set?.isPowered !== undefined,
+    starts: starts || set?.isOn !== undefined,
+    code: code || !!set?.code,
     // Those of building blocks come with their material.
     skin: !isBlockPath(path.value) && (!!skinTypes.value?.length || !!set?.skin),
-    wires: inputs.length > 0 || outputs.length > 0,
   }
 })
-const [ELECTRIC, ANY] = [0, 3]
-const ENDLESS = 900000
-/** What has no health, but can be taken or used up. */
-const COMES_BACK = /Collectible|Resource|^Ore|Tree|Bush|JunkPile|Pickup|Growable|DiveSite|Vehicle|Car$|Boat|copter|Horse|Barrel/
-const isShop = computed(() => !!facts.value?.scripts.some((x) => SHOPS.test(x)))
-const holds = computed(() => !isShop.value && !!facts.value?.scripts.some((x) => CONTAINERS.test(x)))
-
-const isA = (kind: RegExp) => !!facts.value?.scripts.some((x) => kind.test(x))
-const isAnimal = computed(() => isA(ANIMALS))
-const isNpc = computed(() => isAnimal.value || isA(OLD_NPCS) || isA(NEW_NPCS))
+const can = computed(() => abilitiesOf(facts.value))
+const isShop = computed(() => can.value.isShop)
+const holds = computed(() => can.value.holds)
+const isNpc = computed(() => can.value.isNpc)
 const preset = computed(() => {
   void editor.document.value?.revision.value
   return [...(editor.document.value?.logic.values() ?? [])].find((x) => x.kind === 'npc' && x.name === options.value?.npc) as NpcProfile | undefined
@@ -151,8 +133,8 @@ const preset = computed(() => {
 /** What of its settings doesn't count for this one. */
 const without = computed(() => {
   if (!preset.value) return ''
-  if (isAnimal.value) return 'Animals only take its health and how far they see and hear.'
-  return isA(NEW_NPCS) && preset.value.outfit.some((x) => x.item) ? 'This kind of scientist keeps its own clothes. Use an older one, such as scientistnpc_roam, for the outfit.' : ''
+  if (can.value.isAnimal) return 'Animals only take its health and how far they see and hear.'
+  return can.value.isNewNpc && preset.value.outfit.some((x) => x.item) ? 'This kind of scientist keeps its own clothes. Use an older one, such as scientistnpc_roam, for the outfit.' : ''
 })
 
 function open(tab: 'loot' | 'shops' | 'npcs') {
@@ -293,7 +275,7 @@ function saveAs() {
               <button type="button" class="button small" @click="open('npcs')">NPCs</button>
             </span>
           </label>
-          <label v-if="!isAnimal" class="named">Route
+          <label v-if="!can.isAnimal" class="named">Route
             <select class="field" :value="options?.route ?? ''" @change="option({ route: ($event.target as HTMLSelectElement).value || undefined })">
               <option value="">None</option>
               <option v-for="x in profiles('route')" :key="x" :value="x">{{ x }}</option>

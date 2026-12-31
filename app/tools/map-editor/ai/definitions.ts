@@ -1,4 +1,9 @@
+import { HAS_NEXT_CARBON } from '../model/awaited'
+import { MOST_ORDERS } from '../model/goods'
 import { B, S, T } from '../model/layers'
+import { WIRE_COLORS } from '../model/logic'
+import { MOST_MINUTES } from '../model/ranges'
+import { ZONE_NPCS, ZONE_PRESETS, ZONE_RULES } from '../model/zones'
 import { LANDFORMS } from '../terrain/landforms'
 import { LOOKS } from '../terrain/looks'
 import type { Schema } from './schema'
@@ -29,7 +34,11 @@ How to work:
 4. Use undo for what came out wrong. It only takes back your own steps.
 5. Save only when the person wants it. save_map writes a copy unless told otherwise.
 
-What makes a good Rust map: beaches that rise slowly out of the sea, steep land in rock and not in grass, monuments on wide, even ground with room around them, places that belong to one biome each, and trees and rocks in groups rather than evenly spread. The game grows trees, bushes and ore by itself where the topology and biome call for them (Forest, Field, Beach and so on), so a forest only has to be painted. Roads, rivers and rails, and wires, loot and zones can't be made here yet: the person has to do those in the editor.`
+What makes a good Rust map: beaches that rise slowly out of the sea, steep land in rock and not in grass, monuments on wide, even ground with room around them, places that belong to one biome each, and trees and rocks in groups rather than evenly spread. The game grows trees, bushes and ore by itself where the topology and biome call for them (Forest, Field, Beach and so on), so a forest only has to be painted. They grow through buildings too: take the topologies Field and Forest away where you put one, with paint_land and "erases". Every larger monument has a road to it, and a ring road goes around most maps.
+
+Lines: draw_path finds its own way around steep land and water. Make rivers first, then place the monuments, then draw train tracks and roads to them, as each fits the land to itself. What stands beside a road comes last. list_paths tells which entrances of monuments nothing leads to yet.
+
+What things do: crates, doors, switches and lights are objects like any other. read_objects tells what one of them can do, set_objects sets it, connect_objects wires it up, and set_loot and set_shop fill it. A door that opens with a keycard is a source of power (a generator, or a switch with runs_without_power), wired to a card reader, wired to a door controller (doormanipulator.prefab) that stands within a metre of the door. read_objects tells which keycard a reader takes, and which door a controller works. This part and patrols need a server with Carbon. list_logic shows all of it.`
 
 const x: Schema = { type: 'number', description: 'East of the middle of the map (m).' }
 const z: Schema = { type: 'number', description: 'North of the middle of the map (m).' }
@@ -58,7 +67,92 @@ const listed = (names: object) => Object.keys(names).join(', ')
 
 export const KIND_IDS = ['monuments', 'buildings', 'rocks', 'trees', 'deployables', 'electricity', 'loot', 'volumes', 'other'] as const
 export const SCULPT_MODES = ['raise', 'lower', 'level', 'smooth', 'roughen', 'terrace', 'rain', 'erode', 'shore'] as const
+export const LINE_KINDS = ['ring', 'road', 'trail', 'rail', 'river'] as const
+export const CARDS = ['green', 'blue', 'red'] as const
+export const DOOR_ACTIONS = ['open', 'close', 'toggle'] as const
+export const ZONE_MARKS = ['nothing', 'name', 'area', 'both'] as const
+export const ZONE_LOOKS = ZONE_PRESETS.map((x) => x.id)
+export const ZONE_RULE_IDS = ZONE_RULES.map((x) => x.id)
+/** By their file, which is how the game calls them. */
+export const npcId = (prefab: string) => prefab.slice(prefab.lastIndexOf('/') + 1).replace('.prefab', '')
 export const PAINT_LAYERS = ['place', 'ground', 'biome', 'topology', 'water', 'hole'] as const
+
+const keys = (description: string, maxItems: number): Schema => ({ type: 'array', items: { type: 'integer' }, minItems: 1, maxItems, description })
+const minutes = (description: string): Schema => ({ type: 'number', minimum: 0, maximum: MOST_MINUTES, description })
+const places = (description: string, minItems: number): Schema => ({ ...points, description, minItems })
+
+/** What single objects can be set to. The rest only does something with the next Carbon. */
+const SETTINGS = {
+  is_on: { type: 'boolean', description: 'Doors start open, and lights, ovens, switches and generators start on.' },
+  runs_without_power: { type: 'boolean', description: 'Works as if it always had power.' },
+  is_invincible: { type: 'boolean', description: 'Nothing damages it.' },
+  is_locked: { type: 'boolean', description: 'Players can’t pick it up, turn it or wire it.' },
+  code: { type: 'string', maxLength: 4, description: 'Puts a code lock on a door or box: four digits.' },
+  skin: { type: 'string', maxLength: 20, description: 'The number of a skin in the Steam Workshop.' },
+  respawn_minutes: minutes('Until it’s back after it’s gone. 0 is never. The rules of the map say it unless set.'),
+  loot: { type: 'string', maxLength: 100, description: 'The name of a list from set_loot.' },
+  shop: { type: 'string', maxLength: 100, description: 'The name of a shop from set_shop.' },
+} satisfies Record<string, Schema>
+const NEXT_SETTINGS = {
+  health: { type: 'number', minimum: 1, maximum: 1000000 },
+  card: { type: 'string', enum: CARDS, description: 'The keycard a card reader takes.' },
+  seconds: { type: 'number', minimum: 0, maximum: 86400, description: 'How long a card reader keeps its door open, a button stays pressed, or a timer runs.' },
+  door_action: { type: 'string', enum: DOOR_ACTIONS, description: 'What a door controller does when it gets power.' },
+  frequency: { type: 'integer', minimum: 1, maximum: 9999, description: 'Of RF broadcasters and receivers.' },
+  branch_power: { type: 'integer', minimum: 0, maximum: 1000000, description: 'What an electrical branch sends its second way.' },
+  counts_to: { type: 'integer', minimum: 0, maximum: 1000000, description: 'For counters.' },
+  camera_name: { type: 'string', maxLength: 40, description: 'What players type into a computer station to look through it.' },
+  phone_name: { type: 'string', maxLength: 40 },
+  weapon: { type: 'string', maxLength: 60, description: 'What an auto turret holds: the short name of an item.' },
+  has_endless_ammo: { type: 'boolean', description: 'For auto turrets.' },
+  is_peacekeeper: { type: 'boolean', description: 'An auto turret only shoots at who is hostile.' },
+  floor: { type: 'integer', minimum: 0, maximum: 100, description: 'Which floor an elevator is, 0 is the lowest.' },
+  is_top_floor: { type: 'boolean', description: 'For elevators.' },
+} satisfies Record<string, Schema>
+export type SettingName = keyof typeof SETTINGS | keyof typeof NEXT_SETTINGS
+const OFFERED: Record<string, Schema> = HAS_NEXT_CARBON ? { ...SETTINGS, ...NEXT_SETTINGS } : SETTINGS
+
+const ZONE_COMMAND: AiCommand = {
+  name: 'set_zone',
+  title: 'Set a zone',
+  description: `Makes an area with rules, or changes the one with this name. It is a ball around x, z with a radius, a box with a size, or an outline of points. A preset is what it starts with: ${ZONE_LOOKS.join(', ')}. A portal sends players to the zone in "leads_to"; make two with that preset, and they lead to each other.`,
+  inputSchema: {
+    type: 'object',
+    additionalProperties: false,
+    properties: {
+      name: { type: 'string', maxLength: 40 },
+      new_name: { type: 'string', maxLength: 40 },
+      preset: { type: 'string', enum: ZONE_LOOKS },
+      x,
+      z,
+      radius: { type: 'number', minimum: 1, maximum: 5000 },
+      size: { type: 'array', items: { type: 'number', minimum: 1, maximum: 10000 }, minItems: 2, maxItems: 2, description: 'Width and depth of a box (m).' },
+      turn: { type: 'number', minimum: -360, maximum: 360, description: 'Of a box (degrees).' },
+      points: places('The corners [x, z] of an outline, one after another.', 3),
+      bottom: { type: 'number', minimum: -1000, maximum: 5000, description: 'Of a box or outline, metres above the sea. A little below the ground unless set.' },
+      top: { type: 'number', minimum: -1000, maximum: 5000, description: '50 m above the ground unless set.' },
+      rules: { type: 'array', maxItems: 7, items: { type: 'string', enum: ZONE_RULE_IDS }, description: 'All that hold. noRaid: nobody damages what others built. safeZone: as in the Outpost, who draws a weapon is hostile.' },
+      radiation: { type: 'number', minimum: 0, maximum: 10000, description: '10 needs a little protection, 25 good clothes, 50 a hazmat suit.' },
+      comfort: { type: 'number', minimum: 0, maximum: 1, description: 'A campfire has 0.5.' },
+      temperature: { type: 'number', minimum: -273, maximum: 1000, description: 'Always this (°C), instead of the weather.' },
+      enter_message: { type: 'string', maxLength: 160, description: 'Shown to who comes in. {player} and {zone} become names.' },
+      leave_message: { type: 'string', maxLength: 160 },
+      shows_name: { type: 'boolean', description: 'Players see its name above their health while they are in it.' },
+      on_map: { type: 'string', enum: ZONE_MARKS, description: 'What players see of it on their map.' },
+      color: { type: 'string', maxLength: 7, description: 'Like #6fbf5b.' },
+      leads_to: { type: 'string', maxLength: 40, description: 'The name of the zone players are sent to when they stay. Empty for none.' },
+      leads_after_seconds: { type: 'number', minimum: 0, maximum: 86400 },
+      npcs: {
+        type: 'object',
+        additionalProperties: false,
+        description: 'Who lives there.',
+        properties: { kind: { type: 'string', enum: ZONE_NPCS.map((n) => npcId(n.prefab)) }, count: { type: 'integer', minimum: 0, maximum: 200, description: '0 takes them away.' }, respawn_minutes: minutes('0 is never.') },
+        required: ['kind'],
+      },
+    },
+    required: ['name'],
+  },
+}
 
 export const COMMANDS: AiCommand[] = [
   {
@@ -147,7 +241,7 @@ Objects on the ground move along, and what sinks below the sea turns into sea.`,
   {
     name: 'stamp_landform',
     title: 'Put down a landform',
-    description: `A whole landform with natural detail, worn by rain. Better than raising land by hand for anything large. Usual sizes, as radius and height in metres: ${LANDFORMS.map((x) => `${x.id} ${x.radius}, ${x.height}`).join('; ')}. An island stands on the sea floor, and a lake is dug into the land. The others are added to the land that is there.`,
+    description: `A whole landform with natural detail, worn by rain. Better than raising land by hand for anything large. Usual sizes, as radius and height in metres: ${LANDFORMS.map((x) => `${x.id} ${x.radius}, ${x.height}`).join('; ')}. An island stands on the sea floor, and a lake is dug into the land. A volcano comes with its crater. The others are added to the land that is there.`,
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -196,7 +290,7 @@ water: a lake or river surface at "height". The sea is there by itself where the
   {
     name: 'find_prefabs',
     title: 'Find prefabs',
-    description: 'Searches the thousands of prefabs of the game by words in their path or name, like "rock formation large", "lighthouse", "pine" or "industrial wall". Gives their paths, how large they are, and how far they go below the point they stand on. Search before you place: only paths from here work.',
+    description: 'Searches the thousands of prefabs of the game by words in their path or name, like "rock formation large", "lighthouse", "pine" or "industrial wall". Gives their paths, how large they are, how far they go below the point they stand on, and for monuments on which side they need the sea and have their entrances. Search before you place: only paths from here work. For buildings take the parts in building/parts/static, like wall.stone, wall.doorway and floor_a.wood, which is a roof too: the blocks players build with are twigs until someone upgrades them.',
     inputSchema: {
       type: 'object',
       additionalProperties: false,
@@ -313,6 +407,198 @@ water: a lake or river surface at "height". The sea is there by itself where the
     title: 'Remove objects',
     description: 'Takes objects off the map by their key, as one step. The land of a monument stays as it is.',
     inputSchema: { type: 'object', additionalProperties: false, properties: { keys: { type: 'array', items: { type: 'integer' }, minItems: 1, maxItems: 2000 } }, required: ['keys'] },
+  },
+  {
+    name: 'list_paths',
+    title: 'List roads and rivers',
+    description: 'All roads, trails, rivers, train tracks and power lines with their keys, how long they are and where they run, and the entrances of monuments that no road or track leads to yet.',
+    inputSchema: nothing,
+    isReadOnly: true,
+  },
+  {
+    name: 'draw_path',
+    title: 'Draw a road, river or track',
+    description: `Draws a line, and shapes and paints the land for it the way the game does. It finds its own way from point to point around steep land and water, so a few points are enough.
+ring: the wide road around the map, best as a loop. The travelling vendor drives on it. road: a paved road between places. trail: a narrow dirt track. rail: train tracks, which need nearly even land, and trains only run on loops and long ones.
+river: one point is enough, its spring. It runs down the valleys into the sea by itself, and gets up to 8 times as wide on its way.
+An end within 40 m of the entrance of a monument, or somewhere in the monument, starts there, and one close to another line of its kind joins that. Also changes a line that is there, with its key.`,
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        kind: { type: 'string', enum: LINE_KINDS },
+        points: places('Places [x, z] it passes, in order. A river runs from the first to the last.', 1),
+        is_loop: { type: 'boolean', description: 'Goes on from the last point to the first.' },
+        finds_way: { type: 'boolean', description: 'On unless set. Off, it runs smoothly through exactly these points, so give more of them.' },
+        joins: { type: 'boolean', description: 'Whether its ends join an entrance or line within 40 m. On unless set.' },
+        width: { type: 'number', minimum: 0.5, maximum: 500, description: 'Metres. The game has 12 for a ring, 10 for a road, 4 for trails and rails, and 8 for the spring of a river.' },
+        fits_land: { type: 'boolean', description: 'Evens out and paints the land along it. On unless set.' },
+        key: { type: 'integer', description: 'Changes this line instead of making a new one: its way with points, or only its width. The land it leaves goes back to what it was.' },
+      },
+    },
+  },
+  {
+    name: 'remove_paths',
+    title: 'Remove roads and rivers',
+    description: 'Takes lines off the map by their key. The land keeps the shape and paint it got for them, so take back your last steps with undo instead where you can.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { keys: keys('From list_paths.', 200) }, required: ['keys'] },
+  },
+  {
+    name: 'read_objects',
+    title: 'Read what objects do',
+    description: 'For single objects: their inputs and outputs and what those are wired to, what set_objects can set on them and what is set, and what the game itself has in a crate or sells at a machine.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { keys: keys('From list_objects.', 50) }, required: ['keys'] },
+    isReadOnly: true,
+  },
+  {
+    name: 'connect_objects',
+    title: 'Connect wires and pipes',
+    description: 'Connects outputs to inputs, all as one step. Each socket takes one wire: a new one replaces what was there. For more, use splitters and branches as players do. Electricity only goes into electric sockets, and water into fluid ones.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        wires: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 200,
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: {
+              from: { type: 'integer', description: 'The key of the object it comes out of.' },
+              output: { type: 'string', maxLength: 60, description: 'Its name or number (1 is the first). The first free one that fits unless set.' },
+              to: { type: 'integer', description: 'The key of the object it goes into.' },
+              input: { type: 'string', maxLength: 60, description: 'As for output.' },
+              color: { type: 'string', enum: WIRE_COLORS, description: 'Yellow unless set. Invisible can’t be seen.' },
+            },
+            required: ['from', 'to'],
+          },
+        },
+      },
+      required: ['wires'],
+    },
+  },
+  {
+    name: 'set_objects',
+    title: 'Set how objects behave',
+    description: 'Sets the same for one or more objects, as one step. Only what an object can have is set on it: read_objects tells.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { keys: keys('From list_objects.', 1000), ...OFFERED, clears: { type: 'array', minItems: 1, maxItems: 30, items: { type: 'string', enum: Object.keys(OFFERED) }, description: 'Settings to leave to the game again.' } },
+      required: ['keys'],
+    },
+  },
+  {
+    name: 'find_items',
+    title: 'Find items',
+    description: 'Searches Rust’s items by words in their name, and gives the short names that set_loot and set_shop take.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { query: { type: 'string', maxLength: 100, description: 'Like "rifle ammo" or "medical".' }, limit: { type: 'integer', minimum: 1, maximum: 200, description: '30 unless set.' } }, required: ['query'] },
+    isReadOnly: true,
+  },
+  {
+    name: 'set_loot',
+    title: 'Set what is in crates',
+    description: 'Makes a list of loot, or changes the one with this name, and puts it in crates, barrels and boxes. A list says what one of them holds instead of what the game puts there: some different items out of it, by chance.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        name: { type: 'string', maxLength: 60 },
+        items: {
+          type: 'array',
+          minItems: 1,
+          maxItems: 200,
+          description: 'All that can be in it. Replaces what the list had.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: { item: { type: 'string', maxLength: 80, description: 'Short name, like scrap or rifle.ak.' }, min: { type: 'integer', minimum: 1, maximum: 1000000, description: 'Amount. 1 unless set.' }, max: { type: 'integer', minimum: 1, maximum: 1000000 }, weight: { type: 'number', minimum: 0.01, maximum: 10000, description: 'How likely it is compared to the others. 10 unless set.' }, is_blueprint: { type: 'boolean' } },
+            required: ['item'],
+          },
+        },
+        min_items: { type: 'integer', minimum: 0, maximum: 1000, description: 'How many different items one holds at least.' },
+        max_items: { type: 'integer', minimum: 1, maximum: 1000, description: 'And at most.' },
+        refresh_minutes: { type: 'number', minimum: 1, maximum: MOST_MINUTES, description: 'Until there is new loot. 15 unless set.' },
+        stays: { type: 'boolean', description: 'It’s still there after somebody took everything. Off unless set.' },
+        objects: keys('The keys of what gets it. Others that have it keep it.', 1000),
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'set_shop',
+    title: 'Set what a shop sells',
+    description: 'Makes a shop, or changes the one with this name, and gives it to vending machines of NPCs (npcvendingmachine.prefab and those like it).',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        name: { type: 'string', maxLength: 60 },
+        orders: {
+          type: 'array',
+          minItems: 1,
+          maxItems: MOST_ORDERS,
+          description: 'All it sells. Replaces what the shop had.',
+          items: {
+            type: 'object',
+            additionalProperties: false,
+            properties: { item: { type: 'string', maxLength: 80, description: 'Short name.' }, amount: { type: 'integer', minimum: 1, maximum: 1000000, description: '1 unless set.' }, is_blueprint: { type: 'boolean' }, price: { type: 'integer', minimum: 1, maximum: 1000000 }, currency: { type: 'string', maxLength: 80, description: 'Short name of what is paid with. scrap unless set.' }, stock: { type: 'integer', minimum: 1, maximum: 100000, description: 'Sales until it is sold out. 10 unless set.' }, refill_minutes: { type: 'number', minimum: 1, maximum: MOST_MINUTES, description: 'Until it is full again. 10 unless set.' } },
+            required: ['item', 'price'],
+          },
+        },
+        has_fixed_prices: { type: 'boolean', description: 'Prices stay the same no matter how much is sold. On unless set.' },
+        objects: keys('The keys of the machines that get it.', 200),
+      },
+      required: ['name'],
+    },
+  },
+  {
+    name: 'draw_ship_route',
+    title: 'Draw the cargo ship’s route',
+    description: 'The way the cargo ship takes around the map, instead of the one the server works out. The ship is 150 m long and turns slowly: keep it 100 m or more away from land, in water at least 12 m deep. There is one route, and a new one replaces it.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { points: places('Places [x, z] around the island. It goes on from the last to the first. They can be outside of the map.', 3) }, required: ['points'] },
+  },
+  {
+    name: 'draw_patrol',
+    title: 'Draw a Bradley patrol',
+    description: 'Puts one more Bradley on the map and says where it drives, through points or along a road. The Bradley at the Launch Site isn’t one of these. With the name of a patrol that is there, it changes that one.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: {
+        name: { type: 'string', maxLength: 40 },
+        points: places('Places [x, z] in order.', 2),
+        along: { type: 'integer', description: 'Instead of points: the key of a road, ring or trail.' },
+        is_loop: { type: 'boolean', description: 'For points: goes on from the last to the first instead of back. On unless set.' },
+        respawn_minutes: minutes('Until a new one comes after it was destroyed. 0 leaves it to the server, and is what it is unless set.'),
+      },
+    },
+  },
+  ...(HAS_NEXT_CARBON ? [ZONE_COMMAND] : []),
+  {
+    name: 'set_rules',
+    title: 'Set the rules for placed things',
+    description: 'For everything placed on the map: how long until it comes back after players took or destroyed it (0 is never), and whether the rest can be damaged. What isn’t set stays as it is.',
+    inputSchema: {
+      type: 'object',
+      additionalProperties: false,
+      properties: { loot_minutes: minutes('Crates and barrels.'), resource_minutes: minutes('Trees, ore and plants.'), junk_pile_minutes: minutes('Junk piles.'), npc_minutes: minutes('NPCs and animals.'), vehicle_minutes: minutes('Vehicles.'), protects_rest: { type: 'boolean', description: 'Doors, lights, furniture and the like can’t be damaged or picked up.' } },
+    },
+  },
+  {
+    name: 'list_logic',
+    title: 'List wires, loot and routes',
+    description: 'All loot lists, shops, wires, the ship route, patrols and zones, with the keys that remove_logic takes, and the rules.',
+    inputSchema: nothing,
+    isReadOnly: true,
+  },
+  {
+    name: 'remove_logic',
+    title: 'Remove wires, loot and routes',
+    description: 'Removes wires, loot lists, shops, the ship route, patrols or zones by their key. Crates and machines that used a list are as the game has them again.',
+    inputSchema: { type: 'object', additionalProperties: false, properties: { keys: keys('From list_logic.', 1000) }, required: ['keys'] },
   },
   {
     name: 'check_map',

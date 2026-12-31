@@ -9,6 +9,7 @@ import { distances } from '../terrain/landscape'
 import { Noise, randomFrom } from '../terrain/noise'
 import { applyRoadbed } from '../terrain/roadbed'
 import { fillSea } from '../terrain/coast'
+import { evenedOut, hang, outToSea, withoutSpikes } from './course'
 import type { MadeMonument } from './custom-monument'
 import { digsAsFarAs, Ground } from './ground'
 import { ANCHORS, anglesOf, carry, fit, looking, settleIn, type Spot, type Stance, stanceOf, standing } from './spot'
@@ -77,11 +78,6 @@ interface Road {
 const ROAD_ORDER: Record<RoadKind, number> = { trail: 0, road: 1, ring: 2 }
 /** What monuments may stand along, by the number the game's rule has for it. */
 const ROADSIDE: RoadKind[][] = [['ring', 'road'], ['road'], ['ring'], ['road', 'trail'], ['trail']]
-/** How deep the sea is where a river ends, and the furthest it goes out for that. */
-const MOUTH_DEPTH = 2.5
-const MOUTH_REACH = 240
-/** Metres that roads and tracks stay above the rivers they cross. */
-const ABOVE_RIVER = 1.5
 
 /** The game's rules for the parts that are wanted, in the order it does them. */
 export const wantedOf = (rules: WorldRule[], parts: WorldParts) => rules.filter((rule) => {
@@ -357,7 +353,7 @@ export async function buildWorld(grids: Grids, size: number, seed: number, parts
       while (next[cells.at(-1)!] >= 0 && cells.length < 4000) cells.push(next[cells.at(-1)!])
       const points = cells.map((c) => travel.middleOf(c))
       if (points.length < 25 || points.some(([x, z], k) => k % 4 === 0 && taken.some((p) => Math.hypot(p[0] - x, p[1] - z) < 260))) continue
-      const line = outToSea(travel.line(cells, undefined, undefined, 10))
+      const line = outToSea(ground, travel.line(cells, undefined, undefined, 10))
       if (!line) continue
       let nodes = evenly(line.map(([x, , z]) => [x, ground.heightAt(x, z), z] as Vec3), NODE_GAP)
       nodes = settle(nodes, (x, z) => ground.heightAt(x, z), 'river')
@@ -373,30 +369,6 @@ export async function buildWorld(grids: Grids, size: number, seed: number, parts
       taken.push(...points.filter((_, k) => k % 6 === 0))
     }
     travel.look()
-  }
-
-  /**
-   * The way of a river, on to where the sea is deep enough. One that ends on the beach would have a bank across its mouth.
-   * Null where the sea stays shallow.
-   */
-  function outToSea(line: Vec3[]): Vec3[] | null {
-    const [end, before] = [line.at(-1)!, line.at(-5) ?? line[0]]
-    const start = Math.atan2(end[0] - before[0], end[2] - before[2])
-    let best: Vec3[] | null = null
-    for (const turn of [0, -20, 20, -40, 40, -60, 60]) {
-      const more: Vec3[] = []
-      let [x, , z] = end
-      for (let k = 1; k * NODE_GAP <= MOUTH_REACH && more.length < (best?.length ?? Infinity) - 1; k++) {
-        const angle = start + ((turn * Math.PI) / 180) * Math.min(1, k / 8)
-        x += Math.sin(angle) * NODE_GAP
-        z += Math.cos(angle) * NODE_GAP
-        more.push([x, 0, z])
-        if (ground.heightAt(x, z) > -MOUTH_DEPTH) continue
-        best = more
-        break
-      }
-    }
-    return best && [...line, ...best]
   }
 
   // ---------- Roads and tracks ----------
@@ -485,7 +457,7 @@ export async function buildWorld(grids: Grids, size: number, seed: number, parts
     const flat = smoothLine(withoutSpikes(points), true)
     flat[flat.length - 1] = [...flat[0]]
     const settled = settle(flat, (x, z) => ground.heightAt(x, z), 'rail')
-    const ring: FilePath = { ...ROUTES.rail.settings, name: 'Rail 0', nodes: evenedOut(settled, settled.map((n) => n[1]), 90, settled.map(() => false)) }
+    const ring: FilePath = { ...ROUTES.rail.settings, name: 'Rail 0', nodes: evenedOut(ground, settled, settled.map((n) => n[1]), 90, settled.map(() => false)) }
     // Trains don't climb.
     if (ring.nodes.some((n, i) => i > 3 && Math.abs(n[1] - ring.nodes[i - 4][1]) > NODE_GAP * 4 * 0.16)) return
     applyRoadbed(ground, ring, EVERY)
@@ -506,31 +478,12 @@ export async function buildWorld(grids: Grids, size: number, seed: number, parts
         const around = ring.nodes.length - 1
         const join = [7, 11].map((k) => ring.nodes[(at + k * ahead + around * 4) % around])
         const nodes = smoothLine([...cells.slice(0, Math.max(2, cells.length - 4)), ...join].map(([x, , z]) => [x, 0, z] as Vec3), false)
-        const path: FilePath = { ...ROUTES.rail.settings, name: `Rail ${count++}`, hierarchy: 1, start: true, nodes: hang(nodes, 60, link.at[1], join[1][1]) }
+        const path: FilePath = { ...ROUTES.rail.settings, name: `Rail ${count++}`, hierarchy: 1, start: true, nodes: hang(ground, nodes, 60, { first: link.at[1], last: join[1][1] }) }
         applyRoadbed(ground, path, EVERY)
         paths.push(path)
       }
     }
     travel.look()
-  }
-
-  /** Heights along a line that keep to its two ends, and to monuments and rails it crosses. */
-  function hang(nodes: Vec3[], passes: number, first = ground.heightAt(nodes[0][0], nodes[0][2]), last = ground.heightAt(nodes.at(-1)![0], nodes.at(-1)![2])): Vec3[] {
-    const heights = nodes.map(([x, , z]) => Math.max(1.2, ground.heightAt(x, z)))
-    const end = nodes.length - 1
-    const isOpen = !isLoop(nodes)
-    if (isOpen) [heights[0], heights[end]] = [first, last]
-    return evenedOut(nodes, heights, passes, nodes.map(([x, , z], i) => (isOpen && (i === 0 || i === end)) || !!(ground.topologyAt(x, z) & (T.Rail | T.Monument))))
-  }
-
-  /** The line with these heights made smooth, above the rivers it crosses. */
-  function evenedOut(nodes: Vec3[], heights: number[], passes: number, isFixed: boolean[]): Vec3[] {
-    const end = nodes.length - 1
-    const least = nodes.map(([x, , z], i) => (isFixed[i] ? -Infinity : (ground.riverAt(x, z) ?? -Infinity) + ABOVE_RIVER))
-    let now = heights.map((h, i) => Math.max(h, least[i]))
-    // The last point of a loop is its first one again.
-    for (let pass = 0; pass < passes; pass++) now = now.map((h, i) => (isFixed[i] ? h : Math.max(least[i], (now[i === 0 ? end - 1 : i - 1] + h * 2 + now[i === end ? 1 : i + 1]) / 4)))
-    return nodes.map(([x, , z], i) => [x, now[i], z])
   }
 
   function makeRoads(hasRing: boolean, roadside: WorldRule | undefined) {
@@ -593,7 +546,7 @@ export async function buildWorld(grids: Grids, size: number, seed: number, parts
     }))
     // Each road changes the land under those it meets. The second time they are all there already.
     for (const isLast of [false, true]) {
-      for (let i = laid.length - 1; i >= 0; i--) laid[i].nodes = hang(laid[i].nodes, roads[i].kind === 'trail' ? 7 : 22)
+      for (let i = laid.length - 1; i >= 0; i--) laid[i].nodes = hang(ground, laid[i].nodes, roads[i].kind === 'trail' ? 7 : 22)
       for (let i = laid.length - 1; i >= 0; i--) applyRoadbed(ground, laid[i], { shape: true, ground: isLast, topology: isLast })
     }
     // On the land as it came out, so none of it covers a road.
@@ -964,17 +917,4 @@ class ObjectList {
   finish(): FileObjects {
     return { count: this.ids.length, ids: Uint32Array.from(this.ids), places: Float32Array.from(this.places), category: Uint16Array.from(this.category), categories: this.categories }
   }
-}
-
-/** A ring that nowhere goes somewhere only to come straight back. */
-function withoutSpikes(ring: Vec3[]) {
-  const out = ring.slice()
-  for (let i = 0; i < out.length && out.length > 8; i++) {
-    const [a, b, c] = [out[(i + out.length - 1) % out.length], out[i], out[(i + 1) % out.length]]
-    const [ax, az, bx, bz] = [b[0] - a[0], b[2] - a[2], c[0] - b[0], c[2] - b[2]]
-    if (ax * bx + az * bz >= -0.1 * Math.hypot(ax, az) * Math.hypot(bx, bz) && Math.hypot(ax, az) > 0.5) continue
-    out.splice(i, 1)
-    i = Math.max(-1, i - 3)
-  }
-  return out
 }

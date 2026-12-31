@@ -95,6 +95,11 @@
     "White",
     "Invisible"
   ],
+  "app/tools/map-editor/model/path-names.ts": [
+    "Road",
+    "Rail",
+    "River"
+  ],
   "app/tools/map-editor/model/routes.ts": [
     "[hierarchy:road|trail]"
   ],
@@ -147,11 +152,6 @@
   ],
   "app/tools/map-editor/render/tape.ts": [
     "map-editor-readout tape"
-  ],
-  "app/tools/map-editor/render/view.ts": [
-    "Road",
-    "Rail",
-    "River"
   ],
   "app/tools/map-editor/share/invite.ts": [
     "carbon-map room {token}",

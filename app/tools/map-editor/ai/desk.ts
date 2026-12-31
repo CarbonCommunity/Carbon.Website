@@ -1,3 +1,4 @@
+import type { AssetClient } from '../../rust-files/client'
 import type { MapCheck } from '../check/checker'
 import type { Editor } from '../editor'
 import type { FileHandle } from '../format/file-handle'
@@ -27,6 +28,13 @@ export interface Page {
   /** As Ctrl S does. Gives what went wrong. */
   save: () => Promise<string>
   fileFor: MapAi['fileFor']
+}
+
+/** Rust's own files, or a word about how to get them. */
+export function filesOf({ editor }: Desk): AssetClient {
+  const { value: client } = editor.client
+  if (!client || !editor.prefabs.isKnown.value) throw new Refusal('Rust’s folder isn’t open in the editor, so it doesn’t know the game’s prefabs. Ask the person to open it with “Show Rust’s models”, at the top left of the map.')
+  return client
 }
 
 /** What the commands work with: the open map and everything around it. */

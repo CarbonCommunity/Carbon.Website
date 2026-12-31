@@ -1,9 +1,10 @@
 <script setup lang="ts">
 import { Copy, Plus, Trash2 } from '@lucide/vue'
+import { newOrder } from '../model/goods'
 import type { Shop } from '../model/logic'
 import ListImport from './ListImport.vue'
 import ShopOrders from './ShopOrders.vue'
-import { newOrder, useProfiles } from './use-profiles'
+import { useProfiles } from './use-profiles'
 
 const { all, open, key, add, change, rename, remove, wearers, show } = useProfiles<Shop>('shop', () => ({ fixedPrices: true, orders: [newOrder()] }), 'Shop')
 </script>

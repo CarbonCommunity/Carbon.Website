@@ -1,4 +1,5 @@
 import { prefabId } from '../../server/protocol'
+import type { PlacedPrefab } from '../../rust-files/world-rules'
 import { shaping } from '../check/footing'
 import type { Vec3 } from '../format/world-file'
 import { AI_STEPS, removeStep } from '../model/ai-steps'
@@ -13,7 +14,7 @@ import { WATERS } from '../terrain/coast'
 import { fitsLand, guessUnder, laidUnder, LandTrial, layLand, type Standing } from '../terrain/monument-land'
 import { MONUMENT, type MonumentSeat, seatHeight, seatOf } from '../terrain/monument-seat'
 import type { KIND_IDS } from './definitions'
-import { type Answer, counted, type Desk, limitsOf, onMap, type Only, Refusal, round, slopeAt } from './desk'
+import { type Answer, counted, type Desk, filesOf, limitsOf, onMap, type Only, Refusal, round, slopeAt } from './desk'
 
 /** How long the shapes of prefabs may take to be read (ms). Without them only their sizes are missing. */
 const READING_MOST = 15_000
@@ -27,13 +28,13 @@ const KEPT_FREE = T.Road | T.Rail | T.Monument | T.Building
 /** So often it looks for a place for each before the area is full. */
 const TRIES = 40
 
-function pathsIn({ editor }: Desk) {
-  if (!editor.prefabs.isKnown.value) throw new Refusal('Rust’s folder isn’t open in the editor, so it doesn’t know the game’s prefabs. Ask the person to open it with “Show Rust’s models”, at the top left of the map.')
-  return editor.placeable.value
+function pathsIn(desk: Desk) {
+  filesOf(desk)
+  return desk.editor.placeable.value
 }
 
 /** Has the sizes ready. */
-async function readSizes({ editor }: Desk, paths: Iterable<string>) {
+export async function readSizes({ editor }: Desk, paths: Iterable<string>) {
   const unknown = [...new Set(paths)].filter((x) => !editor.boxOf(x))
   if (unknown.length) await Promise.race([Promise.allSettled(unknown.map((x) => editor.readShapes([x]))), new Promise((resolve) => setTimeout(resolve, READING_MOST))])
 }
@@ -42,16 +43,49 @@ function sizeOf({ editor }: Desk, path: string) {
   const box = editor.boxOf(path)
   if (!box || box.isEmpty()) return 'size unknown'
   const size = [box.max.x - box.min.x, box.max.y - box.min.y, box.max.z - box.min.z].map((x) => Math.round(x * 10) / 10)
-  return `${size[0]} x ${size[2]} m, ${size[1]} m high${box.min.y < -0.2 ? `, ${round(-box.min.y)} m of it below the point it stands on` : ''}`
+  return `${size[0]} x ${size[2]} m, ${size[1]} m high${box.min.y < -0.2 ? `, ${round(-box.min.y)} m of it below the point it stands on` : box.min.y > 0.3 ? `, beginning ${round(box.min.y)} m above the point it stands on` : ''}`
+}
+
+/** What players call monuments that have another name in the game's files. */
+const CALLED: Record<string, string> = { outpost: 'compound', dome: 'sphere_tank', 'bandit camp': 'bandit_town', 'mining outpost': 'warehouse', 'sewer branch': 'radtown_small_3', ranch: 'stables_a', 'large barn': 'stables_b', 'power plant': 'powerplant', 'train yard': 'trainyard', 'oil rig': 'oilrig', 'missile silo': 'nuclear_missile_silo' }
+const LINKED: Record<number, string> = { 0: 'road', 2: 'trail', 6: 'rail' }
+const SIDES = ['north', 'northeast', 'east', 'southeast', 'south', 'southwest', 'west', 'northwest']
+/** Closer to the middle than this it's on no side (m). */
+const ON_A_SIDE = 15
+
+/** The side these places are on. Empty where they are all around. */
+function sideOf(places: { at: readonly [number, number, number] }[]) {
+  const [px, pz] = [0, 2].map((i) => places.reduce((sum, { at }) => sum + at[i], 0) / places.length)
+  return Math.hypot(px, pz) < ON_A_SIDE ? '' : SIDES[Math.round(((Math.atan2(px, pz) * 180) / Math.PI + 360) / 45) % 8]
+}
+
+/** Which way a monument looks before it is turned: where the game wants the sea, and where roads come in. */
+function facing({ filters, links }: PlacedPrefab) {
+  const isWet = (bits: number) => bits !== -1 && !!(bits & (T.Ocean | T.Offshore)) && !(bits & ~(T.Ocean | T.Oceanside | T.Offshore))
+  const wet = filters.filter(({ filter }) => isWet(filter.any) || isWet(filter.all))
+  const sea = wet.length ? sideOf(wet) : ''
+  const roads = links.flatMap(({ at, type }) => (LINKED[type] ? [`${LINKED[type]} ${sideOf([{ at }]) || 'in the middle'}`] : []))
+  return [...(sea ? [`the sea to the ${sea}`] : []), ...(roads.length ? [`entrances: ${[...new Set(roads)].join(', ')}`] : [])].join('; ')
 }
 
 export async function findPrefabs(desk: Desk, { query, kind, limit = 20 }: { query: string; kind?: (typeof KIND_IDS)[number]; limit?: number }): Promise<Answer> {
   const all = pathsIn(desk)
-  const found = searchNamed(kind ? all.filter((x) => kindOf(x).id === kind) : all, query)
+  const ofKind = kind ? all.filter((x) => kindOf(x).id === kind) : all
+  const said = query.trim().toLowerCase()
+  const called = Object.hasOwn(CALLED, said) ? ofKind.filter((x) => MONUMENT.test(x) && x.includes(CALLED[said])) : []
+  const found = [...new Set([...called, ...searchNamed(ofKind, query)])]
   if (!found.length) return { text: `No prefab has all of these words${kind ? ` among ${kind}` : ''}. Try fewer or other words.` }
   const some = found.slice(0, limit)
   await readSizes(desk, some)
-  return { text: `${counted(found.length, 'prefab')}${found.length > some.length ? `, the first ${some.length}` : ''}:\n${some.map((x) => `${x} | ${readableName(x)} | ${kindOf(x).id} | ${sizeOf(desk, x)}`).join('\n')}` }
+  const { value: client } = desk.editor.client
+  const faces = new Map(await Promise.all(some.filter((x) => MONUMENT.test(x)).map(async (x) => {
+    const placed = await client?.placed(x).catch(() => null)
+    return [x, placed ? facing(placed) : ''] as const
+  })))
+  const words = said.split(/\s+/)
+  const named = found.filter((x) => words.every((word) => `${x.slice(x.lastIndexOf('/') + 1)} ${readableName(x)}`.toLowerCase().includes(word))).length
+  const count = found.length > some.length ? `, the first ${some.length}${named && named < found.length ? `. ${named} have it in their name, the others only in their folder` : ''}` : ''
+  return { text: `${counted(found.length, 'prefab')}${count}:\n${some.map((x) => `${x} | ${readableName(x)} | ${kindOf(x).id} | ${sizeOf(desk, x)}${faces.get(x) ? ` | with turn 0: ${faces.get(x)}` : ''}`).join('\n')}` }
 }
 
 /** The path as the game writes it. Anything else is a mistake that nobody would see on the map. */
@@ -61,7 +95,7 @@ function known(desk: Desk, all: ReadonlySet<string>, path: string) {
   throw new Refusal(`There is no prefab “${path}”.${like.length ? ` Did you mean one of these?\n${like.join('\n')}` : ' Search with find_prefabs.'}`)
 }
 
-const nameOf = ({ editor }: Desk, { prefab, category }: MapObject) => {
+export const nameOf = ({ editor }: Desk, { prefab, category }: MapObject) => {
   const path = editor.prefabs.pathOf(prefab)
   return path ? readableName(path) : `${category} (prefab ${prefab})`
 }
@@ -256,7 +290,7 @@ export async function scatterObjects(desk: Desk, input: ScatterInput): Promise<A
 }
 
 /** The objects by their keys, without those the person locked or hid. */
-function byKeys({ document, editor }: Desk, keys: number[]) {
+export function byKeys({ document, editor }: Desk, keys: number[]) {
   const found: MapObject[] = []
   const notes: string[] = []
   const gone = keys.filter((x) => !document.objects.has(x))
