@@ -209,6 +209,8 @@ export class Editor {
   })
   /** Set by the view. */
   readonly studio = shallowRef<Studio | null>(null)
+  /** An AI takes a picture of the map, so nothing but the map is to be in it. */
+  readonly isPosing = ref(false)
   readonly view = reactive({ grid: false, contours: false, wireless: false, labels: true, notes: true, growth: true, spawns: false, zones: false, pickedZones: true, zoneRange: 600, hour: 11, weather: 'clear' as WeatherId, fog: true, water: true, motion: true })
   /** Shared with the 3D map, but for the fog. */
   readonly graphics = loadSettings()

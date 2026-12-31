@@ -124,7 +124,7 @@ export class EditorView {
   private readonly tapeLines = new Lines()
   private readonly tapeDots = new Dots()
   private readonly scattering: Scatter
-  private near: Near | null = null
+  near: Near | null = null
   private readonly routes = new Lines()
   /** How far the land of a prefab goes that is open by itself. */
   private readonly edge = new Lines()
@@ -143,7 +143,7 @@ export class EditorView {
   private readonly frame: HTMLDivElement
   private document: MapDocument | null = null
   private info: MapWorldInfo | null = null
-  private ground: GroundLayer | null = null
+  ground: GroundLayer | null = null
   private objects: ObjectLayer | null = null
   private shapes: Shapes | null = null
   private procedural: ProceduralAssets | null = null
@@ -790,7 +790,7 @@ export class EditorView {
   }
 
   private get isShowcase() {
-    return this.editor.tool.value === 'showcase'
+    return this.editor.tool.value === 'showcase' || this.editor.isPosing.value
   }
 
   /** On foot and for pictures the map looks the way it does in the game, without names and what only helps editing. */

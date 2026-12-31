@@ -1,5 +1,5 @@
 import * as THREE from 'three'
-import { effectScope, watch } from 'vue'
+import { effectScope, nextTick, watch } from 'vue'
 import { type FilmView, focalOf, type MapScene, type ViewerSettings } from '../../control-panel/map3d/render/map-scene'
 import type { Navigation } from '../../control-panel/map3d/render/navigation'
 import { QUALITY, viewerSettings } from '../../control-panel/map3d/settings'
@@ -38,11 +38,22 @@ function settingsFor({ stretch, least, textureSize }: (typeof BEST)[number], foc
 }
 
 /** Where in the list above each quality begins, how much of the usual memory it takes, and how often a picture and a frame of a video are drawn. */
-const LEVELS: Record<RenderQuality, { from: number; memory: number; passes: number; framePasses: number }> = {
+interface Level {
+  from: number
+  memory: number
+  passes: number
+  framePasses: number
+  /** Goes on after this long without what isn't there yet (ms). */
+  most?: number
+}
+const LEVELS: Record<RenderQuality, Level> = {
   low: { from: 5, memory: 0.5, passes: 24, framePasses: 2 },
   medium: { from: 3, memory: 1, passes: 32, framePasses: 3 },
   high: { from: 0, memory: 2, passes: 48, framePasses: 3 },
 }
+/** For a look at a place that nobody keeps. */
+const GLANCE: Level = { from: 5, memory: 0.5, passes: 12, framePasses: 2, most: 25_000 }
+const PLAIN_LOOK: Look = { vignette: 0, motion: 0, near: 0, far: 0, focus: 'middle', distance: 0 }
 /** While it loads, what is there already is drawn this often (ms), but never for more than one part in so many of the time. */
 const LOOK_EVERY = 1200
 const LOOK_SHARE = 8
@@ -311,7 +322,7 @@ export class Studio {
   // ---------- Files ----------
 
   /** Has the scene draw for a file, and puts everything back after. */
-  private async film<T>(width: number, height: number, signal: AbortSignal, run: (camera: FilmCamera) => Promise<T>): Promise<T> {
+  private async film<T>(width: number, height: number, signal: AbortSignal, run: (camera: FilmCamera) => Promise<T>, level = LEVELS[this.editor.showcase.quality]): Promise<T> {
     const { scene, editor } = this
     this.stop()
     const most = scene.renderer.capabilities.maxTextureSize
@@ -324,9 +335,9 @@ export class Studio {
     }
     const usual = viewerSettings({ ...editor.graphics, fog: editor.view.fog })
     const settingsAt = (quality: number, fov: number): ViewerSettings => ({ ...usual, ...settingsFor(BEST[quality], focalOf(height, fov)) })
-    scene.beginFilming(width, height, settingsAt(LEVELS[editor.showcase.quality].from, FOV.usual))
+    scene.beginFilming(width, height, settingsAt(level.from, FOV.usual))
     try {
-      return await run(new FilmCamera(scene, signal, settingsAt, LEVELS[editor.showcase.quality]))
+      return await run(new FilmCamera(scene, signal, settingsAt, level))
     } finally {
       if (!scene.renderer.getContext().isContextLost()) {
         scene.endFilming()
@@ -336,6 +347,45 @@ export class Studio {
         scene.setWeather(editor.view.weather, true)
         scene.still = editor.tool.value === 'showcase' ? editor.showcase.still : null
       }
+    }
+  }
+
+  /** Lays what is on the screen over it, for as long as something else is drawn there. */
+  private cover() {
+    const { domElement: canvas } = this.scene.renderer
+    this.scene.drawAgain()
+    const cover = canvasOf(canvas.width, canvas.height)
+    cover.context.drawImage(canvas, 0, 0)
+    cover.canvas.className = 'map-editor-cover'
+    canvas.after(cover.canvas)
+    return cover.canvas
+  }
+
+  /** One picture for an AI that works on the map: quick rather than perfect. Whoever sits in front of the screen goes on seeing what they saw. */
+  async glance(view: CameraView, hour: number, width: number, height: number): Promise<{ picture: Blob; isWhole: boolean }> {
+    const { editor, scene } = this
+    const cover = this.cover()
+    editor.isPosing.value = true
+    try {
+      // What only helps editing isn't in it.
+      await nextTick()
+      const { canvas, context } = canvasOf(width, height)
+      const isWhole = await this.film(width, height, new AbortController().signal, async (camera) => {
+        camera.setHour(hour)
+        await camera.arrive([view], () => {})
+        for (let pass = 0; pass < camera.level.passes; pass++) await camera.draw(view, 0)
+        const isWhole = scene.isSettled
+        camera.copy(view, context, PLAIN_LOOK, null, null)
+        return isWhole
+      }, GLANCE)
+      const picture = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.85))
+      if (!picture) throw new Error('The browser couldn’t make a picture of this size.')
+      return { picture, isWhole }
+    } finally {
+      editor.isPosing.value = false
+      // Until the view is drawn again. A window that can't be seen gets no frames.
+      const next = () => new Promise((resolve) => (requestAnimationFrame(resolve), setTimeout(resolve, 150)))
+      void next().then(next).then(() => cover.remove())
     }
   }
 
@@ -458,7 +508,7 @@ class FilmCamera {
     private readonly signal: AbortSignal,
     /** For one of the list, and the closest lens (degrees). */
     private readonly settingsAt: (quality: number, fov: number) => ViewerSettings,
-    readonly level: (typeof LEVELS)[RenderQuality]
+    readonly level: Level
   ) {
     this.quality = level.from
   }
@@ -519,7 +569,7 @@ class FilmCamera {
     }
     let calm = 0
     let time = 0
-    while (time < OPENING_MOST && (time < OPENING_LEAST || calm < CALM)) {
+    while (time < (this.level.most ?? OPENING_MOST) && (time < OPENING_LEAST || calm < CALM)) {
       // Drawing all of it for nobody to see would only hold up the loading.
       // Now and then they get to see how far it is.
       const now = performance.now()

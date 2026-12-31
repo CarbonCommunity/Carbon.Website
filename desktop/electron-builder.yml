@@ -6,6 +6,10 @@ directories:
 files:
   - dist/**
   - package.json
+# The command line, see src/ai/cli.ts. The app replaces this folder as a whole when it updates.
+extraResources:
+  - from: assets/map-ai.cmd
+    to: map-ai.cmd
 win:
   # The installer is what people download. The app gets its updates from the zip, however it came to the computer, see src/portable.ts.
   target: [nsis, zip]

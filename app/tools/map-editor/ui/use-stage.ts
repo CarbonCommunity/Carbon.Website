@@ -16,7 +16,7 @@ import type { WindowId, Workspace } from './workspace'
 const TOOLS_THERE: ReadonlySet<ToolId> = new Set(['select', 'place', 'build', 'sculpt', 'paint', 'logic', 'measure'])
 const TABS_THERE: ReadonlySet<LogicTab> = new Set(['wires', 'loot', 'shops', 'npcs'])
 /** What these show is about the map. */
-const NOT_THERE: ReadonlySet<WindowId> = new Set(['check', 'reports', 'share', 'test', 'shots'])
+const NOT_THERE: ReadonlySet<WindowId> = new Set(['check', 'reports', 'share', 'test', 'ai', 'shots'])
 
 export const isToolThere = (editor: Editor, id: ToolId) => !editor.stage.value || TOOLS_THERE.has(id)
 export const isTabThere = (editor: Editor, id: LogicTab) => !editor.stage.value || TABS_THERE.has(id)

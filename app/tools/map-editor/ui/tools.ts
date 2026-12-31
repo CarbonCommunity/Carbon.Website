@@ -54,4 +54,5 @@ export const PANELS: { id: WindowId; name: string; key?: string }[] = [
   { id: 'keys', name: 'Keys', key: '?' },
   { id: 'share', name: 'Share' },
   ...(desktopApp() ? [{ id: 'test' as const, name: 'Test in game' }] : []),
+  ...(desktopApp()?.ai ? [{ id: 'ai' as const, name: 'AI' }] : []),
 ]

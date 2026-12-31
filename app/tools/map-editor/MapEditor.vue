@@ -98,6 +98,8 @@ import ViewPanel from './ui/ViewPanel.vue'
 import { nextZones, VIEWS } from './ui/views'
 import { useKeeping } from './ui/use-keeping'
 import { isToolThere, useStage } from './ui/use-stage'
+import AiPanel from './ui/AiPanel.vue'
+import { useMapAi } from './ui/use-map-ai'
 import { useMapTest } from './ui/use-map-test'
 import { useWindow } from './ui/use-window'
 import WorldMap from './ui/WorldMap.vue'
@@ -280,6 +282,8 @@ async function draw() {
     onProblem: (text) => (problem.value = text),
     onLost: () => (graphics.value = 'lost'),
     onTurn: (heading, pitch) => {
+      // The camera is only borrowed.
+      if (editor.isPosing.value) return
       compass.value?.turn(heading, pitch)
       strip.value?.turn(heading)
     },
@@ -682,6 +686,13 @@ const testing = computed(() => {
 })
 if (tester) editor.commands.add({ id: 'test-in-game', name: 'Put the map in the game', kind: 'File', key: 'F5', about: 'Test this map in Rust, or update it there', isOff: () => !!stage.value, run: () => (workspace.open('test'), void tester.send()) })
 
+const ai = useMapAi({
+  editor, check, view: () => view, keeper: () => keeping.keeper, place: () => keeping.place,
+  isBusy: () => !!busy.value || isSaving.value || !!alone.busy.value,
+  save: async () => (await save(), problem.value),
+})
+const aiWork = computed(() => ai?.doing.value ?? '')
+
 // ---------- Reports from a server ----------
 
 const reports = new MapReports()
@@ -927,7 +938,7 @@ function onKey(event: KeyboardEvent) {
     event.preventDefault()
     return event.repeat ? undefined : void toggleFull()
   }
-  if (!map || isStarting.value || isSearching.value || showsVersions.value || showsTutorials.value || alone.asks.value || editor.skins.isBrowsing.value || editor.showcase.job || waitProgress.value !== null) return
+  if (!map || isStarting.value || isSearching.value || showsVersions.value || showsTutorials.value || alone.asks.value || editor.skins.isBrowsing.value || editor.showcase.job || editor.isPosing.value || waitProgress.value !== null) return
   if (!isWalking.value && !view?.isFlying && (event.key === 'F1' || (event.code === 'KeyK' && (event.ctrlKey || event.metaKey) && !event.shiftKey) || event.key === 'F6')) {
     event.preventDefault()
     event.stopImmediatePropagation()
@@ -1116,7 +1127,7 @@ onBeforeUnmount(() => {
 // What the app has to know before it restarts for a new version.
 defineExpose({
   hasMap: computed(() => !!openMap.value),
-  isFree: computed(() => !busy.value && !isSaving.value && !alone.busy.value && !stage.value?.isChanged.value && !editor.showcase.job && shared.role.value === 'none'),
+  isFree: computed(() => !busy.value && !isSaving.value && !alone.busy.value && !stage.value?.isChanged.value && !editor.showcase.job && !aiWork.value && shared.role.value === 'none'),
   isShared: computed(() => shared.role.value !== 'none'),
   /** Keeps the newest changes. Gives whether nothing is lost if the page goes now. */
   keep: async () => {
@@ -1165,7 +1176,10 @@ function toggleMenu() {
           <TopBar :workspace="workspace" :is-menu-open="isMenuOpen" :is-view-open="isViewOpen" :is-camera-open="isCameraOpen" @camera="isCameraOpen = !isCameraOpen" :is-walking="isWalking" :is-full="isFull" :is-saving="isSaving" :saved-part="savedPart" :keep-problem="keepProblem" :saved-note="savedNote" :people="shared.role.value === 'none' ? 0 : shared.people.value.length" :unread="shared.unread.value" :testing="testing" :busy="alone.busy.value" @leave="alone.leave" @menu="toggleMenu" @view="isViewOpen = !isViewOpen" @save="save" @search="isSearching = true" @map="toggleMap(true)" @walk="walk(!isWalking)" @full="toggleFull" />
           <ToolStrip :workspace="workspace" :bad="check.bad.value" :warnings="check.warnings.value" :reports="reports.open.value.length" @pick="pickTool" @tutorials="showsTutorials = true" />
           <StatusLine :hints="hints" :loading="loading" :is-across="workspace.hasDrawer.value || isFitted" :spot="editor.spot.value" :size="document.size">
-            <template v-if="testStatus" #default><button type="button" class="test-status" :class="testStatus.kind" title="The server this map is tested on. Click for more" @click="workspace.open('test')"><i />{{ testStatus.text }}</button></template>
+            <template v-if="testStatus || aiWork" #default>
+              <button v-if="aiWork" type="button" class="test-status busy" title="An AI program works on this map. Click for more" @click="workspace.open('ai')"><i />{{ aiWork }}</button>
+              <button v-if="testStatus" type="button" class="test-status" :class="testStatus.kind" title="The server this map is tested on. Click for more" @click="workspace.open('test')"><i />{{ testStatus.text }}</button>
+            </template>
           </StatusLine>
           <MainMenu v-if="isMenuOpen" :menus="menus" @close="isMenuOpen = false" />
           <ViewPanel v-if="isViewOpen" v-model:is-fitted="isFitted" v-model:hour="editor.view.hour" v-model:weather="editor.view.weather" :views="VIEWS" :view="editor.view" :graphics="editor.graphics" dark-key="Shift D" :style="{ top: `${room.y}px`, right: `${workspace.area.width - workspace.edge.value}px`, maxHeight: `${room.height}px` }" :kept="kept" :free="free" @close="isViewOpen = false" @keep="keepView" @go="goToView" @all="seeAll" />
@@ -1191,6 +1205,7 @@ function toggleMenu() {
         <DockWindow id="check" title="Map check" :workspace="workspace"><CheckPanel :check="check" /></DockWindow>
         <DockWindow v-if="HAS_NEXT_CARBON" id="reports" title="Reports" :workspace="workspace"><ReportsPanel :reports="reports" @go="goToReport" /></DockWindow>
         <DockWindow v-if="tester" id="test" title="Test in game" :workspace="workspace"><TestPanel :tester="tester" /></DockWindow>
+        <DockWindow v-if="ai" id="ai" title="AI" :workspace="workspace"><AiPanel :ai="ai" /></DockWindow>
         <DockWindow id="share" title="Share" :workspace="workspace"><SharePanel :shared="shared" @start="share" @join="join" @find="findPerson" /></DockWindow>
         <WorldMap v-if="isMapOpen && !isStarting && seenFromAbove" ref="worldMap" :map="seenFromAbove" :whereabouts="whereabouts" @close="toggleMap(false)" @go="goFromMap" />
         <WaitScreen v-if="waitProgress && !isStarting" :progress="waitProgress" @skip="view?.scene.stopWaiting()" />

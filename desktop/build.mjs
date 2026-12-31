@@ -68,7 +68,7 @@ if (language !== 'en') {
 }
 
 // A preload script has to be CommonJS while the page is sandboxed.
-for (const [name, format, file] of [['start', 'es', 'main.js'], ['preload', 'cjs', 'preload.cjs'], ['swap', 'cjs', 'swap.cjs']]) await buildScript(name, format, file)
+for (const [name, format, file] of [['start', 'es', 'main.js'], ['preload', 'cjs', 'preload.cjs'], ['swap', 'cjs', 'swap.cjs'], ['ai/cli', 'cjs', 'ai.cjs']]) await buildScript(name, format, file)
 
 function buildLanguage(id) {
   return new Promise((resolve, reject) => {

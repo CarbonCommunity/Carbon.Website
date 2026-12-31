@@ -1951,6 +1951,11 @@ export class MapScene {
     this.drawLeaning(seconds, this.filmTime, performance.now(), 0)
   }
 
+  /** Draws what is on the screen once more, as that can only be read right after. */
+  drawAgain() {
+    this.drawLeaning(0, this.timer.getElapsed(), performance.now(), 0)
+  }
+
   /** Whether what others add to the picture is there. */
   isExtraSettled = () => true
 

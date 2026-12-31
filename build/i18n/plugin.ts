@@ -11,7 +11,7 @@ const RUNTIME: [name: string, code: string][] = [
 /** Folders whose code has text of ours. */
 const OURS = /^(app|desktop\/(page|src))\//
 /** These work for the build or for all languages. */
-const OTHERS = /^app\/lib\/(plural|languages)\.ts$/
+const OTHERS = /^(app\/lib\/(plural|languages)\.ts$|app\/tools\/map-editor\/ai\/|desktop\/src\/ai\/)/
 
 interface Options {
   language: Language
