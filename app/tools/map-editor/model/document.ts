@@ -110,7 +110,7 @@ export class MapDocument {
   private readonly past = shallowRef<Step[]>([])
   private readonly future = shallowRef<Step[]>([])
   private lastKey = 0
-  private open: { name: string; series: string; items: Map<string, ItemChange>; tiles: TileRecorder; rest?: Generator<void> | null } | null = null
+  private open: { name: string; series: string; items: Map<string, ItemChange>; tiles: TileRecorder; rest?: Generator<void> | null; /** What it became, once it is done. */ step?: Step } | null = null
   /** Whether the step that goes on over several frames is having its turn. */
   private isWorking = false
 
@@ -323,9 +323,10 @@ export class MapDocument {
   /**
    * One step that is done a little every frame, up to each `yield`, so the map never stands still. Whatever
    * comes before it's done, like the next step or saving, gets the rest at once. What changed in the grids is
-   * found and told at the end: there is no need for `touched`.
+   * found and told at the end: there is no need for `touched`. `onDone` gets the step, to know it again in
+   * `newest`, or null when nothing changed.
    */
-  async editSlowly(name: string, work: () => Generator<void>) {
+  async editSlowly(name: string, work: () => Generator<void>, onDone?: (step: object | null) => void) {
     this.begin(name)
     const open = this.open!
     open.rest = (function* (tell: (name: GridName, rect: Rect) => void) {
@@ -340,6 +341,7 @@ export class MapDocument {
     } finally {
       if (this.open === open) this.commit()
     }
+    onDone?.(open.step ?? null)
   }
 
   /** Whether that was all of it. */
@@ -390,7 +392,7 @@ export class MapDocument {
         all.set(id, { ...item, before: all.has(id) ? all.get(id)!.before : item.before })
       }
       past[past.length - 1] = { ...last, items: [...all.values()], time }
-    } else past.push({ name: open.name, items, tiles, series: open.series, time })
+    } else past.push((open.step = { name: open.name, items, tiles, series: open.series, time }))
     // The oldest steps go once they take up too much.
     let bytes = past.reduce((sum, x) => sum + (x.tiles?.bytes ?? 0), 0)
     while (past.length > UNDO_STEPS || (bytes > UNDO_BYTES && past.length > 1)) bytes -= past.shift()!.tiles?.bytes ?? 0

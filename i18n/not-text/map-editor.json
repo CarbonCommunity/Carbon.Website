@@ -171,6 +171,10 @@
     "to {to} {input}",
     "Stopped"
   ],
+  "app/tools/map-editor/ui/AiPanel.vue": [
+    "Bearer {key}",
+    "claude mcp add --scope user --transport http {NAME} {address} --header \"Authorization: Bearer {key}\""
+  ],
   "app/tools/map-editor/ui/BuildUpkeep.vue": [
     "Wood",
     "Stones",

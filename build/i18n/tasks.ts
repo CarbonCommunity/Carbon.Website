@@ -21,7 +21,7 @@ export function collectAll(only = ''): Found[] {
   const all: Found[] = []
   const alsoText = readAlsoText()
   for (const file of files) {
-    if (!/\.(vue|ts|md)$/.test(file) || /\.d\.ts$|^app\/lib\/(plural|languages)\.ts$|^site\/public\//.test(file) || !file.startsWith(only)) continue
+    if (!/\.(vue|ts|md)$/.test(file) || /\.d\.ts$|^app\/lib\/(plural|languages)\.ts$|^(app\/tools\/map-editor|desktop\/src)\/ai\/|^site\/public\//.test(file) || !file.startsWith(only)) continue
     let code: string
     try {
       code = readFileSync(`${root}/${file}`, 'utf8').replaceAll('\r\n', '\n')

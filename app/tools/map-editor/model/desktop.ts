@@ -132,6 +132,45 @@ export interface MapMaker {
   showLog(): void
 }
 
+/** How AI programs reach the open map. */
+export interface AiConnection {
+  isOn: boolean
+  address: string
+  /** They have to send it along. */
+  key: string
+  /** The program that asked for something last, by the name it gives itself. */
+  client: string
+  /** The app's own command line, which does the same. Empty when the app isn't a release. */
+  command: string
+  problem: string
+}
+
+export interface AiAnswer {
+  text: string
+  /** A JPEG as base64. */
+  picture?: string
+  isError?: boolean
+}
+
+export interface AiFile {
+  id: string
+  name: string
+  path: string
+}
+
+/** Lets AI programs on this computer work on the open map, see `ai/hands.ts`. */
+export interface MapAi {
+  /** Called at once, and whenever something about it changes. */
+  onChange(listener: (connection: AiConnection) => void): void
+  set(isOn: boolean): void
+  /** What had the old key can't connect anymore. */
+  renewKey(): void
+  /** Does what is asked for, one command after the other. */
+  onCall(run: (name: string, input: unknown) => Promise<AiAnswer>): void
+  /** A file to save a map to. Without a path it is a copy beside the other ones of the app. */
+  fileFor(name: string, path: string | undefined, mayReplace: boolean): Promise<AiFile | { problem: string }>
+}
+
 /** All the tools can ask of the Windows app. Its preload script puts it on the window. */
 export interface DesktopApp {
   /** Opens a tool or brings its window up, at a place in it when there is a hash. */
@@ -180,6 +219,8 @@ export interface DesktopApp {
   readonly memory?: { all: number; graphics: number }
   /** Not in versions of the app before it could. */
   readonly maker?: MapMaker
+  /** Not in versions of the app before it could. */
+  readonly ai?: MapAi
 }
 
 /** Null on the site. */

@@ -1,7 +1,8 @@
 import { join } from 'node:path'
-import { app, dialog, ipcMain, Menu, protocol, session } from 'electron'
+import { app, type BrowserWindow, dialog, ipcMain, Menu, protocol, session } from 'electron'
 import { startDownloads } from './downloads'
 import { ORIGIN, serveFiles } from './files'
+import { leaveMapAi, startMapAi } from './map-ai'
 import { startMapMaker, stopMaking } from './map-maker'
 import { startMapTest, stop as stopMapTest } from './map-test'
 import { openFrom, openMap, startMaps, stopSending } from './maps'
@@ -41,6 +42,18 @@ else {
   void app.whenReady().then(start)
 }
 
+/** Why windows have to go on at full speed. */
+const fast = new WeakMap<BrowserWindow, Set<string>>()
+
+/** Windows gives a window behind others little of the processor, and opening or making a map took several times as long there. */
+function stayFast(window: BrowserWindow, reason: string, isOn: boolean) {
+  const reasons = fast.get(window) ?? new Set()
+  fast.set(window, reasons)
+  if (isOn) reasons.add(reason)
+  else reasons.delete(reason)
+  window.webContents.setBackgroundThrottling(!reasons.size)
+}
+
 function start() {
   Menu.setApplicationMenu(null)
   const own = session.defaultSession
@@ -58,12 +71,15 @@ function start() {
   startWindows({
     onLeave: (id) => {
       forgetWork(id)
-      if (id === 'map-editor') stopSending()
+      if (id !== 'map-editor') return
+      stopSending()
+      leaveMapAi()
     },
     onClosed: (id) => {
       forgetWork(id)
       if (id !== 'map-editor') return
       stopSending()
+      leaveMapAi()
       ending = Promise.allSettled([stopMapTest(), stopMaking()])
     },
     onStay: stay,
@@ -73,14 +89,17 @@ function start() {
   ipcMain.on('progress', (event, part: number | null) => {
     const window = senderOf(event)
     window?.setProgressBar(part ?? -1)
-    // Windows gives a window behind others little of the processor, and opening or making a map took several times as long there.
-    window?.webContents.setBackgroundThrottling(part === null)
+    if (window) stayFast(window, 'progress', part !== null)
   })
 
   startMaps(editor, () => openTool('map-editor'))
   startSteam()
   startMapTest(editor)
   startMapMaker(editor)
+  startMapAi(editor, (isWorking) => {
+    const window = editor()
+    if (window) stayFast(window, 'ai', isWorking)
+  })
   // A map opened by a double click goes straight to the editor.
   if (!openFrom(process.argv, process.cwd())) for (const id of toolsBefore()) openTool(id)
   startUpdates()

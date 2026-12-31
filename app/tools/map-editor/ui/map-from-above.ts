@@ -8,7 +8,7 @@ import { heightOf } from '../model/grids'
 import { namedOn, UNNAMED } from '../model/named'
 import { noteName, notesIn } from '../model/notes'
 import { routeKind, type RouteKind } from '../model/routes'
-import { MapPicture } from '../terrain/map-picture'
+import { MapPicture, type PaintedLand } from '../terrain/map-picture'
 
 export interface PathFromAbove {
   kind: RouteKind
@@ -43,19 +43,20 @@ export interface MapFromAbove {
 
 const pictures = new WeakMap<MapDocument, MapPicture>()
 
+export function paintedLand({ grids: { height, water, splat }, size }: MapDocument): PaintedLand {
+  const cells = splat.res * splat.res
+  return {
+    size,
+    height: { res: height.res, at: (cell) => heightOf(height.data[cell]) },
+    water: { res: water.res, at: (cell) => heightOf(water.data[cell]) },
+    splat: { res: splat.res, share: (layer, cell) => splat.data[layer * cells + cell] },
+  }
+}
+
 function pictureOf(document: MapDocument) {
   const known = pictures.get(document)
   if (known) return known
-  const picture = new MapPicture(() => {
-    const { height, water, splat } = document.grids
-    const cells = splat.res * splat.res
-    return {
-      size: document.size,
-      height: { res: height.res, at: (cell) => heightOf(height.data[cell]) },
-      water: { res: water.res, at: (cell) => heightOf(water.data[cell]) },
-      splat: { res: splat.res, share: (layer, cell) => splat.data[layer * cells + cell] },
-    }
-  })
+  const picture = new MapPicture(() => paintedLand(document))
   document.listen({ onGrid: () => picture.spoil() })
   pictures.set(document, picture)
   return picture

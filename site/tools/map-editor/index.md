@@ -222,6 +222,27 @@ The pictures are saved in the map file, in the size the game has for each sign, 
 
 This needs a Carbon server. [Custom maps](/owners/custom-maps#what-carbon-adds) says which builds of Carbon have it.
 
+## Let an AI work on your map
+
+In the [app for Windows](#use-it-without-internet), an AI program on your computer can work on the map you have open, such as Claude Code or another one that connects to MCP servers. It shapes and paints the land, finds and places prefabs, and takes pictures to see how it came out.
+
+1. Open a map, then **Menu**, **AI**, and turn on **Let an AI work on this map**.
+2. For Claude Code, press **Copy the command**, paste it into a terminal and press Enter. You only do this once. Other programs take what **Copy the settings** gives you.
+3. Start the AI program and ask for something, like "Put a snowy mountain in the north, with a forest at its foot, and show me".
+
+You can go on working while it does. Each of its steps can be undone with Ctrl Z like your own, and it can't undo yours. When you ask it to save, it writes a copy into the folder `Carbon Suite` in your documents, unless you tell it to save into your file.
+
+It needs Rust's folder open to place prefabs. It can't make roads, rivers, wiring, loot or zones yet.
+
+Only programs on this computer that have the key can connect, and the copied texts contain that key. **Make a new key** locks out everything that had the old one.
+
+Scripts can do the same without an AI. **Copy the path** gives you a small program that does one command at a time:
+
+```powershell
+& "C:\path\to\map-ai.cmd" help
+& "C:\path\to\map-ai.cmd" sculpt_land mode=raise points=[[0,0]] radius=80 by=20
+```
+
 ## Use it without internet
 
 The editor is also in [Carbon Suite](/tools/#carbon-suite), the app for Windows with all tools of this site. There it works without internet, remembers Rust's folder even in Program Files, and can test a map in the game.

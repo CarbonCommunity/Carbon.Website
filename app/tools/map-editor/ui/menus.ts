@@ -1,4 +1,4 @@
-import { ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRightLeft, BookOpen, Boxes, ClipboardPaste, Copy, CopyPlus, Crosshair, Download, Eye, EyeOff, FolderCog, FolderOpen, Footprints, Gamepad2, GraduationCap, Group, Hammer, History, Keyboard, Languages, Lock, LockOpen, Map as MapIcon, MapPinned, Maximize, Mountain, PackageSearch, PanelsTopLeft, Pencil, Play, Redo2, Replace, ReplaceAll, RotateCcw, Save, SaveAll, ScanEye, Scissors, Search, Server, SlidersHorizontal, SquareDashed, SquareDashedMousePointer, Trash2, Undo2, Ungroup, Unlink, Users } from '@lucide/vue'
+import { ArrowDownToLine, ArrowLeft, ArrowLeftRight, ArrowRightLeft, BookOpen, Bot, Boxes, ClipboardPaste, Copy, CopyPlus, Crosshair, Download, Eye, EyeOff, FolderCog, FolderOpen, Footprints, Gamepad2, GraduationCap, Group, Hammer, History, Keyboard, Languages, Lock, LockOpen, Map as MapIcon, MapPinned, Maximize, Mountain, PackageSearch, PanelsTopLeft, Pencil, Play, Redo2, Replace, ReplaceAll, RotateCcw, Save, SaveAll, ScanEye, Scissors, Search, Server, SlidersHorizontal, SquareDashed, SquareDashedMousePointer, Trash2, Undo2, Ungroup, Unlink, Users } from '@lucide/vue'
 import { type Component, computed, type ComputedRef, type Ref } from 'vue'
 import type { Editor } from '../editor'
 import type { Guide } from '../guide/guide'
@@ -99,6 +99,7 @@ export function useMenus(editor: Editor, workspace: Workspace, guide: Guide, act
         { name: 'Map settings', key: 'Shift M', icon: MapIcon, words: 'name size', run: () => workspace.open('map') },
         { name: act.hasFiles.value ? 'Change Rust’s folder' : 'Open Rust’s folder', icon: FolderCog, words: 'bundles models game files', run: act.openFiles },
         ...(desktopApp() ? [{ name: 'Test in game', icon: Gamepad2, words: 'play rust server try live local', run: () => workspace.open('test') }] : []),
+        ...(desktopApp()?.ai ? [{ name: 'AI', icon: Bot, words: 'claude assistant mcp agent automatic', run: () => workspace.open('ai') }] : []),
         { name: 'Use it on your server', icon: Server, words: 'custom map upload levelurl', href: '/owners/custom-maps' },
         ...(HAS_NEXT_CARBON && map.old.size ? [{ name: 'Convert to Carbon', icon: ArrowRightLeft, words: 'rustedit rustscape migrate move import puzzles', run: act.check }] : []),
         { name: 'Settings', key: ',', icon: SlidersHorizontal, starts: true, words: 'graphics sound options quality fps', run: () => workspace.open('graphics') },

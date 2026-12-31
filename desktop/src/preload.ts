@@ -1,5 +1,5 @@
 import { contextBridge, ipcRenderer, webUtils } from 'electron'
-import type { AppUpdate, DesktopApp, MapMaking, MapTest, ScreenSource } from '../../app/tools/map-editor/model/desktop'
+import type { AiConnection, AppUpdate, DesktopApp, MapMaking, MapTest, ScreenSource } from '../../app/tools/map-editor/model/desktop'
 
 /** Put there by memory.ts. */
 const [all = 0, graphics = 0] = (process.argv.find((x) => x.startsWith('--memory='))?.slice('--memory='.length) ?? '').split(',').map(Number)
@@ -67,6 +67,21 @@ const desktop: DesktopApp = {
     },
     stop: () => ipcRenderer.send('make-stop'),
     showLog: () => ipcRenderer.send('make-log'),
+  },
+  ai: {
+    onChange: (listener) => {
+      ipcRenderer.removeAllListeners('ai')
+      ipcRenderer.on('ai', (_event, connection: AiConnection) => listener(connection))
+      ipcRenderer.send('ai-watch')
+    },
+    set: (isOn) => ipcRenderer.send('ai-set', isOn),
+    renewKey: () => ipcRenderer.send('ai-renew'),
+    onCall: (run) => {
+      ipcRenderer.removeAllListeners('ai-call')
+      ipcRenderer.on('ai-call', (_event, round: number, name: string, input: unknown) => void run(name, input).catch((ex: unknown) => ({ text: String(ex), isError: true })).then((answer) => ipcRenderer.send('ai-answer', round, answer)))
+      ipcRenderer.send('ai-ready')
+    },
+    fileFor: (name, path, mayReplace) => ipcRenderer.invoke('ai-file', name, path, mayReplace),
   },
 }
 

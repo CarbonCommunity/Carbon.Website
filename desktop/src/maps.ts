@@ -115,6 +115,9 @@ async function recent(): Promise<AppMap[]> {
   return all.filter((x) => x !== null)
 }
 
+/** Lets the page read and write a file the app picked for it. */
+export const knowMap = (path: string) => note(path)
+
 /** The page is gone or starts over, and asks again once it is ready. */
 export const stopSending = () => (canOpen = false)
 

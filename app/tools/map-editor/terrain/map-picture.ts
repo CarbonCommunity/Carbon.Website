@@ -43,6 +43,14 @@ export interface PaintedLand {
   splat: { res: number; share: (layer: number, cell: number) => number }
 }
 
+/** Only a square of the map, with its south-west corner and sides as parts of the map's, and as many pixels along each. */
+export interface PicturePart {
+  x: number
+  z: number
+  side: number
+  res: number
+}
+
 /** The land from above, painted the way the game does it for its own map. North is up. */
 export class MapPicture {
   readonly canvas = window.document.createElement('canvas')
@@ -51,8 +59,8 @@ export class MapPicture {
   /** Whoever looks at it now. */
   private onPart = () => {}
 
-  constructor(private readonly land: () => PaintedLand) {
-    this.canvas.width = this.canvas.height = Math.min(MOST, land().splat.res)
+  constructor(private readonly land: () => PaintedLand, private readonly part: PicturePart | null = null) {
+    this.canvas.width = this.canvas.height = part?.res ?? Math.min(MOST, land().splat.res)
   }
 
   /** The land isn't as it was painted anymore. */
@@ -72,16 +80,17 @@ export class MapPicture {
     const image = context.createImageData(res, 32)
     const last = height.res - 1
     const metres = size / last
+    const { x: west, z: south, side } = this.part ?? { x: 0, z: 0, side: 1 }
     const at = (x: number, z: number) => height.at(Math.min(last, Math.max(0, z)) * height.res + Math.min(last, Math.max(0, x)))
     let start = performance.now()
     for (let top = 0; top < res; top += image.height) {
       for (let row = top, o = 0; row < Math.min(res, top + image.height); row++) {
-        const north = 1 - (row + 0.5) / res
+        const north = south + (1 - (row + 0.5) / res) * side
         const hz = Math.round(north * last)
         const sz = Math.floor(north * splat.res) * splat.res
         const wz = water ? Math.round(north * (water.res - 1)) * water.res : 0
         for (let column = 0; column < res; column++, o += 4) {
-          const east = (column + 0.5) / res
+          const east = west + ((column + 0.5) / res) * side
           const hx = Math.round(east * last)
           const ground = at(hx, hz)
           let [red, green, blue] = START

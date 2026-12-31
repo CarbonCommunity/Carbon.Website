@@ -128,6 +128,17 @@ The app starts the server with `-noconsole` and talks with it through its input 
 
 `OldWorld.cs` has what Rust would still use or keep of the old map. If a new version of Rust crashes in a second change, look there first: something new probably reads a map that is gone.
 
+## AI on the open map
+
+"AI" in the Map Editor's menu lets AI programs on this computer work on the open map (page side: `ui/AiPanel.vue`, `ui/use-map-ai.ts`). It is off until somebody turns it on, and then stays on.
+
+- The app itself is an MCP server at `http://127.0.0.1:28940/mcp` (`src/ai/mcp.ts`). It answers programs that speak the version of 2026-07-28 and older ones. Only this computer reaches it, each request needs the key, and pages in a browser are refused. The port and the key are in `map-ai.json` in the app's folder in AppData, and stay the same, as AI programs keep them.
+- It isn't a program the AI starts by itself: one that runs out of the app's exe would keep updates from being put in place.
+- `app/tools/map-editor/ai/definitions.ts` has the commands with what they take, and `hands.ts` beside it does them in the page. To add one, put it in both, and its short name for people in `use-map-ai.ts`. What it changes goes through `step`, so it is one step to undo, and what the user is in the middle of isn't disturbed.
+- `resources/map-ai.cmd` in the app does the same from a terminal (`src/ai/cli.ts`). Here it is `node dist/ai.cjs`, and `CARBON_SUITE_DATA` says where `map-ai.json` is if that isn't the usual folder.
+- The texts in both `ai` folders are for AIs and scripts, so they aren't translated.
+- While an AI works, the window isn't slowed down when it is behind others.
+
 ## Making maps with Rust
 
 "Made by: Rust" on the start screen and the branches in "Compare two maps" use the generator of the same server (`src/map-maker.ts`, page side: `model/rust-maker.ts`). It runs with an identity and a port of its own, makes one map, and ends. It can't run while a map is tested.
