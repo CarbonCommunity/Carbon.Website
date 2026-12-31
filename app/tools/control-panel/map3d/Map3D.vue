@@ -15,7 +15,7 @@ import StatusLine from '../../map-editor/ui/StatusLine.vue'
 import ToolTips from '../../map-editor/ui/ToolTips.vue'
 import ViewPanel from '../../map-editor/ui/ViewPanel.vue'
 import { FAR_ZONES, type View } from '../../map-editor/ui/views'
-import { VIEWER, type WindowId, Workspace } from '../../map-editor/ui/workspace'
+import { STRIP, VIEWER, type WindowId, Workspace } from '../../map-editor/ui/workspace'
 import WorldMap from '../../map-editor/ui/WorldMap.vue'
 import type { CameraView } from '../../map-editor/model/showcase'
 import type { ServerConnection } from '../../server/types'
@@ -648,7 +648,7 @@ function setHour(value: number) {
 </script>
 
 <template>
-  <section ref="root" class="map-editor viewer" :class="{ covering: isCovering }" aria-label="3D map">
+  <section ref="root" class="map-editor viewer" :style="{ '--strip': `${STRIP}px` }" :class="{ covering: isCovering }" aria-label="3D map">
     <div v-if="world && (isOutdated || !isAllowed('map_view')) && !isNoticeClosed" class="notice">
       <p v-if="isOutdated"><strong>The server’s map doesn’t match this page.</strong> Some things may be missing or wrong until Carbon is updated.</p>
       <p v-else><strong>Your account doesn’t have the map_view permission.</strong> You see the shape of the land. Monuments, ground colors, rivers, roads and the server’s time need it.</p>

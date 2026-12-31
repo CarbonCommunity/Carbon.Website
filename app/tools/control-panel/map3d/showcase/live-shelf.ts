@@ -9,6 +9,10 @@ const fileName = (map: string) => `${map.replace(/[\\/:*?"<>|]+/g, '-').replace(
 /** So many changes can be undone. */
 const MOST_STEPS = 200
 
+interface FileTarget {
+  createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>
+}
+
 interface Kept {
   /** Null while nothing was changed. */
   now: Shots | null
@@ -58,12 +62,27 @@ export function useLiveShelf({ showcase, key, world, name }: { showcase: Showcas
     it.series = ''
   }
 
-  function save() {
-    const { value: shots } = now
-    const url = URL.createObjectURL(writeShots(shots, name.value, world.value))
-    Object.assign(document.createElement('a'), { href: url, download: fileName(name.value) }).click()
-    setTimeout(() => URL.revokeObjectURL(url), 60_000)
-    own.value.saved = own.value.now
+  async function save() {
+    const { value: it } = own
+    const written = it.now
+    const file = writeShots(now.value, name.value, world.value)
+    const suggestedName = fileName(name.value)
+    const { showSaveFilePicker: pick } = window as unknown as { showSaveFilePicker?(options: object): Promise<FileTarget> }
+    try {
+      if (pick) {
+        const stream = await (await pick.call(window, { suggestedName, types: [{ accept: { 'application/json': [SHOTS_ENDING] } }] })).createWritable()
+        await stream.write(file)
+        await stream.close()
+      } else {
+        const url = URL.createObjectURL(file)
+        Object.assign(document.createElement('a'), { href: url, download: suggestedName }).click()
+        setTimeout(() => URL.revokeObjectURL(url), 60_000)
+      }
+      it.saved = written
+    } catch (error) {
+      // They changed their mind.
+      if (!(error instanceof DOMException && error.name === 'AbortError')) toast('bad', messageOf(error))
+    }
   }
 
   async function open(file: File) {
@@ -91,7 +110,7 @@ export function useLiveShelf({ showcase, key, world, name }: { showcase: Showcas
     key,
     set: (_, change: Partial<ShowcaseData>, series) => put({ ...now.value, data: { ...now.value.data, ...change } }, series),
     setLogo: (logo) => put({ ...now.value, logo }),
-    files: { save, open: (file) => void open(file), ending: SHOTS_ENDING },
+    files: { save: () => void save(), open: (file) => void open(file), ending: SHOTS_ENDING },
   }
   return { shelf, undo: () => step('before', 'after'), redo: () => step('after', 'before') }
 }
