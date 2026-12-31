@@ -286,6 +286,15 @@ Demos stay in the browser you recorded them in. Download one to keep it or to gi
 Their names, Steam IDs and where they were are in the file. Think about who you give it to.
 :::
 
+### Make pictures and videos
+
+Press **Showcase** on the map, or Y, to make pictures and videos of it. It is the same tool as in the [Map Editor](/tools/map-editor/), and takes a mouse.
+
+- Move until the frame shows what you want, and press **Keep this view**. Each shot has its own time of day and weather, and your server doesn't change.
+- Under **Video** you make scenes in which the camera moves, and put them together to one video.
+- Players, animals and everything else on the server stand still in pictures and videos. To have them move, record a demo and play it: the video then shows the demo from where its bar is.
+- Shots and scenes are only in this page, and gone when you close it. **Export** puts them all into a file, and **Import** adds those of a file.
+
 `files_view` and `files_edit` are for the **Files** page, further down. `files_view` opens every text file of the server, with the passwords and keys that are in them. `files_edit` changes, makes, moves and deletes files, and needs `files_view` too. Accounts and groups you already had start without them.
 
 `players_ip` shows the addresses of your players. Give it only to people who need them. Without it, addresses in the console show as `hidden`. Older versions of Carbon still show them there, to everyone with `console_view`.

@@ -1,6 +1,6 @@
 import { inject, onUnmounted, watch } from 'vue'
-import { editorKey } from '../editor'
 import type { CameraView } from '../model/showcase'
+import { showcaseKey } from '../model/showcase-host'
 import { useShots } from './use-shots'
 
 /** By then one weather has given way to the other (ms). */
@@ -12,20 +12,19 @@ const isSame = (a: CameraView, b: CameraView, by: number) => [...a.position, ...
 
 /** Keeps the view and the shot or scene that is picked alike, whichever panels are open. Used once, for as long as the Showcase is. */
 export function useShowcaseSync() {
-  const editor = inject(editorKey)!
-  const { showcase, view, studio } = editor
+  const { showcase, isShowcase, view, studio } = inject(showcaseKey)!
   const { current, shot, change } = useShots()
 
   // Also follows what is undone.
   watch(() => current.value && JSON.stringify(current.value.still ?? null), (still) => still && (showcase.still = JSON.parse(still)))
   // What is seen is what a picture of it gets, also after scenes with other weather were played.
-  watch(() => editor.tool.value === 'showcase' && !showcase.isPlaying && current.value && ([current.value.hour, current.value.weather ?? 'clear'] as const), (now, last) => {
+  watch(() => isShowcase.value && !showcase.isPlaying && current.value && ([current.value.hour, current.value.weather ?? 'clear'] as const), (now, last) => {
     if (now && String(now) !== String(last)) [view.hour, view.weather] = now
   }, { immediate: true })
   // The time of day and the weather belong to it too, wherever they were picked. While scenes play, they are those of each scene.
   watch([() => view.hour, () => view.weather], ([hour, weather]) => {
     const { value: own } = current
-    if (!own || editor.tool.value !== 'showcase' || showcase.isPlaying) return
+    if (!own || !isShowcase.value || showcase.isPlaying) return
     if (own.hour === hour && (own.weather ?? 'clear') === weather) return
     change({ hour, weather }, 'sky')
     renewSoon()

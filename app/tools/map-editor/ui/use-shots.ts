@@ -1,7 +1,7 @@
 import { computed, inject, nextTick } from 'vue'
-import { editorKey } from '../editor'
 import { keysOf, type Move } from '../model/camera-path'
 import { freeName, type Keyframe, nextId, type Scene, SECONDS, type Shot, type ShowcaseData, type Still, usedOf } from '../model/showcase'
+import { showcaseKey } from '../model/showcase-host'
 import { type Folder, groupsOf, inOrder, moveFolder, moveTo, withoutFolder } from '../model/showcase-folders'
 import { useShowcase } from './use-showcase'
 
@@ -17,7 +17,7 @@ function copyName(list: { name: string }[], name: string) {
 
 /** What can be done with the shots, or with the scenes: whichever are shown. For the strip below the map and the panel beside it. */
 export function useShots() {
-  const { showcase, view, studio } = inject(editorKey)!
+  const { showcase, view, studio } = inject(showcaseKey)!
   const own = useShowcase()
   const { data, set } = own
 

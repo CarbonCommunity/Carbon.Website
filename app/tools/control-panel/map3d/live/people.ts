@@ -91,6 +91,16 @@ export class LivePeople {
     return this.all.has(id)
   }
 
+  /** Whether bodies and clothes are still to come. */
+  get isDressing() {
+    return this.bodies.isDressing
+  }
+
+  /** Whether their names are over them. */
+  showNames(isOn: boolean) {
+    this.bodies.isNamed = isOn
+  }
+
   drop(id: number) {
     if (this.all.delete(id)) this.isDirty = true
   }

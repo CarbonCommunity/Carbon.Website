@@ -75,6 +75,11 @@ export class LiveStills {
     return this.all.has(id)
   }
 
+  /** How much isn't in the picture of the map yet. */
+  get left() {
+    return this.dirty.size + this.busy.size + this.awaited.size
+  }
+
   /** `isAwaited`: something else draws it until it shows here. */
   put(entity: LiveEntity, matrix: THREE.Matrix4, isAwaited: boolean) {
     const { id } = entity

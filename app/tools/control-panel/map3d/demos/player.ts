@@ -74,6 +74,20 @@ export class DemoPlayer {
     else this.isRunning = false
   }
 
+  /** Goes on by so much of its own time, however long the next part takes to come: for whoever makes a video of it. */
+  async step(ms: number) {
+    await this.seeking
+    const to = Math.min(this.head.duration, this.time + ms)
+    try {
+      while (!this.isClosed && this.time < to) {
+        this.advance(to)
+        if (this.isWaiting) await this.load(this.index + 1)
+      }
+    } catch (error) {
+      this.fail(error)
+    }
+  }
+
   /** Where the camera was that recorded it. */
   get pose(): Pose | null {
     return poseAt(this.spots, this.time)

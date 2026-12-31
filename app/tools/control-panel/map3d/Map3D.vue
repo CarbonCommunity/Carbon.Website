@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { Box, Clapperboard, Eye, FolderOpen, Footprints, Keyboard, ListTree, Map as MapIcon, MapPin, Maximize, Minimize, PackagePlus, PanelsTopLeft, Pencil, RotateCw, Ship, Shirt, SlidersHorizontal, Video, X } from '@lucide/vue'
+import { Box, Camera, Clapperboard, Eye, FolderOpen, Footprints, Keyboard, ListTree, Map as MapIcon, MapPin, Maximize, Minimize, PackagePlus, PanelsTopLeft, Pencil, RotateCw, Ship, Shirt, SlidersHorizontal, Video, X } from '@lucide/vue'
 import { computed, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
 import { useKeptViews } from '../../map-editor/model/kept-views'
 import CameraPanel from '../../map-editor/ui/CameraPanel.vue'
@@ -7,12 +7,17 @@ import DockWindow from '../../map-editor/ui/DockWindow.vue'
 import GraphicsPanel from '../../map-editor/ui/GraphicsPanel.vue'
 import KeysPanel from '../../map-editor/ui/KeysPanel.vue'
 import { settingGroups } from '../../map-editor/ui/settings-list'
+import ShowcaseFrame from '../../map-editor/ui/ShowcaseFrame.vue'
+import ShowcasePanel from '../../map-editor/ui/ShowcasePanel.vue'
+import ShowcaseStrip from '../../map-editor/ui/ShowcaseStrip.vue'
+import ShowcaseWindow from '../../map-editor/ui/ShowcaseWindow.vue'
 import StatusLine from '../../map-editor/ui/StatusLine.vue'
 import ToolTips from '../../map-editor/ui/ToolTips.vue'
 import ViewPanel from '../../map-editor/ui/ViewPanel.vue'
 import { FAR_ZONES, type View } from '../../map-editor/ui/views'
 import { VIEWER, type WindowId, Workspace } from '../../map-editor/ui/workspace'
 import WorldMap from '../../map-editor/ui/WorldMap.vue'
+import type { CameraView } from '../../map-editor/model/showcase'
 import type { ServerConnection } from '../../server/types'
 import { giveKeysBack, takeKeys } from './browser-keys'
 import { loadCamera, saveCamera, worldKey } from './camera-memory'
@@ -22,7 +27,7 @@ import CopyTimings from './CopyTimings.vue'
 import GameFiles from './GameFiles.vue'
 import HeadingStrip from './HeadingStrip.vue'
 import LoadSteps, { type LoadStep } from './LoadSteps.vue'
-import { EDIT_KEYS, editHints, hintsFor, MOUSE_KEYS, TOUCH_KEYS } from './keys'
+import { EDIT_KEYS, editHints, hintsFor, MOUSE_KEYS, SHOWCASE_KEYS, showcaseHints, TOUCH_KEYS } from './keys'
 import { clock } from './demos/demo'
 import DemoBar from './demos/DemoBar.vue'
 import DemosPanel from './demos/DemosPanel.vue'
@@ -35,6 +40,7 @@ import type { ThingId } from './nearby/finder'
 import NearbyPanel from './nearby/NearbyPanel.vue'
 import PickedFrame from './nearby/PickedFrame.vue'
 import MapNote from './MapNote.vue'
+import { useLiveShowcase } from './showcase/use-live-showcase'
 import WaitScreen from './WaitScreen.vue'
 import WalkSight from './WalkSight.vue'
 import { LiveSkins } from './live/live-skins'
@@ -58,7 +64,7 @@ import { poseInside } from './world/underground'
 import { useWorld, type MapPermissions } from './world/use-world'
 
 /** The 3D map of a server. Looks and works like the Map Editor, whose panels it has. The letters fly, until somebody edits the entities of the server: then its tools are there too. */
-const props = defineProps<{ connection: ServerConnection; permissions?: MapPermissions; /** Demos say where they are from. */ serverName?: string }>()
+const props = defineProps<{ connection: ServerConnection; permissions?: MapPermissions; /** Demos say where they are from. */ serverName?: string; /** Tells servers apart. */ serverKey?: string }>()
 
 /** How far from a monument the camera stops, in metres. */
 const MONUMENT_DISTANCE = 220
@@ -76,7 +82,9 @@ const canvas = useTemplateRef('canvas')
 const scene = shallowRef<MapScene | null>(null)
 const settings = loadSettings()
 
-const session = useWorld(() => props.connection, () => props.permissions, scene, settings)
+/** Pictures and videos of the map are set up, each with its own sky. */
+const isShowcase = ref(false)
+const session = useWorld(() => props.connection, () => props.permissions, scene, settings, () => isShowcase.value)
 const { world, step, error, hasWholeMap, isOutdated, isOnline, isAllowed, serverHour, hour, load } = session
 const bundles = useBundles(() => props.connection, session, scene, settings)
 const { step: bundleStep, progress } = bundles
@@ -186,15 +194,14 @@ watch(
   () => viewerSettings(settings),
   (view) => scene.value?.setSettings(view)
 )
-watch([scene, () => settings.weather], ([drawn, weather]) => drawn?.setWeather(weather))
 watch([scene, () => walkSettings(settings)], ([drawn, walking]) => drawn?.setWalkSettings(walking))
 watch(
-  () => settings.labels,
+  () => settings.labels && !isShowcase.value,
   (labels) => scene.value?.setMarkersEnabled(labels)
 )
 const shownSettings = () => ({ grid: settings.grid, contours: settings.contours, zones: settings.zones, zoneRange: settings.zoneRange >= FAR_ZONES ? Infinity : settings.zoneRange })
 watch(shownSettings, (shows) => tools?.setSettings(shows))
-watch(() => settings.motion, (isOn) => tools?.setMotion(isOn))
+watch(() => settings.motion || isShowcase.value, (isOn) => tools?.setMotion(isOn))
 watch(() => flySettings(settings), (flying) => tools?.setFlySettings(flying))
 watch(settings, saveSettings)
 watch(
@@ -212,7 +219,8 @@ let keptPose = ''
 
 /** So a reload, or a look at the 2D map, doesn't start over from far away. */
 function keepCamera() {
-  if (!tools || !shown) return
+  // For a file the camera is somewhere else.
+  if (!tools || !shown || scene.value?.isFilming) return
   const { pose } = tools.navigation
   const now = JSON.stringify(pose)
   if (now === keptPose) return
@@ -232,13 +240,13 @@ watch(world, (info) => {
   if (pose) tools.navigation.pose = pose
 }, { flush: 'sync' })
 
-const liveView = () => (world.value && step.value === 'ready' ? (tools?.liveView(isTouch ? LIVE_RADIUS_TOUCH : LIVE_RADIUS) ?? null) : null)
+const liveView = (view?: CameraView) => (world.value && step.value === 'ready' ? (tools?.liveView(isTouch ? LIVE_RADIUS_TOUCH : LIVE_RADIUS, view) ?? null) : null)
 const live = useLive({
   connection: () => props.connection,
   isOnline: () => isOnline.value,
   isAllowed: () => isAllowed('map_entities'),
   isWanted: () => settings.live,
-  view: liveView,
+  view: () => liveView(),
 })
 const skins = new LiveSkins(live.feed)
 // Whether it comes from the server or from a recording.
@@ -274,7 +282,7 @@ const demos = useDemos({
       if (isWalking.value) tools?.walk(false)
       if (tools) tools.navigation.pose = pose
     },
-    isTaken: () => isWalking.value || !!scene.value?.isOnItsWay,
+    isTaken: () => isWalking.value || isShowcase.value || !!scene.value?.isOnItsWay,
   },
 })
 /** Anything not listed counts as allowed, but this is too much for that. */
@@ -296,6 +304,25 @@ const editing = useEditing({
 })
 const { editor } = editing
 const isEditing = editor.isOn
+const title = computed(() => world.value?.worldName || world.value?.level || 'Map')
+const studio = useLiveShowcase({
+  isOpen: isShowcase,
+  scene,
+  tools: () => tools,
+  settings,
+  client: computed(() => (hasModels.value ? bundles.files.client.value : null)),
+  live,
+  demos,
+  workspace,
+  world: computed(() => (world.value ? worldKey(world.value) : '')),
+  server: () => props.serverKey ?? '',
+  name: title,
+  hour,
+  placeOf: liveView,
+  isWalking,
+  editor,
+})
+const { showcase, sky } = studio
 // The list would cover it.
 watch(() => demos.isPlaying, (isOn) => isOn && isNarrow.value && workspace.close('demos'))
 
@@ -345,11 +372,10 @@ const views = computed<View<'live' | 'motion' | 'grid' | 'contours' | 'labels' |
   { id: 'zones', name: 'Volumes and triggers', key: 'Shift V', about: hasModels.value ? 'What nobody sees in the game, such as safe zones, radiation and no building' : 'Safe zones, radiation and other volumes are in Rust’s files. Open its folder under Models to see them', isOff: !hasModels.value },
 ])
 const groups = settingGroups({ graphics: settings, view: settings }, workspace, 'The Map Editor')
-const hints = computed(() => (isEditing.value ? editHints(!!editor.inHand.value, editor.selection.value.size > 0) : hintsFor(isWalking.value, isNoclip.value, demos.isPlaying)))
+const hints = computed(() => (isShowcase.value ? showcaseHints(showcase.isPlaying) : isEditing.value ? editHints(!!editor.inHand.value, editor.selection.value.size > 0) : hintsFor(isWalking.value, isNoclip.value, demos.isPlaying)))
 
 // ---------- The whole map from above, and kept views ----------
 
-const title = computed(() => world.value?.worldName || world.value?.level || 'Map')
 const { map: seenFromAbove, loadMap } = useMapFromAbove(session, scene, title, deepSea)
 const isMapOpen = ref(false)
 const worldMap = useTemplateRef('worldMap')
@@ -462,6 +488,7 @@ function spawnSomething() {
   editing.toggleSpawn()
 }
 
+const toggleShowcase = () => (isShowcase.value ? studio.close() : void studio.open())
 const toggleWalk = () => world.value && tools?.walk(!isWalking.value)
 const seeAll = () => world.value && (isAtDeepSea.value ? tools?.navigation.seeAll(DEEP_SEA.size, DEEP_SEA) : tools?.navigation.seeAll(world.value.size))
 
@@ -472,7 +499,7 @@ function onKey(event: KeyboardEvent) {
   const target = event.target as HTMLElement
   const isOnMap = !!canvas.value?.contains(target)
   const isMine = target === document.body || !!root.value?.contains(target)
-  if (!isMine || event.metaKey || event.altKey || waitProgress.value !== null) return
+  if (!isMine || event.metaKey || event.altKey || waitProgress.value !== null || showcase.job) return
   // Its window is over the map, and nothing below it should move.
   if (skins.isBrowsing.value) return event.stopImmediatePropagation()
   if (isMapOpen.value) {
@@ -485,7 +512,7 @@ function onKey(event: KeyboardEvent) {
     return event.stopImmediatePropagation()
   }
   const isTyping = target.matches('input:not([type="checkbox"], [type="range"]), select, textarea')
-  if (!isTyping && editing.press(event)) {
+  if (!isTyping && (editing.press(event) || studio.press(event))) {
     event.preventDefault()
     return event.stopImmediatePropagation()
   }
@@ -513,6 +540,7 @@ function onKey(event: KeyboardEvent) {
   else if (event.code === 'Escape' && popup.value) popup.value = null
   else if (event.code === 'Escape' && isCovering.value) isCovering.value = false
   else if (event.code === 'Escape' && picked.value) picked.value = null
+  else if (event.code === 'Escape' && isShowcase.value) studio.leave()
   // Everything else moves who walks.
   else if (isWalking.value) return
   else if (event.code === 'Home' && !target.matches('input')) seeAll()
@@ -522,6 +550,7 @@ function onKey(event: KeyboardEvent) {
     if (!isOff) settings[id] = !settings[id]
   }
   else if (event.shiftKey && event.code === 'KeyR') void demos.toggleRecording()
+  else if (!isTouch && event.code === 'KeyY' && !event.shiftKey) toggleShowcase()
   else if (mayEdit.value && event.code === 'KeyT' && !event.shiftKey) toggleEditing()
   else if (mayEdit.value && event.code === 'KeyO' && !event.shiftKey) spawnSomething()
   else if (WINDOW_KEYS[event.key]) workspace.toggle(WINDOW_KEYS[event.key]!)
@@ -608,7 +637,11 @@ const loading = computed(() => (progress.value && bundleStep.value === 'ready' ?
 
 const canFollowTime = computed(() => serverHour.value !== null)
 
+/** Of the shot that is set up, or of the map. */
+const shownHour = computed(() => (isShowcase.value ? sky.hour : hour.value))
+const weather = computed({ get: () => (isShowcase.value ? sky.weather : settings.weather), set: (value) => (isShowcase.value ? (sky.weather = value) : (settings.weather = value)) })
 function setHour(value: number) {
+  if (isShowcase.value) return void (sky.hour = value)
   settings.followServerTime = false
   settings.hour = value
 }
@@ -625,7 +658,8 @@ function setHour(value: number) {
 
     <div ref="layer" class="workspace" :class="{ fitted: isFitted }">
       <div ref="canvas" class="canvas" :style="isFitted ? { left: `${picture.x}px`, top: `${picture.y}px`, width: `${picture.width}px`, height: `${picture.height}px` } : undefined" />
-      <PickedFrame v-if="picked && editing.isFramed.value" ref="pickedFrame" :name="picked.name" :color="picked.color" :style="isFitted ? { left: `${picture.x}px`, top: `${picture.y}px`, width: `${picture.width}px`, height: `${picture.height}px` } : undefined" />
+      <ShowcaseFrame v-if="isShowcase" :picture="picture" :room="room" />
+      <PickedFrame v-if="picked && !isShowcase && editing.isFramed.value" ref="pickedFrame" :name="picked.name" :color="picked.color" :style="isFitted ? { left: `${picture.x}px`, top: `${picture.y}px`, width: `${picture.width}px`, height: `${picture.height}px` } : undefined" />
       <template v-if="!isHidden">
         <header class="top" @click="letGo">
           <div class="group">
@@ -649,9 +683,12 @@ function setHour(value: number) {
             <button v-if="!isTouch" type="button" title="The game’s own models, from the folder Rust is installed in" :aria-pressed="workspace.isSeen('models')" @click="workspace.toggle('models')"><Box :size="18" />Models</button>
             <button v-if="!isTouch" type="button" title="Clothes of the player (C)" :aria-pressed="workspace.isSeen('clothes')" @click="workspace.toggle('clothes')"><Shirt :size="18" />Clothes</button>
           </div>
-          <div v-if="mayEdit" class="open tools">
+          <div v-if="!isTouch" class="open tools">
+            <button type="button" title="Make pictures and videos of the map (Y)" :aria-pressed="isShowcase" :disabled="!world || graphics !== 'ready'" @click="toggleShowcase"><Camera :size="18" />Showcase</button>
+            <template v-if="mayEdit">
             <button type="button" :title="editing.why.value || 'Move and change what is on the server (T)'" :aria-pressed="isEditing" :disabled="!world || !!editing.why.value" @click="toggleEditing"><Pencil :size="18" />Edit</button>
             <button type="button" :title="editing.why.value || 'Everything the server can spawn, to put it on the map (O)'" :aria-pressed="workspace.isSeen('prefabs')" :disabled="!world || !!editing.why.value" @click="spawnSomething"><PackagePlus :size="18" />Spawn</button>
+            </template>
           </div>
           <div class="open last">
             <button type="button" title="What the mouse and the keys do (?)" :aria-pressed="workspace.isSeen('keys')" @click="workspace.toggle('keys')"><Keyboard :size="18" />Keys</button>
@@ -661,15 +698,15 @@ function setHour(value: number) {
         <StatusLine :hints="isTouch ? [] : hints" :loading="loading" :is-across="isFitted" :spot="spot" :size="world?.size ?? 0">
           <template #place="{ position }"><span title="x, y, z, the way teleportpos takes them">{{ position.map((x) => (Math.round(x * 10) / 10 + 0).toFixed(1)).join(', ') }}</span></template>
           <span v-if="status" role="status">{{ status }}</span>
-          <span v-if="world" :title="settings.followServerTime && canFollowTime ? 'The server’s time' : 'The time of day here. View sets it'">{{ formatHour(hour) }}</span>
+          <span v-if="world" :title="settings.followServerTime && canFollowTime && !isShowcase ? 'The server’s time' : 'The time of day here. View sets it'">{{ formatHour(shownHour) }}</span>
           <span v-if="stats">{{ stats.fps }} fps</span>
         </StatusLine>
-        <ViewPanel v-if="popup === 'view'" v-model:is-fitted="isFitted" v-model:weather="settings.weather" :hour="hour" :views="views" :view="settings" :graphics="settings" :style="popupPlace" :kept="kept" :free="free" @update:hour="setHour" @close="popup = null" @keep="keepView" @go="goToView" @all="seeAll">
+        <ViewPanel v-if="popup === 'view'" v-model:is-fitted="isFitted" v-model:weather="weather" :hour="shownHour" :views="views" :view="settings" :graphics="settings" :style="popupPlace" :kept="kept" :free="free" @update:hour="setHour" @close="popup = null" @keep="keepView" @go="goToView" @all="seeAll">
           <template #note>
             <p v-if="live.note.value" class="note" role="status">Live: {{ live.note.value }}</p>
             <p v-if="settings.zones && hasModels" class="note">Green is a safe zone, yellow is radiation, and nobody can build in pink. They don’t show while you walk.</p>
           </template>
-          <template #time><label v-if="canFollowTime" class="check"><input v-model="settings.followServerTime" type="checkbox" /> Server time</label></template>
+          <template #time><label v-if="canFollowTime && !isShowcase" class="check"><input v-model="settings.followServerTime" type="checkbox" /> Server time</label></template>
         </ViewPanel>
         <CameraPanel v-if="popup === 'camera'" :graphics="settings" :style="popupPlace" :is-walking="isWalking" @close="popup = null" />
       </template>
@@ -683,7 +720,7 @@ function setHour(value: number) {
       <Compass v-else-if="world && graphics === 'ready'" ref="compass" :style="{ left: `${workspace.edge.value - 88 - (popup ? 263 : 0)}px`, top: `${isHidden ? 46 : room.y + 9}px` }" @look="(side) => tools?.navigation.lookTo(side)" />
       <button v-if="!isTouch && world && !hasModels && !bundleStep && !isHidden && !workspace.isSeen('models')" type="button" class="rust" :style="{ left: `${room.x + 10}px`, top: `${room.y + 10}px` }" @click="workspace.open('models')"><FolderOpen :size="14" /> Show Rust’s models</button>
       <MapNote ref="mapNote" :style="{ left: `${room.x + room.width / 2}px`, top: `${room.y + 14}px` }" />
-      <DemoBar v-if="demos.isPlaying" :demos="demos" :map="canvas" :is-walking="isWalking" :style="{ left: `${room.x + room.width / 2}px`, width: `${room.width - 20}px`, bottom: `${workspace.area.height - room.y - room.height + 10}px` }" />
+      <DemoBar v-if="demos.isPlaying && !showcase.job" :demos="demos" :map="canvas" :is-walking="isWalking" :style="{ left: `${room.x + room.width / 2}px`, width: `${room.width - 20}px`, bottom: `${workspace.area.height - room.y - room.height + 10}px` }" />
       <p v-if="isNarrow && status && !demos.isPlaying" class="toast" role="status" :style="{ left: `${room.x + room.width / 2}px`, bottom: `${workspace.area.height - room.y - room.height + 10}px` }">{{ status }}</p>
       <LoadSteps v-if="showSteps" class="steps" :style="world ? { left: `${room.x + 10}px`, bottom: `${workspace.area.height - room.y - room.height + 10}px` } : { left: `${room.x + room.width / 2}px`, bottom: `${workspace.area.height - room.y - room.height / 2}px`, transform: 'translate(-50%, 50%)' }" :steps="steps" />
       <div v-if="graphics === 'missing'" class="blocked" :style="roomPlace">
@@ -707,19 +744,28 @@ function setHour(value: number) {
         <DockWindow id="tool" title="Edit" hotkey="T" :workspace="workspace"><EditPanel :editor="editor" :feed="live.feed" :connection="connection" :skins="skins" :client="hasModels ? bundles.files.client.value : null" @spawn="workspace.open('prefabs')" /></DockWindow>
         <DockWindow id="prefabs" title="Spawn" hotkey="O" :workspace="workspace"><SpawnPanel :editor="editor" :client="hasModels ? bundles.files.client.value : null" /></DockWindow>
       </template>
+      <template v-if="isShowcase">
+        <DockWindow id="tool" title="Showcase" hotkey="Y" :workspace="workspace">
+          <ShowcasePanel @strip="studio.openStrip()">
+            <template #file><p v-if="live.isShown.value" class="note">{{ demos.isPlaying ? 'The demo goes on while the video does, from where its bar is.' : 'Players, animals and everything else on the server stand still in pictures and videos. To have them move, record a demo and play it: then the video shows that.' }}</p></template>
+          </ShowcasePanel>
+        </DockWindow>
+        <DockWindow id="shots" title="Shots and scenes" :workspace="workspace"><ShowcaseStrip :is-flat="workspace.get('shots').place === 'bottom' || isNarrow" :has-settings="workspace.isSeen('tool')" @settings="!workspace.isSeen('tool') && workspace.open('tool')" /></DockWindow>
+      </template>
       <template v-if="!isTouch">
         <DockWindow id="models" title="Rust’s models" :workspace="workspace"><GameFiles :bundles="bundles" /></DockWindow>
         <DockWindow id="clothes" title="Clothes" hotkey="C" :workspace="workspace"><ClothingPanel :client="hasModels ? bundles.files.client.value : null" :state="player" /></DockWindow>
       </template>
       <DockWindow id="demos" title="Demos" hotkey="R" :workspace="workspace"><DemosPanel :demos="demos" /></DockWindow>
       <DockWindow id="graphics" title="Settings" hotkey="," :workspace="workspace"><GraphicsPanel :groups="groups" :stats="stats"><CopyTimings v-if="stats" :settings="settings" :stats="stats" :history="history" /></GraphicsPanel></DockWindow>
-      <DockWindow id="keys" title="Keys" hotkey="?" :workspace="workspace"><KeysPanel :groups="isTouch ? TOUCH_KEYS : mayEdit ? [...MOUSE_KEYS, EDIT_KEYS] : MOUSE_KEYS" /></DockWindow>
+      <DockWindow id="keys" title="Keys" hotkey="?" :workspace="workspace"><KeysPanel :groups="isTouch ? TOUCH_KEYS : mayEdit ? [...MOUSE_KEYS, SHOWCASE_KEYS, EDIT_KEYS] : [...MOUSE_KEYS, SHOWCASE_KEYS]" /></DockWindow>
       <span v-for="x in splits" :key="x.key" class="split" :class="{ flat: x.isFlat }" :style="{ left: `${x.box.x}px`, top: `${x.box.y}px`, width: `${x.box.width}px`, height: `${x.box.height}px` }" @pointerdown="split($event, x)" />
       <span v-if="target" class="target" :style="{ left: `${target.x}px`, top: `${target.y}px`, width: `${target.width}px`, height: `${target.height}px` }" />
       <WaitScreen v-if="waitProgress" :progress="waitProgress" @skip="scene?.stopWaiting()" />
       <WorldMap v-if="isMapOpen && seenFromAbove" ref="worldMap" :map="seenFromAbove" :whereabouts="whereabouts" @close="toggleMap(false)" @go="goFromMap" />
     </div>
     <ToolTips v-if="root" :area="root" />
+    <ShowcaseWindow v-if="showcase.job" :job="showcase.job" @close="showcase.job = null" />
   </section>
 </template>
 

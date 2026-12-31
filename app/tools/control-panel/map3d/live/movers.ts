@@ -99,6 +99,13 @@ export class LiveMovers {
     return this.all.keys()
   }
 
+  /** How many models are still to come. */
+  get left() {
+    let left = 0
+    for (const { isLoading } of this.pools.values()) if (isLoading) left++
+    return left
+  }
+
   put(entity: LiveEntity) {
     const known = this.all.get(entity.id)
     const pieces = this.shapes ? this.piecesOf(entity) : []

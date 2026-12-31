@@ -18,6 +18,11 @@ export class EntityStates {
     private readonly onKnown: (path: string) => void
   ) {}
 
+  /** How many answers are still to come. */
+  get left() {
+    return this.asked.size - this.looks.size
+  }
+
   /** False while it is worth to wait for the answer. */
   isKnown(entity: LiveEntity) {
     const { path } = entity.shown

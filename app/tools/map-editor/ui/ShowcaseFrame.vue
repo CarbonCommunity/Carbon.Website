@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { computed, inject, onUnmounted, ref, shallowRef, useTemplateRef, watch, watchEffect } from 'vue'
-import { editorKey } from '../editor'
 import { drawMark, drawOutro, drawVignette, loadLetters, logoImage } from '../model/brand'
 import { coveredOf, markOf, PICTURE_SIZES, sizeOf, VIDEO_SIZES } from '../model/showcase'
+import { showcaseKey } from '../model/showcase-host'
 import { useShowcaseSync } from './sync-showcase'
 import { useShowcase } from './use-showcase'
 import type { Box } from './workspace'
 
 /** What will be in the picture, with what is written on it. The rest of the view is darker. */
 const props = defineProps<{ picture: Box; room: Box }>()
-const { showcase } = inject(editorKey)!
+const { showcase } = inject(showcaseKey)!
 const { data, logo, name, owner } = useShowcase()
 useShowcaseSync()
 const canvas = useTemplateRef('canvas')

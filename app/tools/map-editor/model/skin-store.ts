@@ -111,6 +111,12 @@ export abstract class SkinStore {
     void this.wake()
   }
 
+  /** Whether it isn't known yet what some of them look like. */
+  get isLooking() {
+    for (const id of this.asked) if (!this.known.has(id)) return true
+    return false
+  }
+
   /** The game's files, while they are open. */
   private get client() {
     return this.lastClient?.isStopped ? null : this.lastClient

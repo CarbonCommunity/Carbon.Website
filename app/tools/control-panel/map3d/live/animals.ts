@@ -128,6 +128,13 @@ export class LiveAnimals {
     this.onShown(id)
   }
 
+  /** How many models are still to come. */
+  get left() {
+    let left = 0
+    for (const { isWanted, model, path } of this.all.values()) if (isWanted && !model && !this.stiff.has(path)) left++
+    return left
+  }
+
   shows(id: number) {
     return this.all.get(id)?.isShown ?? false
   }

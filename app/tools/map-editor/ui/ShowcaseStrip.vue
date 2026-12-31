@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import { Camera, ChevronDown, ChevronRight, Clapperboard, Copy, Ellipsis, FolderInput, FolderOutput, FolderPlus, Pencil, Play, Plus, RefreshCw, SlidersHorizontal, Square, Trash2 } from '@lucide/vue'
+import { Camera, ChevronDown, ChevronRight, Clapperboard, Copy, Download, Ellipsis, FileUp, FolderInput, FolderOutput, FolderPlus, Pencil, Play, Plus, RefreshCw, SlidersHorizontal, Square, Trash2 } from '@lucide/vue'
 import { computed, inject, nextTick, ref, shallowRef, useTemplateRef } from 'vue'
-import { editorKey } from '../editor'
 import { MOVES } from '../model/camera-path'
 import { lengthOf, PICTURE_SIZES, type Scene, sizeOf, VIDEO_SIZES } from '../model/showcase'
+import { showcaseKey } from '../model/showcase-host'
 import type { FolderGroup } from '../model/showcase-folders'
 import { dragInStrip } from './drag-shot'
 import PopMenu, { type PopItem } from './PopMenu.vue'
@@ -13,8 +13,7 @@ import { type Item, useShots } from './use-shots'
 defineProps<{ isFlat: boolean; hasSettings: boolean }>()
 /** What is picked here has its settings in the tool's panel. */
 const emit = defineEmits<{ settings: [] }>()
-const editor = inject(editorKey)!
-const { document: map, showcase, studio } = editor
+const { showcase, studio, shelf } = inject(showcaseKey)!
 const { data, items, folders, groups, picks, used, word, show, pick, keepShot, addScene, setToView, rename, duplicate, remove, toFolder, addFolder, renameFolder, orderFolder, removeFolder, switchScenes, play, make } = useShots()
 const root = useTemplateRef('root')
 const strip = useTemplateRef('strip')
@@ -28,7 +27,7 @@ const thumbOf = (x: Item) => ('keys' in x ? x.keys.find((key) => key.thumb)?.thu
 
 // ---------- Folders ----------
 
-const foldKey = (id: number) => `${map.value?.id} ${showcase.isVideo ? 'scenes' : 'shots'} ${id}`
+const foldKey = (id: number) => `${shelf.key.value} ${showcase.isVideo ? 'scenes' : 'shots'} ${id}`
 const isFolded = ({ folder }: FolderGroup<Item>) => !!folder && showcase.folded.has(foldKey(folder.id))
 function fold(id: number, isShut = !showcase.folded.has(foldKey(id))) {
   const next = new Set(showcase.folded)
@@ -216,6 +215,16 @@ function roll(event: WheelEvent, isFlat: boolean) {
   own.scrollLeft += event.deltaMode ? event.deltaY * 32 : event.deltaY
 }
 
+const input = useTemplateRef('input')
+/** Phones don't know what these files are, and would let nobody pick one. */
+const accept = matchMedia('(pointer: coarse)').matches ? undefined : `${shelf.files?.ending},.json`
+function take() {
+  const file = input.value?.files?.[0]
+  // So the same one can be picked again.
+  input.value!.value = ''
+  if (file) shelf.files!.open(file)
+}
+
 function press(event: KeyboardEvent) {
   if ((event.target as Element).closest('input') || !picks.value.size) return
   if (event.key === 'Delete') remove(new Set(picks.value))
@@ -254,6 +263,11 @@ function openOutro() {
       <button v-if="!showcase.isVideo" type="button" class="do main" :disabled="!studio" title="What the frame shows now becomes a new shot" @click="keepShot()"><Camera :size="14" /> Keep this view</button>
       <button v-else type="button" class="do main" :disabled="!studio" aria-haspopup="menu" title="A camera move that has to do with what the frame shows now" @click="openMenu($event, 'New scene', movesTo())"><Plus :size="14" /> New scene <ChevronDown :size="12" /></button>
       <button type="button" class="do" title="New folder" @click="newFolder()"><FolderPlus :size="14" /><span>New folder</span></button>
+      <template v-if="shelf.files">
+        <button type="button" class="do" :disabled="!data.shots.length && !data.scenes.length" title="Export all shots and scenes to a file. Nothing else keeps them" @click="shelf.files.save()"><Download :size="14" /><span>Export</span></button>
+        <button type="button" class="do" title="Import shots and scenes from a file that was exported here. Those that are here stay" @click="input?.click()"><FileUp :size="14" /><span>Import</span></button>
+        <input ref="input" type="file" :accept="accept" hidden @change="take" />
+      </template>
       <template v-if="picks.size > 1">
         <span class="line" />
         <span class="many">{{ picks.size }} picked</span>
@@ -270,7 +284,7 @@ function openOutro() {
     </div>
 
     <div ref="strip" class="groups" @wheel="roll($event, isFlat)">
-      <p v-if="!items.length && !folders.length" class="empty">{{ showcase.isVideo ? 'Look at what the scene is about, and pick a move under New scene. Scenes play in the order they have here.' : 'Move the camera until the frame shows what you want, and press Keep this view. Shots are saved in the map.' }}</p>
+      <p v-if="!items.length && !folders.length" class="empty">{{ showcase.isVideo ? 'Look at what the scene is about, and pick a move under New scene. Scenes play in the order they have here.' : shelf.files ? 'Move the camera until the frame shows what you want, and press Keep this view. Shots are only in this page, so export them to keep them.' : 'Move the camera until the frame shows what you want, and press Keep this view. Shots are saved in the map.' }}</p>
       <section v-for="g in shown" v-else :key="g.folder?.id ?? 0" class="group" :class="{ into: landsIn(g), lands: folderLands(g), gone: dragged?.folder !== undefined && dragged.folder === g.folder?.id }" :data-folder="g.folder?.id ?? ''" :aria-label="g.folder?.name ?? 'In no folder'">
         <header v-if="folders.length || dragged?.items">
           <template v-if="g.folder">
@@ -293,7 +307,7 @@ function openOutro() {
               <span class="name" @dblclick.stop="startNaming('item', x.id)"><b v-if="numbers.has(x.id) && showcase.isVideo">{{ numbers.get(x.id) }}</b><span>{{ x.name }}</span><small v-if="'keys' in x">{{ time(x.seconds) }}</small></span>
             </button>
             <input v-if="isNaming('item', x.id)" class="field naming" type="text" maxlength="60" aria-label="Name" :value="x.name" @blur="endNaming($event, true)" @keydown.enter.prevent.stop="endNaming($event, true)" @keydown.esc.prevent.stop="endNaming($event, false)" />
-            <label v-if="'keys' in x" class="use" :title="x.isOff ? 'Not in the video. It stays in the map' : 'In the video'"><input type="checkbox" :checked="!x.isOff" :aria-label="`${x.name} is in the video`" @change="switchScenes(new Set([x.id]), ($event.target as HTMLInputElement).checked)" /></label>
+            <label v-if="'keys' in x" class="use" :title="x.isOff ? 'Not in the video. It stays in this list' : 'In the video'"><input type="checkbox" :checked="!x.isOff" :aria-label="`${x.name} is in the video`" @change="switchScenes(new Set([x.id]), ($event.target as HTMLInputElement).checked)" /></label>
             <button type="button" class="dots" aria-haspopup="menu" :aria-label="`More for ${x.name}`" title="More" @click="openItemMenu($event, x)"><Ellipsis :size="14" /></button>
           </li>
         </ul>

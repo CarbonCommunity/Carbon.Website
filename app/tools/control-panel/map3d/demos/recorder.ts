@@ -79,7 +79,7 @@ export class DemoRecorder {
         this.since += message.length
         this.check()
       }),
-      feed.listen({
+      feed.follow({
         onStart: () => this.dead.clear(),
         onRefused: () => (this.isRefusal = true),
         onAdded: (x) => this.meet(x),

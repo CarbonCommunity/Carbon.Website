@@ -18,7 +18,7 @@ const TIME_SOON = 3000
 const TIME_STEP = 1000
 
 /** Loads the server's terrain into the scene, and keeps the sky at the server's time. */
-export function useWorld(connection: () => ServerConnection, permissions: () => MapPermissions | undefined, scene: ShallowRef<MapScene | null>, settings: MapSettings) {
+export function useWorld(connection: () => ServerConnection, permissions: () => MapPermissions | undefined, scene: ShallowRef<MapScene | null>, settings: MapSettings, /** The sky is somebody else's for now. */ isSkyTaken: () => boolean = () => false) {
   const world = shallowRef<MapWorldInfo | null>(null)
   const client = shallowRef<MapDataClient | null>(null)
   const step = ref<WorldStep>('world')
@@ -101,7 +101,7 @@ export function useWorld(connection: () => ServerConnection, permissions: () => 
   }
 
   function applySky() {
-    if (!scene.value || (settings.followServerTime && serverHour.value !== null)) return
+    if (!scene.value || isSkyTaken() || (settings.followServerTime && serverHour.value !== null)) return
     const { sun, moon } = skyAt(settings.hour)
     scene.value.setTime(sun, moon, settings.hour)
   }
@@ -125,6 +125,7 @@ export function useWorld(connection: () => ServerConnection, permissions: () => 
   function showTime() {
     const time = clock.now(performance.now())
     if (!time || !world.value || !settings.followServerTime || document.hidden) return
+    if (isSkyTaken()) return void (serverHour.value = time.hour)
     // Where it stands still there is nothing to do.
     if (time.hour === shownHour && scene.value === shownOn) return
     shownHour = time.hour
@@ -164,7 +165,7 @@ export function useWorld(connection: () => ServerConnection, permissions: () => 
       if (allowed && isOnline.value && !world.value) load()
     }
   )
-  watch([() => settings.followServerTime, () => settings.hour], () => {
+  watch([() => settings.followServerTime, () => settings.hour, isSkyTaken], () => {
     shownHour = NaN
     applySky()
     showTime()

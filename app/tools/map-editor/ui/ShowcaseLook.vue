@@ -1,14 +1,14 @@
 <script setup lang="ts">
 import { inject } from 'vue'
-import { editorKey } from '../editor'
 import { DISTANCE, type Look } from '../model/showcase'
+import { showcaseKey } from '../model/showcase-host'
 import RangeField from './RangeField.vue'
 
 /** What a real camera adds: for all shots and scenes, or for one of them. */
 defineProps<{ look: Look; hasMotion: boolean }>()
 /** Changes of the same series are one step to undo. */
 const emit = defineEmits<{ change: [change: Partial<Look>, series: string] }>()
-const { showcase } = inject(editorKey)!
+const { showcase } = inject(showcaseKey)!
 </script>
 
 <template>

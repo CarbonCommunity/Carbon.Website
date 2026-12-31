@@ -41,11 +41,26 @@ export class LiveFeed {
   /** The cells that come right now, with what came of them so far. */
   private readonly loading = new Map<number, Set<number>>()
   private readonly listeners = new Set<LiveListener>()
+  private followers = new Set<LiveListener>()
   private readonly taps = new Set<(message: Uint8Array) => void>()
+  /** Goes on with the server while this one stands still. */
+  private ahead: LiveFeed | null = null
+  /** The cells that came whole while it does. Whoever walks into one of them isn't added anymore. */
+  private readonly whole = new Set<number>()
+  /** Another one tells the followers. */
+  private isQuiet = false
+  /** When a cell came or went last. */
+  private cellAt = -Infinity
 
   listen(listener: LiveListener) {
     this.listeners.add(listener)
     return () => void this.listeners.delete(listener)
+  }
+
+  /** Hears what the server says even while this one stands still. */
+  follow(listener: LiveListener) {
+    this.followers.add(listener)
+    return () => void this.followers.delete(listener)
   }
 
   /** Gets every message as it came, once the feed took it in. For recordings: with `snapshot` in front they are complete. */
@@ -56,12 +71,71 @@ export class LiveFeed {
 
   /** Records without the number in front of them. It keeps nothing of the array. */
   receive(message: Uint8Array) {
-    readLive(message, (record) => this.apply(record))
+    const { ahead } = this
+    if (ahead) {
+      ahead.receive(message)
+      for (const cell of ahead.cells.keys()) if (!ahead.loading.has(cell)) this.whole.add(cell)
+    } else readLive(message, (record) => this.apply(record))
     for (const tap of this.taps) tap(message)
+  }
+
+  /** Whether cells are on their way, and how long ago the last one came or went (ms). */
+  get cellNews(): { isLoading: boolean; since: number } {
+    const { loading, cellAt }: LiveFeed = this.ahead ?? this
+    return { isLoading: loading.size > 0, since: performance.now() - cellAt }
+  }
+
+  /**
+   * Nothing moves, changes or goes anymore, until `goOn`: pictures and videos take longer to make than what they show. What is at places nobody
+   * looked at before still comes in. Taps, followers and snapshots go on with the server.
+   */
+  standStill() {
+    if (this.ahead) return
+    const ahead = new LiveFeed()
+    ahead.receive(this.snapshot())
+    for (const cell of this.cells.keys()) if (!this.loading.has(cell)) this.whole.add(cell)
+    ahead.followers = this.followers
+    ahead.listen({ onAdded: this.adopt })
+    this.ahead = ahead
+    this.isQuiet = true
+  }
+
+  /** Everything is where the server has it by now. */
+  goOn() {
+    const { ahead } = this
+    if (!ahead) return
+    this.ahead = null
+    this.become(ahead)
+    this.whole.clear()
+    this.isQuiet = false
+  }
+
+  private readonly adopt = (entity: LiveEntity) => {
+    if (!this.ahead?.loading.has(entity.cell) || this.whole.has(entity.cell) || this.entities.has(entity.id)) return
+    const [look, shown] = [this.ownLook(entity.look), this.ownLook(entity.shown)]
+    if (!look || !shown) return
+    // The other one goes on changing its own.
+    const own: LiveEntity = { ...entity, look, shown, place: { ...entity.place }, person: entity.person && { ...entity.person } }
+    this.entities.set(own.id, own)
+    this.tell((x) => x.onAdded?.(own))
+  }
+
+  /** Null when its number stands for something else here, as after a restart of the server. */
+  private ownLook(look: LiveLook) {
+    const known = this.looks.get(look.id)
+    if (!known) this.looks.set(look.id, look)
+    return !known || known.path === look.path ? known ?? look : null
   }
 
   /** Forgets everything, as for a start. */
   clear() {
+    this.ahead = null
+    this.isQuiet = false
+    this.whole.clear()
+    this.empty()
+  }
+
+  private empty() {
     this.entities.clear()
     this.looks.clear()
     this.items.clear()
@@ -76,7 +150,7 @@ export class LiveFeed {
    */
   become(other: LiveFeed) {
     // After a restart the server counts its looks anew, and what is drawn goes by those numbers.
-    if ([...other.looks.values()].some(({ id, path }) => (this.looks.get(id)?.path ?? path) !== path)) this.clear()
+    if ([...other.looks.values()].some(({ id, path }) => (this.looks.get(id)?.path ?? path) !== path)) this.empty()
     for (const id of [...this.entities.keys()]) if (!other.entities.has(id)) this.remove(id, 'left')
     for (const [id, look] of other.looks) if (!this.looks.has(id)) this.looks.set(id, look)
     const refill = <T>(own: Map<number, T>, from: Map<number, T>) => {
@@ -100,7 +174,8 @@ export class LiveFeed {
   }
 
   /** All there is now as one message. Taking it in after a `clear` or on another feed leads to the same state. */
-  snapshot() {
+  snapshot(): Uint8Array<ArrayBuffer> {
+    if (this.ahead) return this.ahead.snapshot()
     const to = new LiveRecordWriter()
     const add = (record: LiveRecord) => to.add(record)
     add({ type: 'start' })
@@ -131,12 +206,13 @@ export class LiveFeed {
 
   private tell(what: (listener: LiveListener) => void) {
     for (const listener of this.listeners) what(listener)
+    if (!this.isQuiet) for (const follower of this.followers) what(follower)
   }
 
   private apply(record: LiveRecord) {
     switch (record.type) {
       case 'start':
-        this.clear()
+        this.empty()
         break
       case 'refused':
         this.tell((x) => x.onRefused?.(record.why))
@@ -148,16 +224,19 @@ export class LiveFeed {
         this.items.set(record.id, record.shortName)
         break
       case 'cellStart':
+        this.cellAt = performance.now()
         this.loading.set(record.cell, new Set())
         if (!this.cells.has(record.cell)) this.cells.set(record.cell, new Set())
         break
       case 'cellDone': {
+        this.cellAt = performance.now()
         const came = this.loading.get(record.cell)
         this.loading.delete(record.cell)
         if (came) for (const id of [...(this.cells.get(record.cell) ?? [])]) if (!came.has(id)) this.remove(id, 'left')
         break
       }
       case 'cellGone':
+        this.cellAt = performance.now()
         for (const id of [...(this.cells.get(record.cell) ?? [])]) this.remove(id, 'left')
         this.cells.delete(record.cell)
         this.loading.delete(record.cell)

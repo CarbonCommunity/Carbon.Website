@@ -9,6 +9,7 @@ import { entityId, isEntity, numberOf, type ThingId } from '../nearby/finder'
 import { nameOf } from '../nearby/rows'
 import type { MapScene } from '../render/map-scene'
 import type { MapTools } from '../render/map-tools'
+import { awayFor } from '../showcase/use-live-showcase'
 import { EntityEditor } from './entity-editor'
 
 /** What has a frame around it, picked in the list of what is around the camera. */
@@ -67,12 +68,11 @@ export function useEditing({ connection, scene, tools, client, live, workspace, 
   function toggleSpawn() {
     if (editor.isOn.value && workspace.isSeen('prefabs')) return workspace.close('prefabs')
     if (!start()) return
-    workspace.away.value = new Set()
     workspace.open('prefabs')
   }
 
   watch(editor.isOn, (isOn) => {
-    workspace.away.value = new Set(isOn ? [] : ['tool', 'prefabs'])
+    workspace.away.value = awayFor(isOn ? 'edit' : 'none')
     if (isOn && !workspace.isNarrow.value) workspace.open('tool')
     if (!isOn && picked.value && isEntity(picked.value.id)) picked.value = null
   }, { immediate: true, flush: 'sync' })

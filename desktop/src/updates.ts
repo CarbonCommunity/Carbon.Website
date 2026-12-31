@@ -131,7 +131,7 @@ function keep(id: ToolId) {
 const PROBLEMS: Partial<Record<ToolId, string>> = {
   'map-editor': 'The newest changes to your map couldn’t be kept on this computer. Save it with Ctrl S, then try again.',
   'layout-designer': 'Your layouts couldn’t be saved. Save them as a file in the Layout Designer, then try again.',
-  'control-panel': 'Some files you changed aren’t saved on the server yet. Save or close them in the Control Panel, then try again.',
+  'control-panel': 'There are files you changed or shots you made in the Control Panel that aren’t saved yet. Save or export them there, then try again.',
 }
 
 async function restart() {

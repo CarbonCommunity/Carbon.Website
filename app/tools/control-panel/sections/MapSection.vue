@@ -33,7 +33,7 @@ function show(isIn3D: boolean) {
       <span class="small-text extra-words">{{ is3D ? 'The terrain to fly and walk through.' : 'Players and places, live.' }}</span>
     </div>
     <div class="view">
-      <Map3D v-if="is3D" :connection="session.link" :server-name="entry.saved.CachedHostname" :permissions="session.data.permissions ?? undefined" />
+      <Map3D v-if="is3D" :connection="session.link" :server-name="entry.saved.CachedHostname" :server-key="entry.key" :permissions="session.data.permissions ?? undefined" />
       <ServerMap v-else :key="session.data.visit" />
     </div>
   </div>

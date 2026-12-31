@@ -162,6 +162,13 @@ export class OpenDoors {
     return this.all.has(id)
   }
 
+  /** How many are still to come. */
+  get left() {
+    let left = 0
+    for (const { model } of this.all.values()) if (!model) left++
+    return left
+  }
+
   drop(id: number) {
     const door = this.all.get(id)
     if (!door) return

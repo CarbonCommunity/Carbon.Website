@@ -54,6 +54,8 @@ const MOST_FIRES = 40
 const FIRE_RANGE = 200
 /** The server had what was moved here for this long and says something else: then that counts (ms). */
 const HELD_FOR = 1500
+/** Pictures don't wait for what isn't there after nothing more came for this long (ms). */
+const GIVE_UP = 15_000
 /** Puffs of what is destroyed are as large as it is, up to this (m). */
 const LARGEST_PUFF = 3
 
@@ -101,6 +103,9 @@ export class LiveLayer {
   private settled = 0
   private flamed = 0
   private solid = { version: 0, at: 0 }
+  /** How much time went by since the last frame, while it only does as `pass` says (s). */
+  private passed: number | null = null
+  private left = { count: 0, since: 0 }
   private readonly stopListening: () => void
 
   constructor(
@@ -136,6 +141,36 @@ export class LiveLayer {
     return this.people.isMoving || !!this.animals?.isMoving || this.movers.isMoving || !!this.doors?.isMoving || this.bullets.isMoving || this.marks.isMoving
   }
 
+  /** Everything stays as it is, in the middle of a step or a swing, but for the time that `pass` gives it. */
+  freeze(isFrozen: boolean) {
+    this.passed = isFrozen ? 0 : null
+    this.clock.freeze(isFrozen)
+  }
+
+  pass(seconds: number) {
+    if (this.passed === null) return
+    this.passed += seconds
+    this.clock.pass(seconds * 1000)
+  }
+
+  /** For pictures: nobody has a name over them, and there are no boxes for what has no model, unless nothing has one. */
+  setTidy(isTidy: boolean) {
+    this.people.showNames(!isTidy)
+    for (const { group } of this.boxes) group.visible = !isTidy || !this.onMap
+    this.isTidy = isTidy
+  }
+
+  private isTidy = false
+
+  /** Nothing is on its way into the picture anymore, or what is won't come. */
+  get isSettled() {
+    const { waiting, stills, movers, animals, doors, people, states, skins } = this
+    const count = waiting.size + stills.left + movers.left + (animals?.left ?? 0) + (doors?.left ?? 0) + (states?.left ?? 0) + Number(people.isDressing) + Number(!!this.onMap && skins.isLooking)
+    const now = performance.now()
+    if (count !== this.left.count) this.left = { count, since: now }
+    return !count || now - this.left.since > GIVE_UP
+  }
+
   /** The game's files were opened or closed, or another map came: all of it is drawn anew. */
   setFiles(files: LiveFiles | null) {
     this.letGo()
@@ -153,7 +188,7 @@ export class LiveLayer {
       this.onMap = new OnMap(files.placed)
       this.missing = new Missing(files.placed, this.onMap, this.server)
       this.animals = new LiveAnimals(scene, poses, files.client, files.shapes, (x) => states!.pathOf(x), (id) => this.waiting.add(id), (id) => this.shown(id, 'animal'))
-      this.doors = new OpenDoors(scene, poses, files.client, files.shapes, this.lookOf, noises.play, (id) => this.shown(id, 'door'), (id, isForGood) => {
+      this.doors = new OpenDoors(scene, poses, files.client, files.shapes, this.lookOf, (sounds, at) => this.passed === null && noises.play(sounds, at), (id) => this.shown(id, 'door'), (id, isForGood) => {
         const thing = this.things.get(id)
         if (!thing) return
         thing.isStuck ||= isForGood
@@ -166,6 +201,7 @@ export class LiveLayer {
       Object.assign(thing, { drawer: null, key: null, isStuck: false })
       this.waiting.add(id)
     }
+    this.setTidy(this.isTidy)
   }
 
   /** What moves right now, for whoever draws its fire and smoke. */
@@ -376,7 +412,8 @@ export class LiveLayer {
     }
     const look = markOf(path)
     if (look) this.marks.add(look, position, Math.min(4, Math.max(0.25, scale || 1)))
-    void this.noises?.effect(path, position, camera)
+    // A video has no sound, and its time doesn't go as fast as that of whoever makes it.
+    if (this.passed === null) void this.noises?.effect(path, position, camera)
   }
 
   /** Gives something to whoever has to draw it now. The one before goes on until that shows. */
@@ -426,8 +463,10 @@ export class LiveLayer {
     if (by !== 'map' && thing.key !== null) this.onMap?.hide(thing.key)
   }
 
-  update(seconds: number) {
+  update(elapsed: number) {
     const { scene, clock } = this
+    const seconds = this.passed ?? elapsed
+    if (this.passed !== null) this.passed = 0
     const { camera, field } = scene
     const time = clock.step(seconds)
     const now = performance.now()
