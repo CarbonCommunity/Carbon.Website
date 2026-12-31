@@ -1,5 +1,6 @@
 import * as THREE from 'three'
 import { splitState } from '../../../rust-files/entity-state'
+import { splitSkin } from '../../../rust-files/skin'
 import type { MapScene } from '../render/map-scene'
 import type { PropLoader } from '../render/prop-loader'
 import type { Placement } from '../render/prop-renderer'
@@ -72,6 +73,11 @@ export class LiveStills {
 
   has(id: number) {
     return this.all.has(id)
+  }
+
+  /** How much isn't in the picture of the map yet. */
+  get left() {
+    return this.dirty.size + this.busy.size + this.awaited.size
   }
 
   /** `isAwaited`: something else draws it until it shows here. */
@@ -185,7 +191,7 @@ export class LiveStills {
   private showBox(still: Still) {
     const { id, entity, models: [{ path, placement }] } = still
     // In a state in which it shows nothing there is nothing to see.
-    if (!(this.loader && (isUnseen(entity) || splitState(path).flags !== null)) && boxAt(entity.shown, at.fromArray(placement.matrix), box)) this.boxes.set(id, box, colorOf(entity.look.kind))
+    if (!(this.loader && (isUnseen(entity) || splitState(splitSkin(path).name).flags !== null)) && boxAt(entity.shown, at.fromArray(placement.matrix), box)) this.boxes.set(id, box, colorOf(entity.look.kind))
     this.show([still])
   }
 

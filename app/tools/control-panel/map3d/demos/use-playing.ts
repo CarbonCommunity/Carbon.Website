@@ -32,6 +32,9 @@ export function usePlaying({ feed, hold, camera }: DemoOptions, { report, mapKey
   let packer: Packer | null = null
   let frame = 0
   let lastFrame = 0
+  /** Something is made of it: where it was then, and whether its time only goes on with `step`. */
+  let lent: { at: number; isStepped: boolean } | null = null
+  let lending = 0
 
   function show(isExact = true) {
     if (!player) return
@@ -50,6 +53,7 @@ export function usePlaying({ feed, hold, camera }: DemoOptions, { report, mapKey
     if (!player) return
     frame = requestAnimationFrame(onFrame)
     if (isFollowing.value && camera.isTaken()) isFollowing.value = false
+    if (lent?.isStepped) return void (lastFrame = now)
     const wasRunning = player.isRunning
     // Can close it, when a part is broken.
     player.update(now - lastFrame)
@@ -87,6 +91,7 @@ export function usePlaying({ feed, hold, camera }: DemoOptions, { report, mapKey
     player?.close()
     packer?.stop()
     player = packer = null
+    lent = null
   }
 
   /** Back to what the server sends. */
@@ -117,12 +122,48 @@ export function usePlaying({ feed, hold, camera }: DemoOptions, { report, mapKey
     show()
   }
 
+  /** From here on a video is made of it, or scenes are played over it as they would be in one: at its own speed, and seen by their camera. */
+  async function lend(isStepped: boolean) {
+    const current = player
+    if (!current) return
+    const mine = ++lending
+    isFollowing.value = false
+    // It may be on its way somewhere.
+    await current.step(0)
+    if (current !== player || mine !== lending) return
+    lent = { at: current.time, isStepped }
+    current.speed = 1
+    if (isStepped) current.pause()
+    else if (!current.isAtEnd) current.play()
+    show()
+  }
+
+  /** Lets so much time pass (ms). Fails when that can't be played. */
+  async function step(ms: number) {
+    const current = player
+    await current?.step(ms)
+    if (current !== player) throw new Error('The rest of the demo can’t be played.')
+    show(false)
+  }
+
+  /** Back to where it was, and paused, so the next video begins there too. */
+  async function takeBack() {
+    lending++
+    if (!player || !lent) return
+    const { at } = lent
+    lent = null
+    player.pause()
+    player.speed = speed.value
+    if (player.time === at) show()
+    else await seek(at)
+  }
+
   function follow() {
     isFollowing.value = true
     moveCamera()
   }
 
-  watch(speed, (value) => player && (player.speed = value))
+  watch(speed, (value) => player && !lent && (player.speed = value))
   watch(isLooping, (value) => player && (player.isLooping = value))
   watch(mapKey, (key) => {
     // While the server is gone there is none for a moment.
@@ -147,6 +188,9 @@ export function usePlaying({ feed, hold, camera }: DemoOptions, { report, mapKey
     seek,
     jump: (by: number) => seek(time.value + by),
     follow,
+    lend,
+    step,
+    takeBack,
     /** For when someone moves the camera themselves. */
     letGo: () => void (isFollowing.value = false),
   }

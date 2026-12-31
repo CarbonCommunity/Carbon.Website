@@ -119,6 +119,8 @@ export class OtherPlayers {
 
   /** Nobody is in the pictures that are made of the map. */
   isHidden = false
+  /** Whether their names are over them. */
+  isNamed = true
 
   /** Someone moved a moment ago. */
   get isMoving() {
@@ -200,7 +202,7 @@ export class OtherPlayers {
 
   private items: HeldItems | null = null
   private chosen = 0
-  private isDressing = false
+  isDressing = false
   /** The same for everybody. */
   private moves: ReturnType<AssetClient['moves']> | null = null
 
@@ -329,7 +331,7 @@ export class OtherPlayers {
       const { name, state, isQuiet } = x.player
       const hasName = !!name && (!isQuiet || away < QUIET)
       if (hasName) this.at.set(now.x, now.y + this.nameHeight(x, now), -now.z).project(camera)
-      const isInFront = hasName && !this.isHidden && this.at.x > -1 && this.at.x < 1 && this.at.y > -1 && this.at.y < 1 && away > TOO_CLOSE && this.isAhead(camera, now)
+      const isInFront = hasName && this.isNamed && !this.isHidden && this.at.x > -1 && this.at.x < 1 && this.at.y > -1 && this.at.y < 1 && away > TOO_CLOSE && this.isAhead(camera, now)
       x.tag.hidden = !isInFront
       if (!isInFront) continue
       x.tag.style.transform = `translate(${Math.round((this.at.x * 0.5 + 0.5) * width)}px, ${Math.round((0.5 - this.at.y * 0.5) * height)}px) translate(-50%, -100%)`

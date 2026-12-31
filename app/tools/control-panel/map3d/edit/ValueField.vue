@@ -4,7 +4,7 @@ import type { Vec3 } from '../../../map-editor/format/world-file'
 import VectorField from '../../../map-editor/ui/VectorField.vue'
 import type { EntityValue } from '../../../server/entity-tools'
 
-/** One thing about an entity. What somebody types stays there while the server tells what it is by now. */
+/** One thing about an entity. What somebody types stays there while the server tells what it is by now. What is in the slot goes next to where they type. */
 const props = defineProps<{ value: EntityValue; label: string; about?: string; /** The label is a name out of the game's code. */ isCode?: boolean; /** What the server said is wrong with what was typed. */ problem?: string }>()
 const emit = defineEmits<{ change: [value: string] }>()
 
@@ -43,7 +43,7 @@ function undo(event: KeyboardEvent) {
         <option v-if="!value.choices.includes(value.value)" :value="value.value">{{ value.value }}</option>
         <option v-for="x in value.choices" :key="x" :value="x">{{ x }}</option>
       </select>
-      <input v-else class="field" type="text" autocomplete="off" spellcheck="false" :inputmode="value.kind === 'text' ? undefined : value.kind === 'number' ? 'decimal' : 'numeric'" :value="typed ?? shown" @input="typed = ($event.target as HTMLInputElement).value" @change="commit" @blur="typed = null" @keydown.enter="($event.target as HTMLInputElement).blur()" @keydown.esc="undo" />
+      <span v-else class="typed"><input class="field" type="text" autocomplete="off" spellcheck="false" :inputmode="value.kind === 'text' ? undefined : value.kind === 'number' ? 'decimal' : 'numeric'" :value="typed ?? shown" @input="typed = ($event.target as HTMLInputElement).value" @change="commit" @blur="typed = null" @keydown.enter="($event.target as HTMLInputElement).blur()" @keydown.esc="undo" /><slot /></span>
     </label>
     <p v-if="problem" class="problem" role="alert">{{ problem }}</p>
   </div>
@@ -58,6 +58,17 @@ function undo(event: KeyboardEvent) {
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.typed {
+  display: flex;
+  gap: 4px;
+  min-width: 0;
+}
+
+.typed .field {
+  flex: 1;
+  min-width: 0;
 }
 
 .check span {

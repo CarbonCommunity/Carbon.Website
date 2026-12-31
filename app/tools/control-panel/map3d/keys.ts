@@ -19,6 +19,12 @@ export const EDIT_KEYS: KeyGroup = { name: 'Editing entities', note: 'While you 
   ['T', 'Start and stop'], ['O', 'Everything the server can spawn'], ['Click', 'Select. Shift adds, Ctrl adds and takes out, again takes what is behind'], ['Drag', 'Select all in a box'], ['W E R', 'Move, turn, scale'], ['Shift + arrows', 'Pull out a copy'], ['Ctrl while moving', 'To the surface under the pointer. Shift tilts it too'], ['0 to 9 while moving', 'Type how far'], ['N', 'Snap to even steps'], ['J', 'Snap to objects'], ['Z, X', 'Where the arrows are, and which way they point'], ['Ctrl + arrows, Page up and down', 'Move by a step'], ['End', 'To the ground'], ['Ctrl D', 'Duplicate'], ['Del', 'Remove'], ['Ctrl Z, Ctrl Y', 'Undo, redo'], ['F', 'Look at it'], ['Shift + wheel', 'Turn what you are about to spawn'], ['Esc, right button', 'Let go of it'],
 ] }
 
+export const SHOWCASE_KEYS: KeyGroup = { name: 'Showcase', keys: [['Y', 'Open and close it'], ['Ctrl Z, Ctrl Y', 'Undo and redo changes to shots and scenes'], ['Del, F2', 'Delete or rename what is picked in the strip'], ['Click the map, Esc', 'Stop a scene that plays']] }
+
+/** While pictures and videos are set up. */
+export const showcaseHints = (isPlaying: boolean): [string, string][] =>
+  isPlaying ? [['Click the map', 'to stop']] : [['Right button', 'look around'], ['W A S D', 'fly'], ['Middle button', 'move the view'], ['Wheel', 'zoom'], ['Alt drag', 'go around'], ['Ctrl Z', 'undo'], ['Y', 'close']]
+
 /** The same while somebody edits. */
 export function editHints(isPlacing: boolean, hasSelection: boolean): [string, string][] {
   if (isPlacing) return [['Click', 'spawn it'], ['Click + drag', 'say which way it faces'], ['Shift + wheel', 'turn'], ['N', 'snap'], ['J', 'snap to objects'], ['Esc', 'done']]

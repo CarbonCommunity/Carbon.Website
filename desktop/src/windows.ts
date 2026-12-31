@@ -27,7 +27,7 @@ interface Tool {
 const TOOLS: Record<ToolId, Tool> = {
   home: { path: '/', title: 'Carbon Suite', size: { width: 1180, height: 820 }, isLarge: false, unsaved: '', crashed: '' },
   'map-editor': { path: '/tools/map-editor/', title: 'Map Editor', size: { width: 1600, height: 1000 }, isLarge: true, unsaved: 'The newest changes to your map aren’t saved yet.', crashed: 'Your map is kept as it was a moment ago.' },
-  'control-panel': { path: '/tools/control-panel/', title: 'Control Panel', size: { width: 1440, height: 900 }, isLarge: false, unsaved: 'Some files you changed aren’t saved on the server yet.', crashed: 'Your servers are still in the list.' },
+  'control-panel': { path: '/tools/control-panel/', title: 'Control Panel', size: { width: 1440, height: 900 }, isLarge: false, unsaved: 'There are files you changed or shots you made that aren’t saved yet.', crashed: 'Your servers are still in the list.' },
   'layout-designer': { path: '/tools/layout-designer/', title: 'Layout Designer', size: { width: 1600, height: 960 }, isLarge: true, unsaved: '', crashed: 'Your layouts are saved.' },
   'asset-explorer': { path: '/tools/asset-explorer/', title: 'Asset Explorer', size: { width: 1440, height: 900 }, isLarge: false, unsaved: '', crashed: '' },
   profiler: { path: '/tools/profiler-panel/', title: 'Profiler', size: { width: 1280, height: 860 }, isLarge: false, unsaved: '', crashed: '' },

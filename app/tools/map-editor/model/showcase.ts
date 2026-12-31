@@ -215,7 +215,7 @@ export const lengthOf = ({ scenes, outro }: Pick<ShowcaseData, 'scenes' | 'outro
 const round = (value: number, by: number) => Math.round(value * by) / by
 const roundView = <T extends CameraView>(view: T): T => ({ ...view, position: view.position.map((x) => round(x, 1000)) as Vec3, target: view.target.map((x) => round(x, 1000)) as Vec3, fov: round(view.fov, 100), roll: round(view.roll, 100) })
 
-export function showcaseFile({ shots, scenes, shotFolders, sceneFolders, pictures, video, look, mark, outro }: Showcase): ShowcaseFile {
+export function showcaseFile({ shots, scenes, shotFolders, sceneFolders, pictures, video, look, mark, outro }: ShowcaseData): ShowcaseFile {
   return { shots: shots.map(roundView), scenes: scenes.map((x) => ({ ...x, keys: x.keys.map(roundView) })), shotFolders, sceneFolders, pictures, video, look, mark, outro }
 }
 

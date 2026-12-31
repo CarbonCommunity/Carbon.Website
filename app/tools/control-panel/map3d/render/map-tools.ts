@@ -11,8 +11,10 @@ import type { EntityEditor } from '../edit/entity-editor'
 import { EntityTool } from '../edit/entity-tool'
 import type { LiveFeed } from '../live/live-feed'
 import { LiveLayer } from '../live/live-layer'
+import type { LiveSkins } from '../live/live-skins'
 import type { LiveServer } from '../live/missing'
 import { viewpointOf } from '../live/viewpoint'
+import type { CameraView } from '../../../map-editor/model/showcase'
 import { Finder, type Frame, type ThingId } from '../nearby/finder'
 import type { MapScene } from './map-scene'
 import { Navigation } from './navigation'
@@ -27,6 +29,8 @@ const ZONE_TIME = 2000
 const ZONE_WORK = 1.5
 /** The place under the pointer is told this often (ms). */
 const SPOT_TIME = 80
+
+const EYE = new THREE.Vector3()
 
 export interface Spot {
   position: Vec3
@@ -46,6 +50,8 @@ export interface ToolSettings {
 export class MapTools {
   readonly navigation: Navigation
   private readonly lines = new GroundLines()
+  /** Pictures are made of the map, so what isn't on it doesn't show. */
+  private isTidy = false
   private settings: ToolSettings = { grid: false, contours: false, zones: false, zoneRange: 600 }
   private size = 0
   /** Everything below belongs to this one. */
@@ -90,6 +96,7 @@ export class MapTools {
   ) {
     scene.terrainOverlay = this.lines
     scene.onFrame = this.update
+    scene.isExtraSettled = () => (this.effects?.isSettled ?? true) && (this.live?.isSettled ?? true)
     this.navigation = new Navigation(scene, { isViewer: true, middle: () => this.edit?.middle() ?? null, rightClick: () => this.edit?.letGo() })
     this.finder = new Finder(scene, () => this)
     const canvas = scene.renderer.domElement
@@ -107,6 +114,12 @@ export class MapTools {
     this.settings = settings
     this.drawLines()
     this.zones?.setRange(settings.zoneRange)
+  }
+
+  setTidy(isTidy: boolean) {
+    this.isTidy = isTidy
+    this.drawLines()
+    this.live?.setTidy(isTidy)
   }
 
   /** Whether fires burn, windmills turn and so on. */
@@ -127,11 +140,12 @@ export class MapTools {
   }
 
   /** Draws what a feed has, or nothing of that kind anymore. */
-  showLive(feed: LiveFeed | null, server: LiveServer) {
+  showLive(feed: LiveFeed | null, server: LiveServer, skins: LiveSkins) {
     if (this.live?.feed === feed) return
     this.live?.dispose()
-    this.live = feed && new LiveLayer(this.scene, feed, server)
+    this.live = feed && new LiveLayer(this.scene, feed, server, skins)
     this.bringLive()
+    this.live?.setTidy(this.isTidy)
   }
 
   /** The tools to spawn and move entities, for as long as somebody has them open. */
@@ -141,13 +155,13 @@ export class MapTools {
     this.edit = editor && new EntityTool({ scene, navigation, editor, connection, parts: () => this, flyTo: (target, reach) => finder.goAround(target, reach, navigation) })
   }
 
-  /** The place what is live should be around, for a server that sends so far around it (m). Null while there is no map. */
-  liveView(radius: number) {
+  /** The place what is live should be around, for a server that sends so far around it (m). Of another view, or of what is on the screen. Null while there is no map. */
+  liveView(radius: number, view?: CameraView) {
     const { field, camera } = this.scene
     if (!field) return null
     const { x, y, z } = camera.position
-    const ahead = camera.getWorldDirection(this.looking)
-    return { ...viewpointOf({ x, y, z: -z }, { x: ahead.x, y: ahead.y, z: -ahead.z }, radius, (x, z) => field.surfaceAt(x, z)), radius }
+    const ahead = view ? this.looking.set(...view.target).sub(EYE.set(...view.position)).normalize() : camera.getWorldDirection(this.looking).setZ(-this.looking.z)
+    return { ...viewpointOf(view ? EYE : { x, y, z: -z }, ahead, radius, (x, z) => field.surfaceAt(x, z)), radius }
   }
 
   private bringLive() {
@@ -156,7 +170,7 @@ export class MapTools {
   }
 
   private drawLines() {
-    this.lines.draw(this.size, this.settings.grid && this.size ? gridOf(this.size).square : 0, this.settings.contours)
+    this.lines.draw(this.size, this.settings.grid && this.size && !this.isTidy ? gridOf(this.size).square : 0, this.settings.contours && !this.isTidy)
   }
 
   /** Puts a frame around something, or takes it away. */
@@ -282,7 +296,7 @@ export class MapTools {
   private updateZones() {
     const { scene, placed, loader } = this
     // On foot the map looks the way it does in the game.
-    const isShown = this.settings.zones && !scene.walking
+    const isShown = this.settings.zones && !scene.walking && !this.isTidy
     if (this.zones) this.zones.group.visible = isShown
     if (!isShown || !placed || !loader || !scene.client) return
     if (!this.zones) {
@@ -330,6 +344,7 @@ export class MapTools {
     this.clear()
     this.navigation.dispose()
     this.scene.onFrame = null
+    this.scene.isExtraSettled = () => true
     const canvas = this.scene.renderer.domElement
     canvas.removeEventListener('pointermove', this.onMove)
     canvas.removeEventListener('pointerleave', this.onLeave)

@@ -5,7 +5,7 @@
   "app/reference/commits/CommitLog.vue": ["commits", "people"],
   "app/reference/modules/ModulePage.vue": ["anyone", "owners", "developers", " and "],
   "app/tools/control-panel/files/csharp.ts": ["hook", "loop", "block"],
-  "app/tools/control-panel/map3d/keys.ts": ["faster", "up", "slower", "light", "walk", "run", "jump", "crouch", "clothes", "noclip", "fly", "zoom", "select", "remove", "undo", "copy", "spawn", "turn", "snap", "done"],
+  "app/tools/control-panel/map3d/keys.ts": ["faster", "up", "slower", "light", "walk", "run", "jump", "crouch", "clothes", "noclip", "fly", "zoom", "select", "remove", "undo", "copy", "spawn", "turn", "snap", "done", "close"],
   "app/tools/control-panel/sections/EntityPanel.vue": ["nothing", "tilted"],
   "app/tools/control-panel/sections/Entities.vue": ["there"],
   "app/tools/layout-designer/ui/DockNode.vue": [" and "],

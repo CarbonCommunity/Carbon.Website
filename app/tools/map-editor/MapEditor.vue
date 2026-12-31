@@ -41,6 +41,7 @@ import { customPrefabs, readCustomPrefabs } from './model/custom-prefabs'
 import { gridsOf } from './model/grids'
 import { KINDS } from './model/kinds'
 import { plan, readPlans } from './model/plans'
+import { showcaseKey } from './model/showcase-host'
 import { makeWithRust } from './model/rust-maker'
 import { useKeptViews } from './model/kept-views'
 import { removeNote } from './model/notes'
@@ -112,6 +113,7 @@ import { STRIP, Workspace } from './ui/workspace'
 
 const editor = new Editor()
 provide(editorKey, editor)
+provide(showcaseKey, editor)
 keepTools(editor)
 /** What is worked on is the map, or one of its prefabs by itself. What is about the file goes by the map. */
 const { document, map: openMap, stage, tool, place, snap } = editor

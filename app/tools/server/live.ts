@@ -76,6 +76,8 @@ export interface LiveEntityRecord {
   /** The place in here is relative to that entity, and what counts while that one is known. */
   parent: { id: number; place: LivePlace } | null
   scale: number
+  /** The number of its skin. Empty without one, for building blocks, which show another prefab instead, and where Carbon doesn't say it yet. */
+  skin: string
   person: LivePersonRecord | null
   block: LiveBlock | null
   isDead: boolean
@@ -135,8 +137,8 @@ export type LiveRecord =
   /** An animal does something: the hash of the animation's name, or 0 when it's interrupted. */
   | { type: 'acted'; id: number; act: number }
 
-/** In the order of the server's numbers. */
-const TYPES = ['start', 'refused', 'look', 'item', 'cellStart', 'cellDone', 'cellGone', 'entity', 'moved', 'walked', 'gone', 'effect', 'cost', 'acted'] as const satisfies LiveRecord['type'][]
+/** In the order of the server's numbers. The skin is part of the entity right after it, as one record. */
+const TYPES = ['start', 'refused', 'look', 'item', 'cellStart', 'cellDone', 'cellGone', 'entity', 'moved', 'walked', 'gone', 'effect', 'cost', 'acted', 'skin'] as const satisfies (LiveRecord['type'] | 'skin')[]
 
 const BITS = { parent: 1, scale: 2, person: 4, dead: 8, wounded: 16, block: 32, wallpaper: 64, damage: 128 }
 const TURN = 32767
@@ -178,6 +180,7 @@ export function readLive(message: Uint8Array, take: (record: LiveRecord) => void
     return { parts, color, wallpaper: bits & BITS.wallpaper ? [paper(), paper()] : null }
   }
   const share = () => byte() / WHOLE
+  let skin = ''
 
   while (at < message.length) {
     const type = TYPES[byte()]
@@ -211,12 +214,14 @@ export function readLive(message: Uint8Array, take: (record: LiveRecord) => void
           place: place(),
           parent: bits & BITS.parent ? { id: id(), place: place() } : null,
           scale: bits & BITS.scale ? float() : 1,
+          skin,
           person: bits & BITS.person ? { pose: pose(), name: text(), steamId: steamId(long()), held: int32(), worn: list(byte()) } : null,
           block: block(bits),
           isDead: (bits & BITS.dead) !== 0,
           isWounded: (bits & BITS.wounded) !== 0,
           damage: bits & BITS.damage ? { health: share(), spots: Array.from({ length: byte() }, share) } : null,
         })
+        skin = ''
         break
       }
       case 'moved':
@@ -237,6 +242,9 @@ export function readLive(message: Uint8Array, take: (record: LiveRecord) => void
       case 'acted':
         take({ type, id: id(), act: uint32() })
         break
+      case 'skin':
+        skin = long().toString()
+        break
       default:
         // Nothing after it can be read, as only the server knows how long it is.
         throw new Error('This server’s Carbon sends something newer than this page knows. Reload the page.')
@@ -253,6 +261,10 @@ export class LiveRecordWriter {
 
   add(record: LiveRecord) {
     const { to } = this
+    if (record.type === 'entity' && record.skin) {
+      this.byte(TYPES.indexOf('skin'))
+      to.uint64(BigInt(record.skin))
+    }
     this.byte(TYPES.indexOf(record.type))
     switch (record.type) {
       case 'start':

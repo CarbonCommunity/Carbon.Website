@@ -26,7 +26,8 @@ import { NOTE_COLORS, pickedNote } from './model/notes'
 import { MARKER_ID } from './model/named'
 import { Prefabs, readableName } from './model/prefabs'
 import type { RouteKind } from './model/routes'
-import { FOV, type Look, type Scene, type Shot, type Still } from './model/showcase'
+import { mapShelf } from './model/map-shelf'
+import { newShowcaseState } from './model/showcase-host'
 import { Skins } from './model/skins'
 import { type HandleMode, newSnap } from './model/snap'
 import { areaOf, outlineOf, type ZoneShape } from './model/zones'
@@ -62,11 +63,6 @@ export interface MixItem {
 }
 /** What is placed: a prefab of the game, or one of someone's own. */
 type Placeable = Pick<MixItem, 'path' | 'custom' | 'category'>
-
-export type RenderQuality = 'low' | 'medium' | 'high'
-
-/** Pictures of these views, or the video. */
-export type ShowcaseJob = { kind: 'pictures'; shots: Shot[] } | { kind: 'video'; scenes: Scene[]; /** Of the folder, if it is only about one. */ name?: string }
 
 /** The menu of the right mouse button, in pixels of the page, and what it was opened on. */
 export interface MapMenu {
@@ -173,40 +169,9 @@ export class Editor {
   readonly logic = reactive({ tab: 'cargo' as LogicTab, key: null as number | null, isDrawing: false, /** Whether the route that was just drawn ended where it began. */ isLoop: false, points: 0, object: null as number | null, from: null as { object: number; output: number; /** What it carries: electricity doesn't go into a hose. */ type: number } | null, color: 'Yellow' as WireColor })
   /** The shape zones are drawn in, and what they start with. */
   readonly zones = reactive({ shape: 'sphere' as ZoneShape, preset: 'safe' })
-  /** The camera for pictures and videos. `frame.part` is how much of the height of the canvas the picture gets, and `size` how large the file will be. */
-  readonly showcase = shallowReactive({ /** What the panel shows: what is saved with the shot or scene that is picked, what goes for all of them, or the files. */ tab: 'item' as 'item' | 'all' | 'file', shot: null as number | null, scene: null as number | null, fov: FOV.usual, /** How the camera leans to the right (degrees). */ roll: 0, /** The moment at which everything that moves by itself stands still. */ still: null as Still | null, frame: { part: 1 }, size: { width: 1920, height: 1080 }, isPlaying: false,
-    /** What of all of them is worked on. */
-    shared: 'look' as 'look' | 'mark' | 'outro',
-    /** The keyframe of the scene that was looked at last. */
-    key: 0,
-    /** Picked with the one whose settings are shown, that one too. */
-    marked: new Set<number>() as ReadonlySet<number>,
-    /** The folders that are shut, by map, kind and number. */
-    folded: new Set<string>() as ReadonlySet<string>,
-    /** The camera isn't where the shot or the keyframe has it anymore. */
-    isAway: false,
-    /** Goes up when the small picture of the shot is older than its settings. */
-    stale: 0,
-    /** Whether the strip with all of them can be seen. */
-    hasStrip: false,
-    /** How far into the outro what plays is (s), and how black a fade makes it. */
-    outroAt: null as number | null, dark: 0,
-    /** What blurs the picture and darkens its corners: that of the shot or scene that is worked on, or of the scene that plays. And how many frames a second the video has. */
-    look: null as Look | null,
-    playing: null as Scene | null,
-    /** The scenes are shown, and not the shots. */
-    isVideo: false,
-    fps: 60,
-    /** Colors what isn't sharp in the view, and how far away it is sharp right now (m). */
-    showsFocus: false,
-    sharpAt: 0,
-    /** Shows what apps cover of a vertical video. */
-    hasGuide: true,
-    /** How good files are made. It is about this computer, so it isn't kept in the map. */
-    quality: 'medium' as RenderQuality,
-    /** What is being made into files, and how much of that is done. */
-    job: null as ShowcaseJob | null, part: 0,
-  })
+  readonly showcase = newShowcaseState()
+  readonly isShowcase = computed(() => this.tool.value === 'showcase')
+  readonly shelf = mapShelf(this.document)
   /** Set by the view. */
   readonly studio = shallowRef<Studio | null>(null)
   /** An AI takes a picture of the map, so nothing but the map is to be in it. */

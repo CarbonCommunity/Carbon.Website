@@ -20,6 +20,8 @@ type Model = NonNullable<Awaited<ReturnType<Shapes['holdRig']>>>
 
 interface OpenDoor {
   entity: LiveEntity
+  /** The prefab with the skin it has. */
+  look: string
   model: Model | null
   data: DoorData | null
   /** What it's doing, or null once that is over. */
@@ -42,6 +44,7 @@ export class OpenDoors {
     private readonly poses: Poses,
     private readonly client: AssetClient,
     private readonly shapes: Shapes,
+    private readonly lookOf: (entity: LiveEntity) => string,
     private readonly play: (sounds: EffectSound[], at: THREE.Vector3) => void,
     private readonly onShown: (id: number) => void,
     /** It's shut again, or can't be shown any other way. */
@@ -51,9 +54,14 @@ export class OpenDoors {
   /** `isNews`: it was opened just now, and people see it swing. */
   open(entity: LiveEntity, isNews: boolean) {
     const known = this.all.get(entity.id)
+    const look = this.lookOf(entity)
     if (known) {
       known.entity = entity
       known.drawn = null
+      if (known.look !== look) {
+        known.look = look
+        void this.load(known, false)
+      }
       if (known.isShutting) {
         known.isShutting = false
         this.start(known, known.data!.open)
@@ -62,7 +70,7 @@ export class OpenDoors {
       return
     }
     if (this.all.size >= MOST) return this.onShut(entity.id, true)
-    const door: OpenDoor = { entity, model: null, data: null, move: null, isShutting: false, time: 0, heard: 0, drawn: null, at: new THREE.Vector3() }
+    const door: OpenDoor = { entity, look, model: null, data: null, move: null, isShutting: false, time: 0, heard: 0, drawn: null, at: new THREE.Vector3() }
     this.all.set(entity.id, door)
     void this.load(door, isNews)
   }
@@ -83,18 +91,25 @@ export class OpenDoors {
     return true
   }
 
+  /** Also when it gets another skin. Until that is there it shows the way it was. */
   private async load(door: OpenDoor, isNews: boolean) {
-    const { path } = door.entity.shown
-    const [data, model] = await Promise.all([this.client.door(path).catch(() => null), this.shapes.holdRig(path).catch(() => null)])
-    if (this.isGone || this.all.get(door.entity.id) !== door) return model?.release()
+    const { look, entity: { shown: { path } } } = door
+    const [data, model] = await Promise.all([this.client.door(path).catch(() => null), this.shapes.holdRig(look).catch(() => null)])
+    if (this.isGone || this.all.get(door.entity.id) !== door || door.look !== look) return model?.release()
     if (!data || !model) {
       model?.release()
+      if (door.model) return
       this.all.delete(door.entity.id)
       return this.onShut(door.entity.id, true)
     }
-    Object.assign(door, { data, model })
+    if (door.model) this.takeAway(door.model)
+    Object.assign(door, { data, model, drawn: null })
     this.scene.root.add(model.group)
     if (isNews) this.start(door, data.open)
+    else if (door.move) {
+      model.rig.use(door.move.clip, data.below)
+      model.rig.pose(door.time)
+    }
     else {
       model.rig.use(data.open.clip, data.below)
       model.rig.pose(data.open.clip.duration)
@@ -147,13 +162,23 @@ export class OpenDoors {
     return this.all.has(id)
   }
 
+  /** How many are still to come. */
+  get left() {
+    let left = 0
+    for (const { model } of this.all.values()) if (!model) left++
+    return left
+  }
+
   drop(id: number) {
     const door = this.all.get(id)
     if (!door) return
     this.all.delete(id)
-    if (!door.model) return
-    this.scene.environment.movingShadows.remove(door.model.group)
-    door.model.release()
+    if (door.model) this.takeAway(door.model)
+  }
+
+  private takeAway(model: Model) {
+    this.scene.environment.movingShadows.remove(model.group)
+    model.release()
     this.scene.props.version++
   }
 

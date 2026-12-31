@@ -1,5 +1,5 @@
 import { net } from 'electron'
-import type { SkinList } from '../../app/tools/map-editor/model/skins'
+import type { SkinList } from '../../app/tools/map-editor/model/skin-store'
 import { RUST } from './skins'
 
 const PAGE = 'https://steamcommunity.com/workshop/browse/'

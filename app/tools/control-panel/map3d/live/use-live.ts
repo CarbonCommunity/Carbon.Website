@@ -29,6 +29,10 @@ const REFUSED_WAIT = 30_000
 /** The server waits for word that things arrive when too much of it is on its way. */
 const SEEN_BYTES = 64 * 1024
 const SEEN_EVERY = 500
+/** Everything around a place somebody makes a picture of is there once nothing came for this long, after so much time at least, and at most (ms). */
+const VISIT_CALM = 700
+const VISIT_LEAST = 1200
+const VISIT_MOST = 8000
 
 /** The first byte of a message that starts over, or of one that says no. */
 const START = 0
@@ -52,10 +56,12 @@ export function useLive({ connection, isOnline, isAllowed, isWanted, view }: Aro
   const viewers = ref(0)
   const isHeld = ref(false)
   const isSeen = ref(!document.hidden)
+  /** It goes on in a tab nobody looks at, as something is made of it there. */
+  const isNeeded = ref(false)
   const isOutdated = ref(false)
   const isAnswered = ref(false)
 
-  const canRun = computed(() => isWanted() && isAllowed() && isOnline() && isSeen.value && !isHeld.value)
+  const canRun = computed(() => isWanted() && isAllowed() && isOnline() && (isSeen.value || isNeeded.value) && !isHeld.value)
   const status = computed<LiveStatus>(() => {
     if (!isAllowed()) return 'forbidden'
     if (!isWanted()) return 'off'
@@ -71,6 +77,8 @@ export function useLive({ connection, isOnline, isAllowed, isWanted, view }: Aro
   let timer: ReturnType<typeof setInterval> | undefined
   let isStarted = false
   let looked: LiveView | null = null
+  /** Where to look instead of around the camera. */
+  let elsewhere: LiveView | null = null
   let lookedAt = -Infinity
   /** When the first question went out that has no answer yet. */
   let askedAt: number | null = null
@@ -89,7 +97,7 @@ export function useLive({ connection, isOnline, isAllowed, isWanted, view }: Aro
   }
 
   function look(now: number) {
-    const at = view()
+    const at = elsewhere ?? view()
     if (!at) return
     const hasMoved = !looked || at.radius !== looked.radius || Math.hypot(at.x - looked.x, at.y - looked.y, at.z - looked.z) > LOOK_MOVED
     const wait = why.value && why.value !== 'full' ? REFUSED_WAIT : LOOK_AGAIN
@@ -161,7 +169,7 @@ export function useLive({ connection, isOnline, isAllowed, isWanted, view }: Aro
     if (total - told >= SEEN_BYTES) tellSeen(now)
   }
 
-  feed.listen({
+  feed.follow({
     onRefused: (reason) => {
       // One that is played back has its own reasons.
       if (isHeld.value) return
@@ -212,7 +220,31 @@ export function useLive({ connection, isOnline, isAllowed, isWanted, view }: Aro
     if (!isOn) forget()
   }
 
-  return { feed, status, why, note, cost, viewers, isShown, isHeld, hold }
+  /** Has the server send what is around another place, and waits until it's there. */
+  async function visit(at: LiveView, signal: AbortSignal) {
+    if (status.value !== 'on' || isHeld.value) return
+    elsewhere = at
+    const start = performance.now()
+    look(start)
+    let time = 0
+    while (time < VISIT_MOST && status.value === 'on') {
+      await new Promise((resolve) => setTimeout(resolve, 100))
+      signal.throwIfAborted()
+      time = performance.now() - start
+      const { isLoading, since } = feed.cellNews
+      if (time > VISIT_LEAST && !isLoading && since > VISIT_CALM) break
+    }
+  }
+
+  /** While something is made of it the feed stands still, also when nobody looks at the tab. */
+  function keep(isOn: boolean) {
+    isNeeded.value = isOn
+    if (isOn) return feed.standStill()
+    elsewhere = null
+    feed.goOn()
+  }
+
+  return { feed, status, why, note, cost, viewers, isShown, isHeld, hold, visit, keep }
 }
 
 const WHY: Record<LiveRefusal | 'newer', string> = {

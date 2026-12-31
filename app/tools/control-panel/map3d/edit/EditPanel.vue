@@ -3,13 +3,15 @@ import { computed } from 'vue'
 import HandleBar from '../../../map-editor/ui/HandleBar.vue'
 import RangeField from '../../../map-editor/ui/RangeField.vue'
 import { readableName } from '../../../map-editor/model/prefabs'
+import type { AssetClient } from '../../../rust-files/client'
 import type { ServerConnection } from '../../../server/types'
 import type { LiveFeed } from '../live/live-feed'
+import type { LiveSkins } from '../live/live-skins'
 import type { EntityEditor } from './entity-editor'
 import EntityInspector from './EntityInspector.vue'
 
 /** Beside the live map while somebody edits: the same handles as in the Map Editor, and all about what is selected. */
-const props = defineProps<{ editor: EntityEditor; feed: LiveFeed; connection: ServerConnection }>()
+const props = defineProps<{ editor: EntityEditor; feed: LiveFeed; connection: ServerConnection; skins: LiveSkins; /** Null until Rust's folder is open. */ client: AssetClient | null }>()
 const emit = defineEmits<{ spawn: [] }>()
 const { snap, gizmo, selection, inHand, turn, state } = props.editor
 const isInUse = computed(() => selection.value.size > 0 && !inHand.value)
@@ -26,7 +28,7 @@ const isInUse = computed(() => selection.value.size > 0 && !inHand.value)
         <RangeField v-model="turn" label="Turned" :min="0" :max="360" unit="°" />
         <button type="button" class="button" title="Put it down without spawning it (Esc)" @click="inHand = ''">Done</button>
       </section>
-      <EntityInspector v-else-if="selection.size" :editor="editor" :feed="feed" :connection="connection" />
+      <EntityInspector v-else-if="selection.size" :editor="editor" :feed="feed" :connection="connection" :skins="skins" :client="client" />
       <section v-else>
         <p class="note">Click an entity on the map to change it, or drag a box around several.</p>
         <button type="button" class="button main" title="Everything the server can spawn (O)" @click="emit('spawn')">Spawn something</button>

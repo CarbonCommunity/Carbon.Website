@@ -1,14 +1,13 @@
 <script setup lang="ts">
 import { LoaderCircle, Search, X } from '@lucide/vue'
-import { inject, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
-import { editorKey } from '../editor'
-import type { SkinList } from '../model/skins'
+import { onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef, watch } from 'vue'
+import type { SkinList, SkinStore } from '../model/skin-store'
 
 /** The skins on Steam's Workshop for one kind of item. Only in the app: Steam doesn't tell other websites. */
-const props = defineProps<{ /** The items, by the names Steam has for them. */ types: string[]; chosen?: string }>()
+const props = defineProps<{ skins: SkinStore; /** The items, by the names Steam has for them. */ types: string[]; chosen?: string }>()
 const emit = defineEmits<{ choose: [id: string]; close: [] }>()
 
-const { hasTool, isBrowsing } = inject(editorKey)!.skins
+const { hasTool, isBrowsing } = props.skins
 
 const SORTS = { accepted: 'In the game', trend: 'Popular now', mostrecent: 'Newest' }
 

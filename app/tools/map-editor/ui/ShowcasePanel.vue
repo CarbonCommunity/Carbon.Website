@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import { Clapperboard, Copy, Play, Plus, RefreshCw, RotateCcw, Trash2 } from '@lucide/vue'
 import { computed, inject } from 'vue'
-import { editorKey } from '../editor'
 import { FOV, type Look, markOf, OUTRO_SECONDS, PICTURE_SIZES, ROLL, SECONDS, shapeOf, SHAPES, type ShowcaseData, sizeIn, sizeOf, STILL, type Still, stillNow, VIDEO_SIZES, type Watermark } from '../model/showcase'
+import { showcaseKey } from '../model/showcase-host'
 import RangeField from './RangeField.vue'
 import ShowcaseLook from './ShowcaseLook.vue'
 import ShowcaseMark from './ShowcaseMark.vue'
@@ -12,10 +12,9 @@ import WeatherField from './WeatherField.vue'
 
 /** What is saved with the shot or scene that is picked, then what goes for all of them, then the files. The strip below the map has the shots themselves. */
 const emit = defineEmits<{ strip: [] }>()
-const editor = inject(editorKey)!
-const { showcase, view, studio } = editor
+const { showcase, view, studio, shelf } = inject(showcaseKey)!
 const { data, logo, name, set, setQuality, scene, folders, current, picks, word, change, go, setLens, addKey, removeKey, setToView, rename, duplicate, remove, toFolder, play } = useShots()
-void askQuality(editor)
+void askQuality(showcase)
 const quality = computed(() => QUALITIES.find((x) => x.id === showcase.quality)!)
 
 const itemTab = () => (showcase.isVideo ? (current.value ? 'This scene' : 'New scene') : current.value ? 'This shot' : 'New shot')
@@ -160,7 +159,7 @@ const setSize = (size: string) => set('Change size', { video: { ...data.value.vi
       <ShowcaseLook v-if="showcase.shared === 'look'" :look="data.look" has-motion @change="setLook" />
       <template v-else-if="showcase.shared === 'mark'">
         <ShowcaseMark :mark="data.mark" is-for-all @change="setMark" />
-        <p class="note">Your next map starts with the same one.</p>
+        <p v-if="!shelf.files" class="note">Your next map starts with the same one.</p>
       </template>
       <div v-else class="fields">
         <label class="check"><input type="checkbox" :checked="data.outro.isOn" @change="setOutro({ isOn: isOn($event) })" /> At the end of the video</label>
@@ -173,7 +172,7 @@ const setSize = (size: string) => set('Change size', { video: { ...data.value.vi
           <label class="named">Text color <input class="field color" type="color" :value="data.outro.color" @input="setOutro({ color: textOf($event) }, 'outro-color')" /></label>
           <label class="named">Background <input class="field color" type="color" :value="data.outro.background" @input="setOutro({ background: textOf($event) }, 'outro-background')" /></label>
         </template>
-        <p class="note">{{ logo ? '' : 'Pick a logo under Watermark to show it here. ' }}Your next map starts with the same one, but for the title.</p>
+        <p v-if="!logo || !shelf.files" class="note">{{ logo ? '' : 'Pick a logo under Watermark to show it here.' }} {{ shelf.files ? '' : 'Your next map starts with the same one, but for the title.' }}</p>
       </div>
     </template>
 
@@ -198,6 +197,7 @@ const setSize = (size: string) => set('Change size', { video: { ...data.value.vi
         <div class="named"><span>Quality</span><div class="segments" role="group" aria-label="Quality"><button v-for="x in QUALITIES" :key="x.id" type="button" :title="x.about" :aria-pressed="showcase.quality === x.id" @click="setQuality(x.id)">{{ x.name }}</button></div></div>
         <p class="note">{{ quality.about }}</p>
       </section>
+      <slot name="file" />
     </template>
   </div>
 </template>

@@ -14,6 +14,7 @@ import { Bullets } from './bullets'
 import { LiveClock } from './clock'
 import { lieDown, reachOf } from './kinds'
 import type { LiveEffect, LiveEntity, LiveFeed } from './live-feed'
+import type { LiveSkins } from './live-skins'
 import { DUST, FLAME, markOf, Marks, SHOT } from './marks'
 import { type LiveServer, Missing } from './missing'
 import { LiveMovers } from './movers'
@@ -53,6 +54,8 @@ const MOST_FIRES = 40
 const FIRE_RANGE = 200
 /** The server had what was moved here for this long and says something else: then that counts (ms). */
 const HELD_FOR = 1500
+/** Pictures don't wait for what isn't there after nothing more came for this long (ms). */
+const GIVE_UP = 15_000
 /** Puffs of what is destroyed are as large as it is, up to this (m). */
 const LARGEST_PUFF = 3
 
@@ -100,12 +103,16 @@ export class LiveLayer {
   private settled = 0
   private flamed = 0
   private solid = { version: 0, at: 0 }
+  /** How much time went by since the last frame, while it only does as `pass` says (s). */
+  private passed: number | null = null
+  private left = { count: 0, since: 0 }
   private readonly stopListening: () => void
 
   constructor(
     private readonly scene: MapScene,
     readonly feed: LiveFeed,
-    private readonly server: LiveServer
+    private readonly server: LiveServer,
+    readonly skins: LiveSkins
   ) {
     this.people = new LivePeople(scene, this.poses, (id) => feed.entities.get(id))
     for (const x of [this.boxes[0].group, this.boxes[1].group, this.bullets.mesh, this.marks.group]) scene.root.add(x)
@@ -123,6 +130,7 @@ export class LiveLayer {
       onEffect: this.play,
       onActed: ({ id }, act) => this.animals?.tell(id, act, this.clock.stamp()),
     })
+    skins.onFound = this.dress
     scene.isExtraMoving = () => this.isMoving
     scene.movingThings = () => this.movers.solids()
     for (const entity of feed.entities.values()) this.add(entity)
@@ -133,14 +141,45 @@ export class LiveLayer {
     return this.people.isMoving || !!this.animals?.isMoving || this.movers.isMoving || !!this.doors?.isMoving || this.bullets.isMoving || this.marks.isMoving
   }
 
+  /** Everything stays as it is, in the middle of a step or a swing, but for the time that `pass` gives it. */
+  freeze(isFrozen: boolean) {
+    this.passed = isFrozen ? 0 : null
+    this.clock.freeze(isFrozen)
+  }
+
+  pass(seconds: number) {
+    if (this.passed === null) return
+    this.passed += seconds
+    this.clock.pass(seconds * 1000)
+  }
+
+  /** For pictures: nobody has a name over them, and there are no boxes for what has no model, unless nothing has one. */
+  setTidy(isTidy: boolean) {
+    this.people.showNames(!isTidy)
+    for (const { group } of this.boxes) group.visible = !isTidy || !this.onMap
+    this.isTidy = isTidy
+  }
+
+  private isTidy = false
+
+  /** Nothing is on its way into the picture anymore, or what is won't come. */
+  get isSettled() {
+    const { waiting, stills, movers, animals, doors, people, states, skins } = this
+    const count = waiting.size + stills.left + movers.left + (animals?.left ?? 0) + (doors?.left ?? 0) + (states?.left ?? 0) + Number(people.isDressing) + Number(!!this.onMap && skins.isLooking)
+    const now = performance.now()
+    if (count !== this.left.count) this.left = { count, since: now }
+    return !count || now - this.left.since > GIVE_UP
+  }
+
   /** The game's files were opened or closed, or another map came: all of it is drawn anew. */
   setFiles(files: LiveFiles | null) {
     this.letGo()
-    const { scene, poses } = this
+    const { scene, poses, skins } = this
+    if (files) skins.use(files.client)
     const parts = files && new BlockParts(files.client, this.arrangeAll)
     const states = (this.states = files && new EntityStates(files.client, this.arrangeAll))
     this.effects = files?.effects ?? null
-    const piecesOf = (entity: LiveEntity) => parts?.piecesOf(entity, states!.pathOf(entity)) ?? [{ path: entity.shown.path, at: null }]
+    const piecesOf = (entity: LiveEntity) => parts?.piecesOf(entity, skins.lookOf(entity, states!.pathOf(entity))) ?? [{ path: entity.shown.path, at: null }]
     this.stills = new LiveStills(scene, files?.loader ?? null, this.boxes[0], piecesOf, (id) => this.shown(id, 'still'))
     this.movers = new LiveMovers(scene.root, poses, files?.shapes ?? null, this.boxes[1], () => scene.environment.movingShadows, piecesOf, (id) => this.shown(id, 'mover'))
     this.people.setFiles(files?.client ?? null, files?.loader ?? null)
@@ -149,7 +188,7 @@ export class LiveLayer {
       this.onMap = new OnMap(files.placed)
       this.missing = new Missing(files.placed, this.onMap, this.server)
       this.animals = new LiveAnimals(scene, poses, files.client, files.shapes, (x) => states!.pathOf(x), (id) => this.waiting.add(id), (id) => this.shown(id, 'animal'))
-      this.doors = new OpenDoors(scene, poses, files.client, files.shapes, noises.play, (id) => this.shown(id, 'door'), (id, isForGood) => {
+      this.doors = new OpenDoors(scene, poses, files.client, files.shapes, this.lookOf, (sounds, at) => this.passed === null && noises.play(sounds, at), (id) => this.shown(id, 'door'), (id, isForGood) => {
         const thing = this.things.get(id)
         if (!thing) return
         thing.isStuck ||= isForGood
@@ -162,6 +201,7 @@ export class LiveLayer {
       Object.assign(thing, { drawer: null, key: null, isStuck: false })
       this.waiting.add(id)
     }
+    this.setTidy(this.isTidy)
   }
 
   /** What moves right now, for whoever draws its fire and smoke. */
@@ -173,6 +213,14 @@ export class LiveLayer {
   private readonly arrangeAll = (path: string) => {
     for (const [id, { entity }] of this.things) if (entity.shown.path === path) this.waiting.add(id)
   }
+
+  /** A skin was found. */
+  private readonly dress = (skin: string) => {
+    for (const [id, { entity }] of this.things) if (entity.skin === skin) this.waiting.add(id)
+  }
+
+  /** The prefab with the skin it has, whatever its flags change about it. */
+  readonly lookOf = (entity: LiveEntity) => this.skins.lookOf(entity, entity.shown.path)
 
   /** What the files gave goes back. */
   private letGo() {
@@ -364,7 +412,8 @@ export class LiveLayer {
     }
     const look = markOf(path)
     if (look) this.marks.add(look, position, Math.min(4, Math.max(0.25, scale || 1)))
-    void this.noises?.effect(path, position, camera)
+    // A video has no sound, and its time doesn't go as fast as that of whoever makes it.
+    if (this.passed === null) void this.noises?.effect(path, position, camera)
   }
 
   /** Gives something to whoever has to draw it now. The one before goes on until that shows. */
@@ -377,7 +426,7 @@ export class LiveLayer {
     const isOpen = !thing.isStuck && !!this.doors && (entity.flags & ENTITY_FLAGS.open) !== 0 && isDoorPath(entity.shown.path.toLowerCase())
     const isShutting = !isOpen && !!this.doors?.shut(entity)
     const before = thing.drawer
-    const next = (thing.drawer = entity.person ? 'person' : this.animals?.put(entity) ? 'animal' : isOpen || isShutting ? 'door' : !this.rests(entity) ? 'mover' : thing.key !== null && this.onMap!.isThere(thing.key, entity) && this.states!.isPlain(entity) ? 'map' : 'still')
+    const next = (thing.drawer = entity.person ? 'person' : this.animals?.put(entity) ? 'animal' : isOpen || isShutting ? 'door' : !this.rests(entity) ? 'mover' : thing.key !== null && this.onMap!.isThere(thing.key, entity) && this.states!.isPlain(entity) && !this.skins.isReady(entity.skin) ? 'map' : 'still')
     if (entity.person) return this.people.put(entity)
     if (next === 'door') {
       if (isOpen) this.doors!.open(entity, isNews && before !== null)
@@ -414,8 +463,10 @@ export class LiveLayer {
     if (by !== 'map' && thing.key !== null) this.onMap?.hide(thing.key)
   }
 
-  update(seconds: number) {
+  update(elapsed: number) {
     const { scene, clock } = this
+    const seconds = this.passed ?? elapsed
+    if (this.passed !== null) this.passed = 0
     const { camera, field } = scene
     const time = clock.step(seconds)
     const now = performance.now()
@@ -467,6 +518,7 @@ export class LiveLayer {
 
   dispose() {
     this.stopListening()
+    this.skins.onFound = () => {}
     this.scene.isExtraMoving = () => false
     this.scene.movingThings = () => []
     this.letGo()

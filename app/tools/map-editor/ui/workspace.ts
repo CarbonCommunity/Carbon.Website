@@ -78,12 +78,12 @@ export const EDITOR: Layout = {
   windows: (wide) => [panel('tool', 'right', 0, true), panel('prefabs', 'bottom', 0), panel('shots', 'bottom', 1), panel('objects', 'left', 0), panel('map', 'left', 1), settings(wide), panel('clothes', 'left', 3), panel('keys', 'left', 4), panel('check', 'left', 5), panel('share', 'left', 6), panel('reports', 'left', 7), panel('test', 'left', 8), panel('ai', 'left', 9)],
 }
 
-/** The 3D map of a server. What is needed to edit entities is only there while somebody does. */
+/** The 3D map of a server. What is needed to edit entities, or for pictures, is only there while somebody does that. */
 export const VIEWER: Layout = {
   key: 'map-viewer-windows',
   main: 'places',
   // On phones they would cover half of the map.
-  windows: (wide) => [panel('tool', 'right', 0, true), panel('prefabs', 'bottom', 0), panel('places', 'left', 0, wide >= NARROW), panel('models', 'left', 1, wide >= NARROW), settings(wide), panel('clothes', 'left', 3), panel('keys', 'left', 4), panel('demos', 'left', 5), panel('nearby', 'left', 6)],
+  windows: (wide) => [panel('tool', 'right', 0, true), panel('prefabs', 'bottom', 0), panel('shots', 'bottom', 1), panel('places', 'left', 0, wide >= NARROW), panel('models', 'left', 1, wide >= NARROW), settings(wide), panel('clothes', 'left', 3), panel('keys', 'left', 4), panel('demos', 'left', 5), panel('nearby', 'left', 6)],
 }
 
 const defaults = (layout: Layout, { innerWidth: wide = 1920 }: { innerWidth?: number } = globalThis) => ({

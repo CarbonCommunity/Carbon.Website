@@ -1,15 +1,15 @@
 <script setup lang="ts">
 import { Download, FolderDown, FolderOpen, X } from '@lucide/vue'
 import { computed, inject, onBeforeUnmount, onMounted, ref, shallowRef, useTemplateRef } from 'vue'
-import { editorKey, type ShowcaseJob } from '../editor'
 import { desktopApp } from '../model/desktop'
+import { type ShowcaseJob, showcaseKey } from '../model/showcase-host'
 import type { FilmProgress, Loading, MadeFile } from '../render/studio'
 import { useShowcase } from './use-showcase'
 
 /** Makes the pictures or the video, shows how far that is, and saves what came out. */
 const props = defineProps<{ job: ShowcaseJob }>()
 const emit = defineEmits<{ close: [] }>()
-const editor = inject(editorKey)!
+const { showcase, studio } = inject(showcaseKey)!
 const { data, logo, name } = useShowcase()
 
 interface Made extends MadeFile {
@@ -56,7 +56,7 @@ let loadingSince = 0
 function tell(progress: FilmProgress, canvas?: HTMLCanvasElement) {
   const now = performance.now()
   text.value = progress.text
-  part.value = editor.showcase.part = progress.part
+  part.value = showcase.part = progress.part
   seconds.value = Math.floor((now - begun) / 1000)
   loading.value = progress.loading ?? null
   if (progress.loading) loadingSince ||= now
@@ -82,19 +82,19 @@ function tell(progress: FilmProgress, canvas?: HTMLCanvasElement) {
 const add = (file: MadeFile) => (made.value = [...made.value, { ...file, url: URL.createObjectURL(file.blob), isSaved: false }])
 
 async function run() {
-  const studio = editor.studio.value
+  const camera = studio.value
   const brand = { logo: logo.value, name: name.value }
   try {
-    if (!studio) throw new Error('The 3D view isn’t there.')
-    if (props.job.kind === 'pictures') await studio.pictures(props.job.shots, data.value, brand, stop.signal, tell, add)
-    else add(await studio.video({ ...data.value, scenes: props.job.scenes }, brand, stop.signal, tell, props.job.name))
+    if (!camera) throw new Error('The 3D view isn’t there.')
+    if (props.job.kind === 'pictures') await camera.pictures(props.job.shots, data.value, brand, stop.signal, tell, add)
+    else add(await camera.video({ ...data.value, scenes: props.job.scenes }, brand, stop.signal, tell, props.job.name))
   } catch (ex) {
     if (!stop.signal.aborted) problem.value = ex instanceof Error ? ex.message : String(ex)
     // Pictures that are done stay.
     else if (!made.value.length) return emit('close')
   } finally {
     isWorking.value = false
-    editor.showcase.part = 0
+    showcase.part = 0
   }
 }
 

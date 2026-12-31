@@ -222,7 +222,8 @@
     "Decor"
   ],
   "app/tools/map-editor/ui/ShowcaseStrip.vue": [
-    "{id} [isVideo?scenes|shots] {id2}",
+    "(pointer: coarse)",
+    "{key} [isVideo?scenes|shots] {id}",
     "Del"
   ],
   "app/tools/map-editor/ui/StartScreen.vue": [
