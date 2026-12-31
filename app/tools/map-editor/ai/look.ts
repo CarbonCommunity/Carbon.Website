@@ -81,6 +81,17 @@ export async function pictureFromAbove({ document, editor, view }: Desk, { x, z,
     for (const [i, node] of path.nodes.entries()) context[i ? 'lineTo' : 'moveTo'](...at(node[0], node[2]))
     context.stroke()
   }
+  for (const item of document.logic.values()) {
+    if (item.kind !== 'cargo' && item.kind !== 'bradley' && item.kind !== 'route') continue
+    context.strokeStyle = { cargo: '#7fd0ee', bradley: '#e8c93f', route: '#e58a4a' }[item.kind]
+    context.lineWidth = 1.5
+    context.setLineDash([7, 5])
+    context.beginPath()
+    for (const [i, node] of item.nodes.entries()) context[i ? 'lineTo' : 'moveTo'](...at(node[0], node[2]))
+    if (item.kind === 'cargo' || item.isLoop) context.closePath()
+    context.stroke()
+    context.setLineDash([])
+  }
   if (side <= DOTS_UP_TO) for (const { position, prefab } of document.objects.values()) {
     const [ox, oy] = at(position[0], position[2])
     if (ox < MARGIN || ox > width || oy < 0 || oy > res) continue

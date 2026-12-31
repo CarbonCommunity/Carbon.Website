@@ -15,7 +15,7 @@ export async function checkMap({ check, document }: Desk): Promise<Answer> {
   const lines = findings.map(({ level, title, text, keys = [], places = [], fix }) => {
     const at = keys.length ? keys.flatMap((x) => document.objects.get(x) ?? []).slice(0, MOST_PLACES).map((x) => `key ${x.key} at ${round(x.position[0])}, ${round(x.position[2])}`) : places.slice(0, MOST_PLACES).map((x) => `${round(x[0])}, ${round(x[2])}`)
     const count = Math.max(keys.length, places.length)
-    return `${LEVELS[level]}: ${title}. ${text}${at.length ? ` Where: ${at.join('; ')}${count > at.length ? ` and ${count - at.length} more` : ''}.` : ''}${fix ? ` The person can repair it in the Map check panel with “${fix.name}”.` : ''}`
+    return `${LEVELS[level]}: ${title}. ${text}${at.length ? ` Where: ${at.join('; ')}${count > at.length ? ` and ${count - at.length} more` : ''}.` : ''}${fix ? ` Correct it yourself, or the person can with “${fix.name}” in the Map check panel.` : ''}`
   })
   return { text: `${check.problem.value ? `${check.problem.value}\n` : ''}${lines.join('\n')}` }
 }

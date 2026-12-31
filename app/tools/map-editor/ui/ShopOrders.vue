@@ -3,8 +3,8 @@ import { Plus, X } from '@lucide/vue'
 import { computed } from 'vue'
 import ItemPicker from '../../layout-designer/ui/inspector/ItemPicker.vue'
 import { HAS_NEXT_CARBON } from '../model/awaited'
+import { MOST_ORDERS, newOrder } from '../model/goods'
 import type { Shop, ShopOrder } from '../model/logic'
-import { MOST_ORDERS, newOrder } from './use-profiles'
 
 /** What a shop sells, to change it. */
 const props = defineProps<{ shop: Shop }>()

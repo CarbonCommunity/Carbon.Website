@@ -1,12 +1,17 @@
 import type { AiAnswer } from '../model/desktop'
 import { commandOf } from './definitions'
+import { connectObjects, readObjects, setObjects } from './devices'
 import { type Answer, type Desk, type Page, Refusal, stepsOn } from './desk'
+import { findItems, setLoot, setShop } from './goods'
 import { paintLand, readLand, sculptLand, stampLandform } from './land'
+import { drawPatrol, drawShipRoute, listLogic, removeLogic, setRules } from './logic'
 import { mapFacts, pictureFromAbove, pictureFromCamera } from './look'
+import { drawPath, listPaths, removePaths } from './paths'
 import { saveMap } from './save'
 import { faultIn } from './schema'
 import { findPrefabs, listObjects, moveObjects, placeObjects, removeObjects, scatterObjects } from './things'
 import { checkMap, undo } from './work'
+import { setZone } from './zones'
 
 /** What was asked for is looked at by `faultIn` before it gets here. */
 const RUN: Record<string, (desk: Desk, input: never) => Answer | Promise<Answer>> = {
@@ -23,6 +28,21 @@ const RUN: Record<string, (desk: Desk, input: never) => Answer | Promise<Answer>
   scatter_objects: scatterObjects,
   move_objects: moveObjects,
   remove_objects: removeObjects,
+  list_paths: listPaths,
+  draw_path: drawPath,
+  remove_paths: removePaths,
+  read_objects: readObjects,
+  connect_objects: connectObjects,
+  set_objects: setObjects,
+  find_items: findItems,
+  set_loot: setLoot,
+  set_shop: setShop,
+  draw_ship_route: drawShipRoute,
+  draw_patrol: drawPatrol,
+  set_zone: setZone,
+  set_rules: setRules,
+  list_logic: listLogic,
+  remove_logic: removeLogic,
   check_map: checkMap,
   undo,
   save_map: saveMap,

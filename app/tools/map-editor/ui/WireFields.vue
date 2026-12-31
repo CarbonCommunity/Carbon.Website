@@ -3,6 +3,7 @@ import { Trash2 } from '@lucide/vue'
 import { computed, inject, ref, watch } from 'vue'
 import type { PrefabFacts } from '../../rust-files/catalog'
 import { editorKey } from '../editor'
+import { areSame } from '../model/entity-kinds'
 import { type Connection, WIRE_COLORS, type WireColor } from '../model/logic'
 import { readableName } from '../model/prefabs'
 
@@ -41,9 +42,8 @@ const nameOf = (key: number) => {
   return path ? readableName(path) : 'Unknown object'
 }
 const usedBy = (side: 'from' | 'to', index: number) => wires.value.find((x) => x[side] === props.object && (side === 'from' ? x.output : x.input) === index)
-/** Electricity doesn't go into a hose. The third kind goes with all. */
-const ANY = 3
-const canTake = (type: number) => !!logic.from && logic.from.object !== props.object && (type === logic.from.type || type === ANY || logic.from.type === ANY)
+/** Electricity doesn't go into a hose. */
+const canTake = (type: number) => !!logic.from && logic.from.object !== props.object && areSame(type, logic.from.type)
 
 function start(output: number, type: number) {
   const isSame = logic.from?.object === props.object && logic.from?.output === output

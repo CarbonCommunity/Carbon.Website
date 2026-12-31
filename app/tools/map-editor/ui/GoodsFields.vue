@@ -5,12 +5,13 @@ import ItemIcon from '../../rust-files/ItemIcon.vue'
 import type { Stock } from '../../rust-files/stock'
 import { itemById, loadItems } from '../../layout-designer/state/items'
 import { editorKey } from '../editor'
+import { newLoot, newOrder } from '../model/goods'
 import type { LootProfile, Shop } from '../model/logic'
 import { readableName } from '../model/prefabs'
 import LootItems from './LootItems.vue'
 import LootSettings from './LootSettings.vue'
 import ShopOrders from './ShopOrders.vue'
-import { newLoot, newOrder, useProfiles } from './use-profiles'
+import { useProfiles } from './use-profiles'
 
 /** What is in the crate, or on sale at the machine, that is selected. As the game has it until somebody changes it. */
 const props = defineProps<{ object: number; path: string; kind: 'loot' | 'shop' }>()

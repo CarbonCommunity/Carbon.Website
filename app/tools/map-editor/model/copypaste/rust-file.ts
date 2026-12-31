@@ -225,7 +225,7 @@ async function wiresOf({ id, wires }: SavedEntity, path: string, factsOf: Known[
     oldID: id,
     inputs,
     outputs,
-    ...(scripts.includes('TimerSwitch') && { timerLength: length }),
+    ...(scripts.some((x) => x === 'TimerSwitch' || x === 'CustomTimerSwitch') && { timerLength: length }),
     ...(scripts.includes('ElectricalBranch') && { branchAmount: whole[0] }),
     ...(scripts.includes('PowerCounter') && { targetNumber: whole[2] }),
     ...(scripts.some((x) => x === 'RFBroadcaster' || x === 'RFReceiver') && { frequency: whole[0] }),

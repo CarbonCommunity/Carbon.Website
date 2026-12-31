@@ -1,10 +1,11 @@
 <script setup lang="ts">
 import { Copy, Plus, Trash2 } from '@lucide/vue'
+import { newLoot } from '../model/goods'
 import type { LootProfile } from '../model/logic'
 import ListImport from './ListImport.vue'
 import LootItems from './LootItems.vue'
 import LootSettings from './LootSettings.vue'
-import { newLoot, useProfiles } from './use-profiles'
+import { useProfiles } from './use-profiles'
 
 const { all, open, key, add, change, rename, remove, wearers, show } = useProfiles<LootProfile>('loot', newLoot, 'Loot')
 </script>

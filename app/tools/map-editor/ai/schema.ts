@@ -17,19 +17,22 @@ export interface Schema {
 
 const nameOf = (at: string) => at || 'The input'
 
+/** What an object is made of, for who got it wrong. */
+const partsOf = ({ properties = {}, required = [] }: Schema) => Object.keys(properties).map((x) => (required.includes(x) ? `${x} (needed)` : x)).join(', ') || 'nothing'
+
 /** What is wrong with a value, in words an AI can go by. Empty when nothing is. */
 export function faultIn(value: unknown, schema: Schema, at = ''): string {
   const { type } = schema
   if (type === 'object') {
     if (typeof value !== 'object' || value === null || Array.isArray(value)) return `${nameOf(at)} has to be an object.`
     const { properties = {}, required = [] } = schema
-    for (const key of required) if ((value as Record<string, unknown>)[key] === undefined) return `${at ? `${at}.` : ''}${key} is missing.`
+    const missing = required.find((key) => (value as Record<string, unknown>)[key] === undefined)
     for (const [key, own] of Object.entries(value)) {
-      if (!Object.hasOwn(properties, key)) return `There is no “${key}”${at ? ` in ${at}` : ''}. It takes: ${Object.keys(properties).join(', ') || 'nothing'}.`
+      if (!Object.hasOwn(properties, key)) return `There is no “${key}”${at ? ` in ${at}` : ''}. It takes: ${partsOf(schema)}.`
       const fault = own === undefined ? '' : faultIn(own, properties[key], at ? `${at}.${key}` : key)
       if (fault) return fault
     }
-    return ''
+    return missing ? `${at ? `${at}.` : ''}${missing} is missing. ${nameOf(at)} takes: ${partsOf(schema)}.` : ''
   }
   if (type === 'array') {
     if (!Array.isArray(value)) return `${nameOf(at)} has to be a list.`
