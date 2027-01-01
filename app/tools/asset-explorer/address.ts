@@ -41,6 +41,11 @@ export function openAsset(path: string) {
   Object.assign(place, { asset: path })
 }
 
+/** Goes to an asset that another one points at. Back leads to where that was. */
+export function visitAsset(section: Section, path: string) {
+  location.hash = hashOf(section, path)
+}
+
 /** To send to someone, so out of the app it leads to the site. */
 export const linkTo = (section: Section, path: string) => (location.protocol.startsWith('http') ? location.origin : 'https://carbonmod.gg') + location.pathname + hashOf(section, path)
 

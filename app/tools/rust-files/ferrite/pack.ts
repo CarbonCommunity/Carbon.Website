@@ -31,6 +31,7 @@ export const KIND_FOLDERS: Partial<Record<number, string>> = {
   [Kind.Mesh]: 'mesh',
   [Kind.ScriptIndex]: 'script-index',
   [Kind.Clip]: 'clip',
+  [Kind.Text]: 'text',
   [Kind.RenderMesh]: 'render-mesh',
   [Kind.GpuTexture]: 'gpu-texture',
   [Kind.RenderMaterial]: 'render-material',

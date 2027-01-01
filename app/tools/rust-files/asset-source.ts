@@ -1,4 +1,5 @@
 import type { PPtr } from './unity/serialized-file'
+import type { TypeTreeNode } from './unity/type-tree'
 
 /** An object of the game's content: a Transform, a MeshRenderer, a script's data… */
 export interface AssetObject {
@@ -14,6 +15,8 @@ export interface AssetFile {
   read<T = any>(info: AssetObject): Promise<T>
   /** Reads no further than a field, for when only the first few are of use. */
   readUntil<T = any>(info: AssetObject, lastField: string): Promise<T>
+  /** What types the fields of an object have. Only Unity's files know that. */
+  typesOf?(info: AssetObject): TypeTreeNode | null
 }
 
 export interface ResolvedAsset {

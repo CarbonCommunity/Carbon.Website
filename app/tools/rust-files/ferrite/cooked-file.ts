@@ -95,6 +95,12 @@ export class CookedFile implements AssetFile {
     return from < this.objects.count && this.r.i64(at) === pathID ? this.objectAt(this.r.i32(at + 8)) : undefined
   }
 
+  *allObjects(): IterableIterator<AssetObject> {
+    for (let i = 0; i < this.objects.count; i++) {
+      yield this.objectAt(i)
+    }
+  }
+
   *objectsOfClass(classID: number): IterableIterator<AssetObject> {
     for (let i = 0; i < this.objects.count; i++) {
       if (this.classOf(i) === classID) {

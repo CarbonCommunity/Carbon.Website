@@ -5,6 +5,9 @@
   "app/tools/asset-explorer/PictureStage.vue": [
     "{order} fill"
   ],
+  "app/tools/asset-explorer/field-text.ts": [
+    "*"
+  ],
   "app/tools/asset-explorer/font-painter.ts": [
     "مرحبا بالعالم",
     "שלום עולם",
@@ -157,6 +160,9 @@
   ],
   "app/tools/rust-files/building/blocks.ts": [
     "[entityMode:only|except]"
+  ],
+  "app/tools/rust-files/components.ts": [
+    "*"
   ],
   "app/tools/rust-files/ferrite/ferrite-library.ts": [
     "{LEVEL_FOLDER}procedural map.unity"

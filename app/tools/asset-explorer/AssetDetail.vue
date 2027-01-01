@@ -6,6 +6,7 @@ import type { AssetClient } from '../rust-files/client'
 import { type GameSkin, withSkin } from '../rust-files/skin'
 import { prefabId } from '../server/protocol'
 import { linkTo } from './address'
+import AssetValues from './AssetValues.vue'
 import FavouriteButton from './FavouriteButton.vue'
 import FontStage from './FontStage.vue'
 import InterfaceStage from './InterfaceStage.vue'
@@ -13,6 +14,7 @@ import { folderOf, nameOf, type Section, titleOf } from './kinds'
 import { codeTab, look, prefabView, skinView } from './look'
 import ModelStage from './ModelStage.vue'
 import PictureStage from './PictureStage.vue'
+import PrefabComponents from './PrefabComponents.vue'
 import { fontNameOf, fontSnippets, materialSnippets, prefabSnippets, type Snippet, spriteSnippets, textureSnippets } from './snippets'
 import SoundStage from './SoundStage.vue'
 import type { Thumbnails } from './thumbnails'
@@ -172,10 +174,8 @@ onBeforeUnmount(() => {
       </section>
       <p v-if="isKnown && note" class="note">{{ note }}</p>
 
-      <details v-if="prefab?.scripts.length">
-        <summary>{{ prefab.scripts.length }} {{ prefab.scripts.length === 1 ? 'script' : 'scripts' }} on it</summary>
-        <ul><li v-for="(x, i) in prefab.scripts" :key="i">{{ x }}</li></ul>
-      </details>
+      <PrefabComponents v-if="section === 'prefab' && isKnown" :path="path" :catalog="catalog" :client="client" />
+      <AssetValues v-else-if="section !== 'model' && isKnown" :path="path" :catalog="catalog" :client="client" :opens-first="section === 'other' || section === 'material'" />
 
       <p class="links">
         <button type="button" @click="copyLink(linkTo(section, path))"><Check v-if="isLinkCopied" :size="14" /><Link v-else :size="14" /> {{ isLinkCopied ? 'Copied' : 'Copy link to this' }}</button>
@@ -385,33 +385,6 @@ pre {
   color: var(--muted);
   font-size: 13.5px;
   line-height: 1.55;
-}
-
-details {
-  font-size: 13.5px;
-}
-
-summary {
-  color: var(--muted);
-  cursor: pointer;
-}
-
-details ul {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-  margin-top: 10px;
-  padding: 0;
-  list-style: none;
-}
-
-details li {
-  padding: 1px 8px;
-  border: 1px solid var(--line-strong);
-  border-radius: var(--radius);
-  color: var(--muted);
-  font-size: 12.5px;
-  overflow-wrap: anywhere;
 }
 
 .links {
