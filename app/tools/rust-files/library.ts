@@ -4,6 +4,7 @@ import { type Block, readBlocks } from './building/blocks'
 import { readSkinParts, type SkinParts } from './building/skin-parts'
 import { readUpkeep } from './building/upkeep'
 import { readClimate } from './climate'
+import { ComponentReader } from './components'
 import { readFootsteps } from './footsteps'
 import type { AssetFile, AssetObject, AssetSource, ResolvedAsset } from './asset-source'
 import { type AnimationInfo, fitClip, movesAny, pathsOfRig, pointsAlike, readAnimators } from './animations'
@@ -199,6 +200,15 @@ export abstract class AssetLibrary {
   protected abstract prefabOfGuid(guid: string, from: string): Promise<string | undefined>
   /** The same for any prefab of the game, also those without looks. */
   protected abstract prefabNamed(guid: string): Promise<string | undefined>
+  /** An object to look into. */
+  protected findObject(key: AssetKey): Promise<ResolvedAsset | null> {
+    return this.db.resolveKey(key)
+  }
+
+  /** The objects in the file of an asset, other than the game objects of a model. */
+  protected abstract assetObjects(lower: string): Promise<ResolvedAsset[]>
+  /** The path of any asset by its GUID. */
+  protected abstract pathOfGuid(guid: string): Promise<string | undefined>
   /** A picture by its GUID, whole. */
   protected abstract pictureOfGuid(guid: string): Promise<TextureData | null>
   /** The files with the procedural map's mesh generators and with its FoliageSpawn components. */
@@ -516,6 +526,36 @@ export abstract class AssetLibrary {
     }
     if (entity && upkeep) facts.upkeep = await readUpkeep(this.db, entity.file, upkeep, entity.data)
     return facts
+  }
+
+  private componentReader: ComponentReader | null = null
+
+  private get components() {
+    this.componentReader ??= new ComponentReader({ db: this.db, find: (x) => this.findObject(x), pathOf: (x) => this.pathOf(x), pathOfGuid: (x) => this.pathOfGuid(x) })
+    return this.componentReader
+  }
+
+  /** The object of a prefab itself, to look through what is in it. */
+  async prefabObject(path: string) {
+    const found = await this.prefabRoot(path.toLowerCase())
+    return found && this.components.root(found.file, found.root)
+  }
+
+  objectsIn(key: AssetKey, from: number) {
+    return this.components.objectsIn(key, from)
+  }
+
+  componentsOf(key: AssetKey) {
+    return this.components.componentsOf(key)
+  }
+
+  /** What is in an asset that isn't a prefab, what it is about first. */
+  async objectsAt(path: string) {
+    return this.components.describe(await this.assetObjects(path.toLowerCase()))
+  }
+
+  fieldsOf(key: AssetKey) {
+    return this.components.fields(key)
   }
 
   /** What the game itself puts in a crate or sells at a machine. */

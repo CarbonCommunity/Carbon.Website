@@ -237,6 +237,30 @@ export class AssetClient {
     return this.request(this.geometry, { type: 'prefabFacts', path })
   }
 
+  /** The object of a prefab itself. This and what is in it is for the worker that listed everything, which knows the paths of what they point at. */
+  prefabObject(path: string) {
+    return this.request(this.textures, { type: 'prefabObject', path })
+  }
+
+  /** The objects right in another one, some at a time. */
+  objectsIn(key: string, from = 0) {
+    return this.request(this.textures, { type: 'objectsIn', key, from })
+  }
+
+  componentsOf(key: string) {
+    return this.request(this.textures, { type: 'componentsOf', key })
+  }
+
+  /** What is in an asset that isn't a prefab. */
+  objectsAt(path: string) {
+    return this.request(this.textures, { type: 'objectsAt', path })
+  }
+
+  /** The values of a component. */
+  fieldsOf(key: string) {
+    return this.request(this.textures, { type: 'fieldsOf', key })
+  }
+
   /** What the game itself puts in a crate or sells at a machine. Null for anything else. */
   stock(path: string) {
     return this.request(this.geometry, { type: 'stock', path })

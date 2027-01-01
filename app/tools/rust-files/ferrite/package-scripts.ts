@@ -1,4 +1,4 @@
-/** Unity's own scripts for interfaces. Ferrite's list only has the game's, and the GUIDs of these are the same in every project. */
+/** Unity's own scripts for interfaces and text. Ferrite's list only has the game's, and the GUIDs of these are the same in every project. */
 export const PACKAGE_SCRIPTS = new Map([
   ['fe87c0e1cc204ed48ad3b37840f39efc', 'UnityEngine.UI.Image'],
   ['5f7201a12d95ffc409449d95f23cf332', 'UnityEngine.UI.Text'],
@@ -25,4 +25,5 @@ export const PACKAGE_SCRIPTS = new Map([
   ['f4688fdb7df04437aeb418b961361dc5', 'TMPro.TextMeshProUGUI'],
   ['2da0c512f12947e489f739169773d7ca', 'TMPro.TMP_InputField'],
   ['9541d86e2fd84c1d9990edf0852d74ab', 'TMPro.TextMeshPro'],
+  ['71c1514a6bd24e1e882cebbe1904ce04', 'TMPro.TMP_FontAsset'],
 ])

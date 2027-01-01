@@ -72,6 +72,17 @@ export interface FlatNode {
   metaFlag: number
 }
 
+/** An object that only exists inside of another one. Fields point at it by its number. */
+export interface ReferencedObject {
+  rid: bigint
+  type: { class: string; ns: string; asm: string }
+  /** Null for a reference to nothing. */
+  data: any
+  tree: TypeTreeNode | null
+}
+
+export const referenceName = (type: string, namespace: string, assembly: string) => `${type}|${namespace}|${assembly}`
+
 export function buildTypeTree(flat: FlatNode[]): TypeTreeNode {
   const make = (n: FlatNode): TypeTreeNode => ({ ...n, children: [], kind: NodeKind.Struct, prim: Prim.U8, align: (n.metaFlag & ALIGN_FLAG) !== 0 })
   const root = make(flat[0])
@@ -117,7 +128,10 @@ export class TypeTreeReader {
   private readonly view: DataView
   private position = 0
 
-  constructor(bytes: Uint8Array) {
+  constructor(
+    bytes: Uint8Array,
+    private readonly references?: ReadonlyMap<string, TypeTreeNode>
+  ) {
     this.bytes = bytes
     this.view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength)
   }
@@ -225,6 +239,10 @@ export class TypeTreeReader {
         value = this.readArray(node)
         break
       default: {
+        if (node.type === 'ReferencedObject') {
+          value = this.readReferenced(node)
+          break
+        }
         value = {}
         const children = node.children
         for (let i = 0; i < children.length; i++) {
@@ -237,6 +255,16 @@ export class TypeTreeReader {
       this.alignPos()
     }
     return value
+  }
+
+  /** What a [SerializeReference] field holds. Its type is only known once its name is read. */
+  private readReferenced(node: TypeTreeNode): ReferencedObject {
+    const [rid, type] = node.children.slice(0, 2).map((x) => this.readNode(x))
+    const tree = this.references?.get(referenceName(type.class, type.ns, type.asm)) ?? null
+    if (!tree && type.class) {
+      throw new Error(`Nothing says what ${type.class} looks like`)
+    }
+    return { rid, type, data: tree && this.readNode(tree), tree }
   }
 
   private readArray(arrayNode: TypeTreeNode): any {

@@ -6,6 +6,7 @@ import type { ColorSets } from './building/colors'
 import type { Block } from './building/blocks'
 import type { SkinParts } from './building/skin-parts'
 import type { Climate } from './climate'
+import type { Field, Inspected, PrefabObject, PrefabObjects } from './components'
 import type { Footsteps } from './footsteps'
 import type { AnimationInfo } from './animations'
 import type { DoorData } from './door'
@@ -67,6 +68,11 @@ export type AssetRequest =
   | { type: 'font'; path: string }
   | { type: 'entities' }
   | { type: 'prefabFacts'; path: string }
+  | { type: 'prefabObject'; path: string }
+  | { type: 'objectsIn'; key: string; from: number }
+  | { type: 'componentsOf'; key: string }
+  | { type: 'objectsAt'; path: string }
+  | { type: 'fieldsOf'; key: string }
   | { type: 'stock'; path: string }
   | { type: 'interface'; path: string }
   | { type: 'fixedSize'; paths: string[] }
@@ -121,6 +127,11 @@ export interface AssetResults {
   font: FontData | null
   entities: string[]
   prefabFacts: PrefabFacts | null
+  prefabObject: PrefabObject | null
+  objectsIn: PrefabObjects
+  componentsOf: Inspected[]
+  objectsAt: Inspected[]
+  fieldsOf: Field[] | null
   skinParts: SkinParts | null
   entityLooks: EntityLooks | null
   blocks: Block[]

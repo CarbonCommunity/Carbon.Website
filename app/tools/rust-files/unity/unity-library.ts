@@ -141,6 +141,10 @@ export class UnityLibrary extends AssetLibrary {
     return (await this.prefabNames()).byGuid.get(guid)
   }
 
+  protected async pathOfGuid(guid: string) {
+    return (await this.prefabNamed(guid)) ?? (await this.guidMap()).get(guid)
+  }
+
   protected async pictureOfGuid(guid: string): Promise<TextureData | null> {
     const path = (await this.guidMap()).get(guid)
     const key = path && (await this.objectAt((await this.paths()).get(path), CLASS_TEXTURE))
@@ -201,6 +205,11 @@ export class UnityLibrary extends AssetLibrary {
       return out
     })()
     return this.index
+  }
+
+  protected async assetObjects(lower: string): Promise<ResolvedAsset[]> {
+    const found = await Promise.all(((await this.paths()).get(lower) ?? []).map((x) => this.db.resolveKey(x)))
+    return found.filter((x) => x !== null).filter((x) => x.info.classID !== CLASS_GAMEOBJECT)
   }
 
   async catalog(): Promise<Catalog> {

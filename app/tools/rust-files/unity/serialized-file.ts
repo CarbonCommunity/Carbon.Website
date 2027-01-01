@@ -1,6 +1,6 @@
 import { BinaryStream, cstringAt } from './binary-stream'
 import { commonString } from './common-strings'
-import { buildTypeTree, type FlatNode, type TypeTreeNode, TypeTreeReader } from './type-tree'
+import { buildTypeTree, type FlatNode, referenceName, type TypeTreeNode, TypeTreeReader } from './type-tree'
 
 export interface SerializedType {
   classID: number
@@ -116,6 +116,8 @@ export class SerializedFile {
   readonly types: SerializedType[]
   readonly scriptTypes: ScriptTypeRef[]
   readonly externals: string[]
+  /** What the objects in [SerializeReference] fields look like. */
+  private readonly references: Map<string, TypeTreeNode>
   readonly objectCount: number
   private readonly pathIDs: BigInt64Array
   private readonly byteStarts: Float64Array
@@ -132,6 +134,7 @@ export class SerializedFile {
     types: SerializedType[]
     scriptTypes: ScriptTypeRef[]
     externals: string[]
+    references: Map<string, TypeTreeNode>
     pathIDs: BigInt64Array
     byteStarts: Float64Array
     byteSizes: Uint32Array
@@ -144,6 +147,7 @@ export class SerializedFile {
     this.types = init.types
     this.scriptTypes = init.scriptTypes
     this.externals = init.externals
+    this.references = init.references
     this.pathIDs = init.pathIDs
     this.byteStarts = init.byteStarts
     this.byteSizes = init.byteSizes
@@ -192,6 +196,7 @@ export class SerializedFile {
     r.i32() // target platform
     const typeTreeEnabled = r.bool()
 
+    const references = new Map<string, TypeTreeNode>()
     const readType = (isRefType: boolean): SerializedType => {
       const classID = r.i32()
       r.bool() // is stripped
@@ -222,9 +227,8 @@ export class SerializedFile {
         }
         tree = nodeCount > 0 ? buildTypeTree(flat) : null
         if (isRefType) {
-          r.cstring()
-          r.cstring()
-          r.cstring()
+          const name = referenceName(r.cstring(), r.cstring(), r.cstring())
+          if (tree) references.set(name, tree)
         } else {
           const dependencyCount = r.i32()
           r.skip(dependencyCount * 4)
@@ -268,7 +272,12 @@ export class SerializedFile {
       externals.push(r.cstring())
     }
 
-    return new SerializedFile({ name, unityVersion, types, scriptTypes, externals, pathIDs, byteStarts, byteSizes, typeIndices, readRange: read, whole })
+    const referenceCount = r.i32()
+    for (let i = 0; i < referenceCount; i++) {
+      readType(true)
+    }
+
+    return new SerializedFile({ name, unityVersion, types, scriptTypes, externals, references, pathIDs, byteStarts, byteSizes, typeIndices, readRange: read, whole })
   }
 
   get isPreloaded() {
@@ -332,6 +341,10 @@ export class SerializedFile {
     }
   }
 
+  typesOf(info: ObjectInfo): TypeTreeNode | null {
+    return this.types[info.typeIndex]?.tree ?? null
+  }
+
   async readRaw(info: ObjectInfo): Promise<Uint8Array> {
     return this.readRange(info.byteStart, info.byteSize)
   }
@@ -342,7 +355,7 @@ export class SerializedFile {
       throw new Error(`${this.name}: no type tree for class ${info.classID}`)
     }
     const bytes = this.whole ? this.whole.subarray(info.byteStart, info.byteStart + info.byteSize) : await this.readRange(info.byteStart, info.byteSize)
-    return new TypeTreeReader(bytes).read(tree)
+    return new TypeTreeReader(bytes, this.references).read(tree)
   }
 
   /**
@@ -358,7 +371,7 @@ export class SerializedFile {
     for (;;) {
       const bytes = this.whole ? this.whole.subarray(info.byteStart, info.byteStart + info.byteSize) : await this.readRange(info.byteStart, window)
       try {
-        return new TypeTreeReader(bytes).readUntil(tree, lastField)
+        return new TypeTreeReader(bytes, this.references).readUntil(tree, lastField)
       } catch (ex) {
         if (this.whole || window >= info.byteSize || !(ex instanceof RangeError)) {
           throw ex

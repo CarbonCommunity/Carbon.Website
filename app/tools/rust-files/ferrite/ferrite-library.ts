@@ -28,8 +28,13 @@ const CLASS_MESH = 43
 const CLASS_ANIMATIONCLIP = 74
 const CLASS_AUDIOCLIP = 83
 const CLASS_MONOBEHAVIOUR = 114
+const CLASS_TEXTASSET = 49
 const CLASS_OTHER = 0
 const MATERIAL_ID = 2100000n
+/** The id Unity gives the object that an .asset file is about. */
+const ASSET_ID = 11400000n
+/** m_ObjectHideFlags of what Unity's editor doesn't show. */
+const IS_HIDDEN = 3
 /** The ids Unity gives a file's texture: a plain one, and an array of them. */
 const TEXTURE_IDS = [2800000n, 18700000n]
 const PLAYED: [Kind, number][] = [
@@ -56,12 +61,32 @@ class NamedFile implements AssetFile {
 
   *objectsOfClass(): IterableIterator<AssetObject> {}
 
-  read(): Promise<never> {
+  read(): Promise<any> {
     return Promise.reject(new Error('This isn’t a file of objects'))
   }
 
-  readUntil(): Promise<never> {
+  readUntil(): Promise<any> {
     return this.read()
+  }
+}
+
+/** A text, which Unity has as an object. */
+class TextFile extends NamedFile {
+  constructor(
+    name: string,
+    private readonly bytes: () => Promise<Uint8Array>
+  ) {
+    super(name)
+  }
+
+  override getObject(pathID: bigint): AssetObject {
+    return { pathID, classID: CLASS_TEXTASSET }
+  }
+
+  override async read(): Promise<any> {
+    const r = new Records(await this.bytes())
+    const { offset, count } = r.section(24)
+    return { m_Name: '', m_Script: r.text(offset, offset + count) }
   }
 }
 
@@ -119,6 +144,11 @@ class FerriteSource implements AssetSource {
       if (entries.some((x) => this.pack.kindOf(x) === kind && this.pack.idOf(x) === id)) {
         return named(classID)
       }
+    }
+    const text = entries.find((x) => this.pack.kindOf(x) === Kind.Text)
+    if (text !== undefined) {
+      const file = new TextFile(guid, () => this.pack.read(text))
+      return { file, info: file.getObject(id) }
     }
     const file = await this.file(guid)
     if (!file) {
@@ -272,8 +302,42 @@ export class FerriteLibrary extends AssetLibrary {
     return texture && { texture, border: null }
   }
 
-  protected async pathOf({ file }: ResolvedAsset): Promise<string> {
-    const [entry] = this.pack.entriesOf(file.name)
+  /** What is drawn or played has its fields in the file it was made from, if that is here. */
+  protected override async findObject(key: AssetKey): Promise<ResolvedAsset | null> {
+    const { guid, id } = splitKey(key)
+    const file = await this.db.file(guid)
+    const info = file?.getObject(id)
+    return file && info ? { file, info } : this.db.resolveKey(key)
+  }
+
+  protected async assetObjects(lower: string): Promise<ResolvedAsset[]> {
+    const entry = this.pack.findPath(lower)
+    const guid = entry >= 0 ? this.pack.guidOf(entry) : ''
+    const kinds = this.pack.entriesOf(guid).map((x) => this.pack.kindOf(x))
+    if (kinds.includes(Kind.Text)) {
+      const text = await this.db.resolveKey(assetKey({ name: guid }, 0n))
+      return text ? [text] : []
+    }
+    const file = kinds.includes(Kind.Data) ? await this.db.file(guid) : null
+    if (!file) {
+      return []
+    }
+    const name = lower.slice(lower.lastIndexOf('/') + 1, lower.lastIndexOf('.'))
+    const shown: { info: AssetObject; isMain: boolean }[] = []
+    for (const info of file.allObjects()) {
+      const { m_ObjectHideFlags: flags = 0, m_Name = '' } = await file.read(info)
+      const isMain = info.pathID === ASSET_ID || info.pathID === MATERIAL_ID || String(m_Name).toLowerCase() === name
+      if (isMain || !(flags & IS_HIDDEN)) shown.push({ info, isMain })
+    }
+    return shown.sort((a, b) => Number(b.isMain) - Number(a.isMain)).map(({ info }) => ({ file, info }))
+  }
+
+  protected pathOf({ file }: ResolvedAsset): Promise<string> {
+    return this.pathOfGuid(file.name)
+  }
+
+  protected async pathOfGuid(guid: string): Promise<string> {
+    const [entry] = this.pack.entriesOf(guid)
     return entry === undefined ? '' : (await this.pack.pathOf(entry)).toLowerCase()
   }
 

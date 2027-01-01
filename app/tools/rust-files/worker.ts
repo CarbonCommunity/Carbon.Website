@@ -269,6 +269,16 @@ async function handle(message: AssetMessage): Promise<{ result: unknown; transfe
       return { result: await library.entities(), transfer }
     case 'prefabFacts':
       return { result: await library.prefabFacts(message.path), transfer }
+    case 'prefabObject':
+      return { result: await library.prefabObject(message.path), transfer }
+    case 'objectsIn':
+      return { result: await library.objectsIn(message.key, message.from), transfer }
+    case 'componentsOf':
+      return { result: await library.componentsOf(message.key), transfer }
+    case 'objectsAt':
+      return { result: await library.objectsAt(message.path), transfer }
+    case 'fieldsOf':
+      return { result: await library.fieldsOf(message.key), transfer }
     case 'stock':
       return { result: await library.stock(message.path), transfer }
     case 'interface':

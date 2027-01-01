@@ -61,6 +61,9 @@ export function pathsOf(catalog: Catalog, section: Section): string[] {
   return COLLECTIONS.flatMap((x) => (x.id === 'skins' ? skin : sprite.filter(x.has)))
 }
 
+/** The section an asset is in, by its path. */
+export const sectionOf = (catalog: Catalog, path: string) => (Object.keys(catalog.paths) as AssetKind[]).find((x) => catalog.paths[x].includes(path)) ?? 'other'
+
 export const nameOf = (path: string) => path.slice(path.lastIndexOf('/') + 1)
 export const folderOf = (path: string) => path.slice(0, path.lastIndexOf('/') + 1)
 /** Shorter, for next to the name. */
