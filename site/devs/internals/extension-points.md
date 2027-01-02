@@ -155,7 +155,7 @@ Derive from [`PluginSource`](/api/carbon-core-pluginsource). Watching the folder
 | `Blacklist` | `["backups", "debug"]`, parts of paths to skip |
 | `GetKey(path)` | The file name without its extension |
 
-One file can hold many sources: add one `SourceFile` for each to `loader.Sources`. [ZipFileSource](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/PluginSources.cs#L351) does that.
+One file can hold many sources: add one `SourceFile` for each to `loader.Sources`. [ZipFileSource](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/PluginSources.cs#L335) does that.
 
 ## Everything you can register
 
