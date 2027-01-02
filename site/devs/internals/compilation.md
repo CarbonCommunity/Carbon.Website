@@ -14,9 +14,9 @@ You save `Armchair.cs`. A moment later the console prints `Loaded plugin Armchai
 | --- | --- | --- |
 | 1. Notice | A file watcher puts the path in a queue. It runs on another thread, so it does nothing else | [PluginSource.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/PluginSource.cs#L130) |
 | 2. Collect | Five times a second the main thread empties the queue. Saving twice quickly gives one compile | [PluginSource.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/PluginSource.cs#L146) |
-| 3. Read | The file is read, along with its `// Reference:` and `// Requires:` lines. If another program still has it open, Carbon tries again | [ScriptLoader.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/ScriptLoader.cs#L255) |
+| 3. Read | The file is read, along with its `// Reference:` and `// Requires:` lines. If another program still has it open, Carbon tries again | [ScriptLoader.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/ScriptLoader.cs#L258) |
 | 4. Compile | Roslyn turns the source into an assembly. Carbon loads it from memory and keeps a copy for the next start | [ScriptCompilationThread.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/ScriptCompilationThread.cs#L520) |
-| 5. Swap | The old version is unloaded. The new one is created and set up | [ScriptLoader.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/ScriptLoader.cs#L540) |
+| 5. Swap | The old version is unloaded. The new one is created and set up | [ScriptLoader.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/ScriptLoader.cs#L543) |
 
 The old version runs until step 5. If your change doesn't compile, it never gets there and the old version stays. `c.unloadonfailure 1` stops it in that case.
 
@@ -29,7 +29,7 @@ private static readonly int MaxThreads = Math.Min(Environment.ProcessorCount, 4)
 
 [CompilerThreads.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/CompilerThreads.cs#L12)
 
-Step 5 is always on the main thread, one plugin after another. While the server starts, plugins load in the same order every time, no matter which one compiled first. Only a plugin that waits for one it `// Requires:` lets others pass.
+Step 5 is always on the main thread, one plugin after another. While the server starts, plugins load in the same order every time, no matter which one compiled first. Plugins with a `// Requires:` line come after all the others.
 
 ## When the server starts
 
@@ -177,4 +177,4 @@ Three sources are built in. Each one is a class that says which folder to watch,
 | `Zips` | `.cszip` in `carbon/plugins`. See [Split a plugin into files](/devs/zip-plugins) |
 | `DevFolders` | Folders in `carbon/plugins/cszip_dev`, on Debug builds only |
 
-They're in [PluginSources.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/PluginSources.cs#L203). You can [add your own](/devs/internals/extension-points#load-plugins-from-a-new-kind-of-file).
+They're in [PluginSources.cs](https://github.com/CarbonCommunity/Carbon/blob/main/src/Carbon.Components/Carbon.Common/src/Carbon/Scripting/PluginSources.cs#L321). You can [add your own](/devs/internals/extension-points#load-plugins-from-a-new-kind-of-file).
