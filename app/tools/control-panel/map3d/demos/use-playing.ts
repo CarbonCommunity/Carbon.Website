@@ -25,6 +25,8 @@ export function usePlaying({ feed, hold, camera }: DemoOptions, { report, mapKey
   const isWaiting = ref(false)
   const time = ref(0)
   const speed = ref(1)
+  /** How fast it goes right now: a video is made at its own speed, whatever is set. */
+  const pace = ref(1)
   const isLooping = ref(false)
   /** The camera goes where the one went that recorded it. */
   const isFollowing = ref(false)
@@ -73,7 +75,7 @@ export function usePlaying({ feed, hold, camera }: DemoOptions, { report, mapKey
       close()
       report(error, 'This demo can’t be played.')
     }))
-    next.speed = speed.value
+    next.speed = pace.value = speed.value
     next.isLooping = isLooping.value
     playing.value = demo
     isFollowing.value = demo.pose !== null
@@ -92,6 +94,7 @@ export function usePlaying({ feed, hold, camera }: DemoOptions, { report, mapKey
     packer?.stop()
     player = packer = null
     lent = null
+    pace.value = 1
   }
 
   /** Back to what the server sends. */
@@ -132,7 +135,7 @@ export function usePlaying({ feed, hold, camera }: DemoOptions, { report, mapKey
     await current.step(0)
     if (current !== player || mine !== lending) return
     lent = { at: current.time, isStepped }
-    current.speed = 1
+    current.speed = pace.value = 1
     if (isStepped) current.pause()
     else if (!current.isAtEnd) current.play()
     show()
@@ -153,7 +156,7 @@ export function usePlaying({ feed, hold, camera }: DemoOptions, { report, mapKey
     const { at } = lent
     lent = null
     player.pause()
-    player.speed = speed.value
+    player.speed = pace.value = speed.value
     if (player.time === at) show()
     else await seek(at)
   }
@@ -163,7 +166,7 @@ export function usePlaying({ feed, hold, camera }: DemoOptions, { report, mapKey
     moveCamera()
   }
 
-  watch(speed, (value) => player && !lent && (player.speed = value))
+  watch(speed, (value) => player && !lent && (player.speed = pace.value = value))
   watch(isLooping, (value) => player && (player.isLooping = value))
   watch(mapKey, (key) => {
     // While the server is gone there is none for a moment.
@@ -180,6 +183,7 @@ export function usePlaying({ feed, hold, camera }: DemoOptions, { report, mapKey
     isWaiting,
     time,
     speed,
+    pace,
     isLooping,
     isFollowing,
     play,

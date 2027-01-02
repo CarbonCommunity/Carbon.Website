@@ -1,6 +1,6 @@
 import { FLY_SPEEDS, FLYING } from '../../control-panel/map3d/render/fly-motion'
 import { asksForCalm, FRAME_GOALS, isQuality, type MapSettings, QUALITY, walkingDefaults } from '../../control-panel/map3d/settings'
-import { soundSettings } from '../../sound'
+import { LOUDEST_VOICES, soundSettings } from '../../sound'
 import { FAR } from '../model/ranges'
 import type { Workspace } from './workspace'
 
@@ -107,8 +107,8 @@ export const walking = (graphics: MapSettings): SettingGroup => ({
   ],
 })
 
-/** All there is to set, in the order it is shown. `other` is the map that goes by the same settings. The fog is each one's own. */
-export const settingGroups = ({ graphics, view }: { graphics: MapSettings; view: { fog: boolean } }, workspace: Workspace, other: string): SettingGroup[] => [
+/** All there is to set, in the order it is shown. `other` is the map that goes by the same settings. The fog is each one's own, and only a server has players who talk. */
+export const settingGroups = ({ graphics, view, hasVoices }: { graphics: MapSettings; view: { fog: boolean }; hasVoices?: boolean }, workspace: Workspace, other: string): SettingGroup[] => [
   { title: 'Graphics', sections: [
     { note: () => `Lower it if the map stutters. ${other} uses the same settings for graphics, sound and the camera, except for the fog.`, settings: [
       { kind: 'choice', label: 'Quality', words: `lag stutter fps performance ${QUALITY.map((x) => x.name).join(' ')}`, options: QUALITY.map(({ name, values }) => ({ name, isOn: () => isQuality(graphics, values), run: () => void Object.assign(graphics, values) })) },
@@ -144,6 +144,7 @@ export const settingGroups = ({ graphics, view }: { graphics: MapSettings; view:
   { title: 'Sound', sections: [{ settings: [
     toggle(soundSettings, 'isOn', 'Sounds while you walk', { words: 'audio mute footsteps' }),
     range(soundSettings, 'volume', 'Volume', { words: 'audio loud', min: 0, max: 1, ...PERCENT }),
+    ...(hasVoices ? [range(soundSettings, 'voices', 'Voices', { title: 'How loud players are. Voices under View turns them on and off', words: 'audio loud volume voice chat microphone talk', min: 0, max: LOUDEST_VOICES, ...PERCENT })] : []),
   ] }] },
 ]
 

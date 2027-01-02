@@ -46,6 +46,7 @@ export function cleanHead(from: unknown): DemoHead {
     duration,
     people: whole(from.people, 1e6),
     events: whole(from.events, 1e9),
+    hasVoices: from.hasVoices === true,
     pose: cleanPose(from.pose),
     marks: list(from.marks, FILE_LIMITS.marks).map((x) => ({ at: whole(x.at, duration), kind: x.kind === 'death' ? 'death' : 'explosion' })),
     parts,

@@ -11,7 +11,9 @@ import type { Packer } from './packer'
  * after the other. The head says when each of them begins and how long it is (see DemoHead). A part is packed with gzip, and entries.ts says what is in it.
  */
 const MAGIC = 'CARBDEMO'
-const VERSION = 1
+/** Pages from before there were voices can't play them, and say so for the second one. */
+const VERSION = 2
+const WITHOUT_VOICES = 1
 const FRONT = MAGIC.length + 8
 
 const CUT = 'This demo is cut short. Download or copy it again.'
@@ -22,7 +24,7 @@ export function writeDemo(head: DemoHead, parts: BlobPart[]) {
   const front = new Uint8Array(FRONT)
   new TextEncoder().encodeInto(MAGIC, front)
   const view = new DataView(front.buffer)
-  view.setUint32(MAGIC.length, VERSION, true)
+  view.setUint32(MAGIC.length, head.hasVoices ? VERSION : WITHOUT_VOICES, true)
   view.setUint32(MAGIC.length + 4, json.length, true)
   return new Blob([front, json, ...parts], { type: 'application/octet-stream' })
 }

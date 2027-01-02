@@ -1,3 +1,28 @@
+/* Someone who talks: three bars that go up and down. */
+.map-other-player.talks::before {
+  display: inline-block;
+  width: 11px;
+  height: 10px;
+  margin-right: 5px;
+  background: linear-gradient(var(--who) 0 0) 0 50% / 2px 45%, linear-gradient(var(--who) 0 0) 50% 50% / 2px 100%, linear-gradient(var(--who) 0 0) 100% 50% / 2px 60%;
+  background-repeat: no-repeat;
+  vertical-align: -1px;
+  animation: talks 0.45s ease-in-out infinite alternate;
+  content: '';
+}
+
+@keyframes talks {
+  to {
+    background-size: 2px 90%, 2px 40%, 2px 100%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-other-player.talks::before {
+    animation: none;
+  }
+}
+
 /* NPCs, and people who sleep: there are many, and nobody looks for them. */
 .map-other-player.quiet {
   padding: 0 5px;

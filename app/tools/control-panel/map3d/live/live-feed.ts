@@ -25,6 +25,8 @@ export interface LiveListener {
   onEffect?(effect: LiveEffect): void
   /** An animal begins to do something, by the hash of its name. 0 is an end to it. */
   onActed?(entity: LiveEntity, act: number): void
+  /** Someone talks. The bytes are only there until this returns. */
+  onVoice?(entity: LiveEntity, data: Uint8Array): void
   onCost?(cost: { average: number; longest: number; viewers: number }): void
   onRefused?(why: LiveRefusal): void
 }
@@ -270,6 +272,11 @@ export class LiveFeed {
       case 'acted': {
         const entity = this.entities.get(record.id)
         if (entity) this.tell((x) => x.onActed?.(entity, record.act))
+        break
+      }
+      case 'voice': {
+        const entity = this.entities.get(record.id)
+        if (entity) this.tell((x) => x.onVoice?.(entity, record.data))
         break
       }
       case 'cost':

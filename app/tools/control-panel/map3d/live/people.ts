@@ -67,9 +67,16 @@ export class LivePeople {
   constructor(
     private readonly scene: MapScene,
     private readonly poses: Poses,
-    private readonly entityOf: (id: number) => LiveEntity | undefined
+    private readonly entityOf: (id: number) => LiveEntity | undefined,
+    isTalking: (id: number) => boolean
   ) {
-    this.bodies = scene.createOthers({ isSmooth: true, mostBodies: MOST_BODIES })
+    this.bodies = scene.createOthers({ isSmooth: true, mostBodies: MOST_BODIES, isTalking })
+  }
+
+  /** Where someone is heard from, which is where they are drawn. */
+  mouthOf(id: number) {
+    const place = this.bodies.placeOf(id)
+    return place && { x: place.x, y: place.y + place.eyes, z: place.z }
   }
 
   setFiles(client: AssetClient | null, loader: PropLoader | null) {

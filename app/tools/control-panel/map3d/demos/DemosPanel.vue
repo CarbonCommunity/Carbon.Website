@@ -8,7 +8,9 @@ import { letGo } from './let-go'
 import type { Demos } from './use-demos'
 
 /** The list of demos, with the button that records one. */
-const { demos } = defineProps<{ demos: Demos }>()
+const { demos } = defineProps<{ demos: Demos; /** What players say can be recorded. */ mayHear: boolean }>()
+/** It's heard on the map while it's on, and recorded. */
+const voices = defineModel<boolean>('voices', { required: true })
 const input = useTemplateRef('input')
 /** Phones don't know what a .carbondemo is, and would let nobody pick one. */
 const accept = matchMedia('(pointer: coarse)').matches ? undefined : '.carbondemo'
@@ -55,6 +57,7 @@ function openMenu(event: MouseEvent, demo: Demo) {
   <div class="panel-body" @click="letGo">
     <button v-if="demos.isRecording" type="button" class="button main recording" @click="demos.toggleRecording"><Square fill="currentColor" /> Stop recording <span class="numbers">{{ clock(demos.recordedTime) }}<template v-if="demos.recordedSize"> · {{ bytes(demos.recordedSize) }}</template></span></button>
     <button v-else type="button" class="button main record" :disabled="!!demos.whyNoRecording || demos.isSettling" @click="demos.toggleRecording"><Circle fill="currentColor" /> Record</button>
+    <label v-if="mayHear && !demos.playing" class="check" title="Records what players around the camera say, and plays it now too. It’s the same as Voices under View (Shift K)"><input v-model="voices" type="checkbox" /> With the voices of players</label>
     <p v-if="demos.problem" class="problem" role="alert">{{ demos.problem }}</p>
     <p v-else-if="demos.whyNoRecording" class="note">{{ demos.whyNoRecording }}</p>
 
@@ -65,7 +68,7 @@ function openMenu(event: MouseEvent, demo: Demo) {
           <span>
             <b>{{ x.name }}</b>
             <small>{{ date(x.date / 1000) }}</small>
-            <small>{{ clock(x.duration) }} · {{ bytes(sizeOf(x)) }}<template v-if="x.server"> · {{ x.server }}</template></small>
+            <small>{{ clock(x.duration) }} · {{ bytes(sizeOf(x)) }}<template v-if="x.hasVoices"> · voices</template><template v-if="x.server"> · {{ x.server }}</template></small>
             <small v-if="isElsewhere(x)" class="elsewhere">Another map</small>
           </span>
         </button>
@@ -80,7 +83,7 @@ function openMenu(event: MouseEvent, demo: Demo) {
     </div>
     <button v-else type="button" class="button file" title="A .carbondemo file that was downloaded from here" @click="input?.click()"><FileUp /> Open a file</button>
     <input ref="input" type="file" :accept="accept" hidden @change="take" />
-    <p v-if="demos.list.length" class="note">Demos are only in this browser. Download those you want to keep or share. The names, Steam IDs and places of the players are in there.</p>
+    <p v-if="demos.list.length" class="note">Demos are only in this browser. Download those you want to keep or share. The names, Steam IDs and places of the players are in there, and what they say if you record voices.</p>
     <PopMenu v-if="menu" :items="menu.items" :label="menu.demo.name" :at="menu.at" :opener="menu.opener" @close="menu = null" />
   </div>
 </template>

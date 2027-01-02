@@ -14,6 +14,8 @@ export interface DemoHead {
   people: number
   /** Shots, explosions and all the other effects. */
   events: number
+  /** Someone says something in it. */
+  hasVoices?: boolean
   /** Where the camera was at the start. */
   pose: Pose | null
   marks: DemoMark[]

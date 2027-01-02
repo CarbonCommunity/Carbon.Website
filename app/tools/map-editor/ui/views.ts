@@ -1,7 +1,7 @@
 /** Something to show on the map or not. The 3D map of the Control Panel has some of the same ones. */
 export type ViewId = 'grid' | 'contours' | 'labels' | 'notes' | 'growth' | 'spawns' | 'zones' | 'water' | 'motion'
 /** Only a server has something that happens. */
-export type ServerViewId = ViewId | 'live'
+export type ServerViewId = ViewId | 'live' | 'voices'
 
 export interface View<Id extends ServerViewId = ViewId> {
   id: Id
@@ -10,6 +10,8 @@ export interface View<Id extends ServerViewId = ViewId> {
   key?: string
   about: string
   isOff?: boolean
+  /** While nobody can switch it: what it shows, if that isn't what was set before. */
+  isStuckOn?: boolean
 }
 
 /** As far as volumes can be drawn (m). From here on it means all of them. */

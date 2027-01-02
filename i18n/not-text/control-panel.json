@@ -61,6 +61,7 @@
     "(pointer: coarse)",
     "Key",
     "Shift L",
+    "Shift K",
     "Shift H",
     "Shift N",
     "Shift V"
@@ -83,6 +84,7 @@
   "app/tools/control-panel/map3d/keys.ts": [
     "Home",
     "Shift L",
+    "Shift K",
     "Shift H",
     "Shift N",
     "Shift V",

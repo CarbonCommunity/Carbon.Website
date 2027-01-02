@@ -38,6 +38,8 @@ export interface CrowdSettings {
   isSmooth?: boolean
   /** So many have a body, those closest by. The others are plain. */
   mostBodies?: number
+  /** Whether someone says something right now, which shows next to their name. */
+  isTalking?: (id: number) => boolean
 }
 
 /** Someone this close would only be in the way: whoever joins looks from the same spot at first (m). */
@@ -334,6 +336,7 @@ export class OtherPlayers {
       const isInFront = hasName && this.isNamed && !this.isHidden && this.at.x > -1 && this.at.x < 1 && this.at.y > -1 && this.at.y < 1 && away > TOO_CLOSE && this.isAhead(camera, now)
       x.tag.hidden = !isInFront
       if (!isInFront) continue
+      if (this.settings.isTalking) x.tag.classList.toggle('talks', this.settings.isTalking(id))
       x.tag.style.transform = `translate(${Math.round((this.at.x * 0.5 + 0.5) * width)}px, ${Math.round((0.5 - this.at.y * 0.5) * height)}px) translate(-50%, -100%)`
       const far = away < FAR ? '' : away < 1000 ? `${Math.round(away / 10) * 10} m` : `${(away / 1000).toFixed(1)} km`
       const more = [state, far].filter(Boolean).join(', ')

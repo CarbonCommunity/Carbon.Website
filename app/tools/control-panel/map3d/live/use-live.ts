@@ -44,12 +44,14 @@ interface Around {
   isAllowed: () => boolean
   /** Whether people want to see it. */
   isWanted: () => boolean
+  /** Whether what players say should come too. */
+  wantsVoices: () => boolean
   /** Null while there is no map to show it on. */
   view: () => LiveView | null
 }
 
 /** What happens on the server around the camera, for as long as it's wanted. Whoever draws it takes it from the feed, where a recording can come from as well. */
-export function useLive({ connection, isOnline, isAllowed, isWanted, view }: Around) {
+export function useLive({ connection, isOnline, isAllowed, isWanted, wantsVoices, view }: Around) {
   const feed = new LiveFeed()
   const why = ref<LiveRefusal | 'newer' | null>(null)
   const cost = shallowRef<LiveCost | null>(null)
@@ -77,6 +79,8 @@ export function useLive({ connection, isOnline, isAllowed, isWanted, view }: Aro
   let timer: ReturnType<typeof setInterval> | undefined
   let isStarted = false
   let looked: LiveView | null = null
+  /** What the server was told about voices. */
+  let hears = false
   /** Where to look instead of around the camera. */
   let elsewhere: LiveView | null = null
   let lookedAt = -Infinity
@@ -101,12 +105,16 @@ export function useLive({ connection, isOnline, isAllowed, isWanted, view }: Aro
     if (!at) return
     const hasMoved = !looked || at.radius !== looked.radius || Math.hypot(at.x - looked.x, at.y - looked.y, at.z - looked.z) > LOOK_MOVED
     const wait = why.value && why.value !== 'full' ? REFUSED_WAIT : LOOK_AGAIN
-    if (why.value ? now - lookedAt < wait : !hasMoved && now - lookedAt < wait) return
+    const voices = wantsVoices()
+    if (why.value ? now - lookedAt < wait : !hasMoved && voices === hears && now - lookedAt < wait) return
     const isSent = send('LiveLook', (w) => {
       for (const value of [at.x, at.y, at.z, at.radius]) w.float(value)
+      // Older servers don't read on until here.
+      w.bool(voices)
     })
     if (!isSent) return
     looked = at
+    hears = voices
     lookedAt = now
     if (!isAnswered.value) askedAt ??= now
   }

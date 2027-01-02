@@ -45,6 +45,7 @@ import WaitScreen from './WaitScreen.vue'
 import WalkSight from './WalkSight.vue'
 import { LiveSkins } from './live/live-skins'
 import { useLive } from './live/use-live'
+import { canPlayVoices } from './live/voices'
 import { useBundles } from './use-bundles'
 import type { FrameStats, MapScene } from './render/map-scene'
 import type { MapTools, Spot } from './render/map-tools'
@@ -241,11 +242,14 @@ watch(world, (info) => {
 }, { flush: 'sync' })
 
 const liveView = (view?: CameraView) => (world.value && step.value === 'ready' ? (tools?.liveView(isTouch ? LIVE_RADIUS_TOUCH : LIVE_RADIUS, view) ?? null) : null)
+/** Anything not listed counts as allowed, but not this. */
+const mayHear = computed(() => props.permissions?.map_voices === true && isAllowed('map_entities') && isAllowed('players_view'))
 const live = useLive({
   connection: () => props.connection,
   isOnline: () => isOnline.value,
   isAllowed: () => isAllowed('map_entities'),
   isWanted: () => settings.live,
+  wantsVoices: () => settings.voices && mayHear.value,
   view: () => liveView(),
 })
 const skins = new LiveSkins(live.feed)
@@ -285,6 +289,7 @@ const demos = useDemos({
     isTaken: () => isWalking.value || isShowcase.value || !!scene.value?.isOnItsWay,
   },
 })
+watch([scene, () => demos.pace], ([, pace]) => tools?.setLiveSpeed(pace))
 /** Anything not listed counts as allowed, but this is too much for that. */
 const mayEdit = computed(() => !isTouch && props.permissions?.entities_edit === true && isAllowed('map_entities'))
 const editing = useEditing({
@@ -363,15 +368,16 @@ function goTo(monument: Monument) {
 }
 
 /** The same as in the Map Editor, but for what only a map that is being made has. Shift S and Shift D fly here. */
-const views = computed<View<'live' | 'motion' | 'grid' | 'contours' | 'labels' | 'zones'>[]>(() => [
+const views = computed<View<'live' | 'voices' | 'motion' | 'grid' | 'contours' | 'labels' | 'zones'>[]>(() => [
   { id: 'live', name: 'Live', key: 'Shift L', about: isAllowed('map_entities') ? 'Players, animals, vehicles, bases and loot around the camera, and what happens to them right now' : 'Your account doesn’t have the map_entities permission', isOff: !isAllowed('map_entities') },
+  { id: 'voices', name: 'Voices', key: 'Shift K', about: demos.isPlaying ? 'You hear the voices the demo has. Their volume is under Settings' : mayHear.value ? 'What players around the camera say, from where they are. Demos you record then have it too' : 'Your account doesn’t have the map_voices permission, or the server’s Carbon is too old for it', isOff: demos.isPlaying || !mayHear.value, isStuckOn: demos.isPlaying },
   { id: 'motion', name: 'Effects and movement', key: 'Shift F', about: hasModels.value ? 'Fire, smoke and sparks, and what moves by itself: windmills, fans, pump jacks, lanterns and warning lights' : 'These are in Rust’s files. Open its folder under Models to see them', isOff: !hasModels.value },
   { id: 'grid', name: 'Map squares', about: 'The squares of the map in the game, A0 and so on' },
   { id: 'contours', name: 'Height lines', key: 'Shift H', about: 'Lines along places of the same height' },
   { id: 'labels', name: 'Monument names', key: 'Shift N', about: 'The names of monuments, over the map' },
   { id: 'zones', name: 'Volumes and triggers', key: 'Shift V', about: hasModels.value ? 'What nobody sees in the game, such as safe zones, radiation and no building' : 'Safe zones, radiation and other volumes are in Rust’s files. Open its folder under Models to see them', isOff: !hasModels.value },
 ])
-const groups = settingGroups({ graphics: settings, view: settings }, workspace, 'The Map Editor')
+const groups = settingGroups({ graphics: settings, view: settings, hasVoices: true }, workspace, 'The Map Editor')
 const hints = computed(() => (isShowcase.value ? showcaseHints(showcase.isPlaying) : isEditing.value ? editHints(!!editor.inHand.value, editor.selection.value.size > 0) : hintsFor(isWalking.value, isNoclip.value, demos.isPlaying)))
 
 // ---------- The whole map from above, and kept views ----------
@@ -704,6 +710,7 @@ function setHour(value: number) {
         <ViewPanel v-if="popup === 'view'" v-model:is-fitted="isFitted" v-model:weather="weather" :hour="shownHour" :views="views" :view="settings" :graphics="settings" :style="popupPlace" :kept="kept" :free="free" @update:hour="setHour" @close="popup = null" @keep="keepView" @go="goToView" @all="seeAll">
           <template #note>
             <p v-if="live.note.value" class="note" role="status">Live: {{ live.note.value }}</p>
+            <p v-if="settings.voices && mayHear && !canPlayVoices()" class="note">This browser can’t play voices, but demos still record them. A current Chrome, Edge, Firefox or Safari can.</p>
             <p v-if="settings.zones && hasModels" class="note">Green is a safe zone, yellow is radiation, and nobody can build in pink. They don’t show while you walk.</p>
           </template>
           <template #time><label v-if="canFollowTime && !isShowcase" class="check"><input v-model="settings.followServerTime" type="checkbox" /> Server time</label></template>
@@ -756,7 +763,7 @@ function setHour(value: number) {
         <DockWindow id="models" title="Rust’s models" :workspace="workspace"><GameFiles :bundles="bundles" /></DockWindow>
         <DockWindow id="clothes" title="Clothes" hotkey="C" :workspace="workspace"><ClothingPanel :client="hasModels ? bundles.files.client.value : null" :state="player" /></DockWindow>
       </template>
-      <DockWindow id="demos" title="Demos" hotkey="R" :workspace="workspace"><DemosPanel :demos="demos" /></DockWindow>
+      <DockWindow id="demos" title="Demos" hotkey="R" :workspace="workspace"><DemosPanel v-model:voices="settings.voices" :demos="demos" :may-hear="mayHear" /></DockWindow>
       <DockWindow id="graphics" title="Settings" hotkey="," :workspace="workspace"><GraphicsPanel :groups="groups" :stats="stats"><CopyTimings v-if="stats" :settings="settings" :stats="stats" :history="history" /></GraphicsPanel></DockWindow>
       <DockWindow id="keys" title="Keys" hotkey="?" :workspace="workspace"><KeysPanel :groups="isTouch ? TOUCH_KEYS : mayEdit ? [...MOUSE_KEYS, SHOWCASE_KEYS, EDIT_KEYS] : [...MOUSE_KEYS, SHOWCASE_KEYS]" /></DockWindow>
       <span v-for="x in splits" :key="x.key" class="split" :class="{ flat: x.isFlat }" :style="{ left: `${x.box.x}px`, top: `${x.box.y}px`, width: `${x.box.width}px`, height: `${x.box.height}px` }" @pointerdown="split($event, x)" />
