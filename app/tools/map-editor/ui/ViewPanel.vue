@@ -27,7 +27,7 @@ onMounted(() => root.value?.focus({ preventScroll: true }))
           <button v-for="way in ZONES_SHOWN" :key="way.id" type="button" :title="way.about" :aria-pressed="zonesShown(view) === way.id" @click="showZones(view, way.id)">{{ way.name }}</button>
         </div>
       </div>
-      <label v-else class="check" :title="x.key ? `${x.about} (${x.key})` : x.about"><input v-model="view[x.id]" type="checkbox" :disabled="x.isOff" /> {{ x.name }} <kbd v-if="x.key">{{ x.key }}</kbd></label>
+      <label v-else class="check" :title="x.key ? `${x.about} (${x.key})` : x.about"><input v-if="x.isOff && x.isStuckOn !== undefined" type="checkbox" disabled :checked="x.isStuckOn" /><input v-else v-model="view[x.id]" type="checkbox" :disabled="x.isOff" /> {{ x.name }} <kbd v-if="x.key">{{ x.key }}</kbd></label>
     </template>
     <label class="check" :title="`As dark as in the game, or bright to see everything${darkKey ? ` (${darkKey})` : ''}`"><input v-model="graphics.environmentVolumes" type="checkbox" /> Dark tunnels and rooms <kbd v-if="darkKey">{{ darkKey }}</kbd></label>
     <label class="check" title="As thick as in the game"><input v-model="view.fog" type="checkbox" /> Fog</label>

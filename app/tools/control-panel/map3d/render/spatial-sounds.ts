@@ -5,6 +5,27 @@ import { outputOf } from '../../../sound'
 
 const around = (value: number, by: number) => value * (1 + (Math.random() * 2 - 1) * by)
 
+/** From now on what the context plays is heard from where the camera is. */
+export function putEars({ listener }: AudioContext, camera: THREE.Camera) {
+  const m = camera.matrixWorld.elements
+  const at = [m[12], m[13], m[14]] as const
+  if (!listener.positionX) {
+    // Firefox
+    listener.setPosition(...at)
+    listener.setOrientation(-m[8], -m[9], -m[10], m[4], m[5], m[6])
+    return
+  }
+  listener.positionX.value = at[0]
+  listener.positionY.value = at[1]
+  listener.positionZ.value = at[2]
+  listener.forwardX.value = -m[8]
+  listener.forwardY.value = -m[9]
+  listener.forwardZ.value = -m[10]
+  listener.upX.value = m[4]
+  listener.upY.value = m[5]
+  listener.upZ.value = m[6]
+}
+
 /** The game's sounds, heard from where they are on the map. */
 export class SpatialSounds {
   private context: AudioContext | null = null
@@ -35,25 +56,7 @@ export class SpatialSounds {
   }
 
   listen(camera: THREE.Camera) {
-    if (!this.context) return
-    const { listener } = this.context
-    const m = camera.matrixWorld.elements
-    const at = [m[12], m[13], m[14]] as const
-    if (!listener.positionX) {
-      // Firefox
-      listener.setPosition(...at)
-      listener.setOrientation(-m[8], -m[9], -m[10], m[4], m[5], m[6])
-      return
-    }
-    listener.positionX.value = at[0]
-    listener.positionY.value = at[1]
-    listener.positionZ.value = at[2]
-    listener.forwardX.value = -m[8]
-    listener.forwardY.value = -m[9]
-    listener.forwardZ.value = -m[10]
-    listener.upX.value = m[4]
-    listener.upY.value = m[5]
-    listener.upZ.value = m[6]
+    if (this.context) putEars(this.context, camera)
   }
 
   /** `at` is on the map, where z goes the other way than in the picture. */

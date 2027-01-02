@@ -3,7 +3,7 @@ import { BinaryWriter } from './protocol'
 /*
  * What Carbon's live map sends (src/Carbon.Components/Carbon.WebPanel/src/Live in Carbon's code, LiveRecord.cs says the same in C#).
  *
- * The panel sends "LiveLook" with where its camera is, again whenever that moved and at least every few seconds. The server answers with "LiveWorld"
+ * The panel sends "LiveLook" with where its camera is and whether it plays voices, again whenever that moved and at least every few seconds. The server answers with "LiveWorld"
  * for as long as it hears that: a uint32 of how much it sent so far, which goes back as "LiveSeen", and then records until the end of the message.
  * Everything around the camera comes cell by cell, and after that only what changed.
  */
@@ -136,9 +136,11 @@ export type LiveRecord =
   | { type: 'cost'; average: number; longest: number; viewers: number }
   /** An animal does something: the hash of the animation's name, or 0 when it's interrupted. */
   | { type: 'acted'; id: number; act: number }
+  /** What a player says, as Steam packed it (see voice-packet.ts). The bytes are a part of the message, so they are only there for now. */
+  | { type: 'voice'; id: number; data: Uint8Array }
 
 /** In the order of the server's numbers. The skin is part of the entity right after it, as one record. */
-const TYPES = ['start', 'refused', 'look', 'item', 'cellStart', 'cellDone', 'cellGone', 'entity', 'moved', 'walked', 'gone', 'effect', 'cost', 'acted', 'skin'] as const satisfies (LiveRecord['type'] | 'skin')[]
+const TYPES = ['start', 'refused', 'look', 'item', 'cellStart', 'cellDone', 'cellGone', 'entity', 'moved', 'walked', 'gone', 'effect', 'cost', 'acted', 'skin', 'voice'] as const satisfies (LiveRecord['type'] | 'skin')[]
 
 const BITS = { parent: 1, scale: 2, person: 4, dead: 8, wounded: 16, block: 32, wallpaper: 64, damage: 128 }
 const TURN = 32767
@@ -156,6 +158,7 @@ export function readLive(message: Uint8Array, take: (record: LiveRecord) => void
   const int32 = () => view.getInt32((at += 4) - 4, true)
   const float = () => view.getFloat32((at += 4) - 4, true)
   const int16 = () => view.getInt16((at += 2) - 2, true)
+  const uint16 = () => view.getUint16((at += 2) - 2, true)
   /** The game counts them up from 1, so they never get too large for a number. */
   const id = () => uint32() + uint32() * 2 ** 32
   const long = () => view.getBigUint64((at += 8) - 8, true)
@@ -245,6 +248,12 @@ export function readLive(message: Uint8Array, take: (record: LiveRecord) => void
       case 'skin':
         skin = long().toString()
         break
+      case 'voice': {
+        const [net, length] = [id(), uint16()]
+        if (at + length > message.length) throw new RangeError('The message ended too early')
+        take({ type, id: net, data: message.subarray(at, (at += length)) })
+        break
+      }
       default:
         // Nothing after it can be read, as only the server knows how long it is.
         throw new Error('This server’s Carbon sends something newer than this page knows. Reload the page.')
@@ -357,6 +366,11 @@ export class LiveRecordWriter {
         this.id(record.id)
         to.uint32(record.act)
         break
+      case 'voice':
+        this.id(record.id)
+        this.int16(record.data.length)
+        to.bytes(record.data)
+        break
     }
   }
 
@@ -373,6 +387,7 @@ export class LiveRecordWriter {
   }
 
   private int16(value: number) {
+    // Unsigned ones come out the same.
     this.small.setInt16(0, value, true)
     this.to.bytes(new Uint8Array(this.small.buffer))
   }

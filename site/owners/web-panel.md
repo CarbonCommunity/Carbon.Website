@@ -256,9 +256,20 @@ The 3D map under **Map** shows your server as it is right now: players and NPCs 
 - With the folder Rust is installed in picked, you see the real models, with their skins. Without it, things are plain boxes.
 - Vehicles don't turn their wheels and rotors. Players stand, run, sit, sleep and aim with their item like in the game, but you don't see them swing, reload or throw it.
 
-Three settings in `carbon/config.webpanel.json` limit it, under `LiveMap`: `Enabled`, `MaxViewers` for how many people can watch at once, and `MaxRadius` for how far around the camera it goes.
+Settings in `carbon/config.webpanel.json` limit it, under `LiveMap`: `Enabled`, `MaxViewers` for how many people can watch at once, `MaxRadius` for how far around the camera it goes, and `Voices` for whether anyone can hear players.
 
 **Nearby**, or N, lists what is around the camera by kind, from near to far. What is attached to something is below it, like the seats of a boat and who sits on them. Click a line to put a frame around that thing on the map and to see more about it, and double-click to fly there.
+
+### Hear players talk
+
+Turn on **Voices** under **View**, or press Shift K, to hear the voice chat of players around the camera. You hear them from where they stand, up to 220 meters away, and bars next to a name show who talks. **Settings** has the volume.
+
+- It takes `map_voices`, `map_entities` and `players_view`. Only the owner has `map_voices` at first, so give it to the people who need it.
+- Players who are hidden with vanish, and those a plugin muted, aren't heard.
+- Players don't see that somebody listens. Tell them in your rules, as some countries have laws about that.
+- On an older Carbon, **Voices** can't be turned on.
+
+To turn it off for everyone, set `Voices` to `false` under `LiveMap` in `carbon/config.webpanel.json`.
 
 ### Spawn and change things
 
@@ -282,8 +293,10 @@ Trees and bushes can't be selected. Trains and other things that drive themselve
 
 Demos stay in the browser you recorded them in. Download one to keep it or to give it to someone, who opens it on their own map with **Open a file**. A demo only has what was around the camera while it was recorded.
 
+Turn on **With the voices of players** to record what they say too. It is the same switch as **Voices** under **View**, so you hear them while you record. A demo plays voices at half to double speed, and is silent when it goes slower or faster than that.
+
 ::: warning Demos hold data of your players
-Their names, Steam IDs and where they were are in the file. Think about who you give it to.
+Their names, Steam IDs and where they were are in the file, and what they said if you recorded voices. Think about who you give it to.
 :::
 
 ### Make pictures and videos
@@ -292,7 +305,7 @@ Press **Showcase** on the map, or Y, to make pictures and videos of it. It is th
 
 - Move until the frame shows what you want, and press **Keep this view**. Each shot has its own time of day and weather, and your server doesn't change.
 - Under **Video** you make scenes in which the camera moves, and put them together to one video.
-- Players, animals and everything else on the server stand still in pictures and videos. To have them move, record a demo and play it: the video then shows the demo from where its bar is.
+- Players, animals and everything else on the server stand still in pictures and videos. To have them move, record a demo and play it: the video then shows the demo from where its bar is. Videos have no sound, so no voices either.
 - Shots and scenes are only in this page, and gone when you close it. **Export** puts them all into a file, and **Import** adds those of a file.
 
 `files_view` and `files_edit` are for the **Files** page, further down. `files_view` opens every text file of the server, with the passwords and keys that are in them. `files_edit` changes, makes, moves and deletes files, and needs `files_view` too. Accounts and groups you already had start without them.

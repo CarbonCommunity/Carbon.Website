@@ -40,6 +40,7 @@ export const PERMISSIONS = [
   'files_view',
   'files_edit',
   'map_reports',
+  'map_voices',
 ] as const
 
 export type Permission = (typeof PERMISSIONS)[number]

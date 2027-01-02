@@ -68,7 +68,7 @@ export class DemoRecorder {
     const { feed, about, camera } = options
     this.now = options.now ?? (() => performance.now())
     this.startedAt = this.now()
-    this.head = { ...about, duration: 0, people: 0, events: 0, pose: camera(), marks: [], parts: [] }
+    this.head = { ...about, duration: 0, people: 0, events: 0, hasVoices: false, pose: camera(), marks: [], parts: [] }
     for (const entity of feed.entities.values()) this.meet(entity)
     this.begin(0, true)
     this.undo = [
@@ -92,6 +92,7 @@ export class DemoRecorder {
           this.head.events++
           if (EXPLOSION.test(look.path)) this.mark('explosion')
         },
+        onVoice: () => (this.head.hasVoices = true),
       }),
     ]
     this.timer = setInterval(() => this.look(), CAMERA_TIME)
@@ -189,7 +190,7 @@ export class DemoRecorder {
     const { part } = this
     this.writeStill()
     const raw = this.writer.take()
-    const { events } = this.head
+    const { events, hasVoices } = this.head
     const [people, marks] = [this.people.size, [...this.head.marks]]
     const packing = this.options.packer.pack(raw)
     // Its failure is dealt with below, when it's its turn.
@@ -200,7 +201,7 @@ export class DemoRecorder {
         if (this.problem) return
         const packed = await packing
         const parts = [...this.head.parts, { ...part, size: packed.length, raw: raw.length }]
-        this.id = await this.options.keeper.append(this.id, { ...this.head, events, people, marks, duration: at, parts }, packed)
+        this.id = await this.options.keeper.append(this.id, { ...this.head, events, hasVoices, people, marks, duration: at, parts }, packed)
         this.head.parts = parts
       } catch (error) {
         this.fail(error as Error)

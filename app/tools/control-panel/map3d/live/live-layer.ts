@@ -26,6 +26,7 @@ import { Poses } from './poses'
 import { EntityStates } from './states'
 import { LiveStills } from './stills'
 import type { Place } from './track'
+import { Voices } from './voices'
 
 /** Who draws something. 'map': the map has it already. */
 type Drawer = 'person' | 'animal' | 'mover' | 'door' | 'still' | 'map'
@@ -91,6 +92,8 @@ export class LiveLayer {
   private onMap: OnMap | null = null
   private missing: Missing | null = null
   private noises: Noises | null = null
+  /** Of someone who just came into view nobody knows yet where they are drawn. */
+  private readonly voices = new Voices((id) => this.people.mouthOf(id) ?? this.feed.entities.get(id)?.place.position ?? null)
   private states: EntityStates | null = null
   private effects: EffectLayer | null = null
   /** What has to be looked at in the next frames, and whether the news about it came with others or by itself. */
@@ -114,7 +117,7 @@ export class LiveLayer {
     private readonly server: LiveServer,
     readonly skins: LiveSkins
   ) {
-    this.people = new LivePeople(scene, this.poses, (id) => feed.entities.get(id))
+    this.people = new LivePeople(scene, this.poses, (id) => feed.entities.get(id), (id) => this.voices.isTalking(id))
     for (const x of [this.boxes[0].group, this.boxes[1].group, this.bullets.mesh, this.marks.group]) scene.root.add(x)
     this.setFiles(null)
     this.stopListening = feed.listen({
@@ -129,6 +132,7 @@ export class LiveLayer {
       onJump: this.jump,
       onEffect: this.play,
       onActed: ({ id }, act) => this.animals?.tell(id, act, this.clock.stamp()),
+      onVoice: ({ id }, data) => this.voices.hear(id, data),
     })
     skins.onFound = this.dress
     scene.isExtraMoving = () => this.isMoving
@@ -145,12 +149,19 @@ export class LiveLayer {
   freeze(isFrozen: boolean) {
     this.passed = isFrozen ? 0 : null
     this.clock.freeze(isFrozen)
+    this.voices.isMuted = isFrozen
+    if (isFrozen) this.voices.hush()
   }
 
   pass(seconds: number) {
     if (this.passed === null) return
     this.passed += seconds
     this.clock.pass(seconds * 1000)
+  }
+
+  /** How fast what the feed gets goes by, as demos have their own speed. */
+  setSpeed(speed: number) {
+    this.voices.setSpeed(speed)
   }
 
   /** For pictures: nobody has a name over them, and there are no boxes for what has no model, unless nothing has one. */
@@ -338,6 +349,7 @@ export class LiveLayer {
     this.people.clear()
     this.onMap?.startOver()
     this.missing?.startOver()
+    this.voices.hush()
     this.bullets.clear()
     this.marks.clear()
   }
@@ -381,6 +393,7 @@ export class LiveLayer {
     this.woken.clear()
     this.swinging.clear()
     this.animals?.settle()
+    this.voices.hush()
     this.bullets.clear()
     this.marks.clear()
   }
@@ -498,6 +511,7 @@ export class LiveLayer {
     this.bullets.update(seconds, camera, (x, z) => field?.heightAt(x, z) ?? -Infinity)
     this.marks.update(seconds)
     this.noises?.update(camera)
+    this.voices.update(camera)
     if (!scene.walking || this.solid.version === this.stills.version || now - this.solid.at < SOLID_EVERY) return
     this.solid = { version: this.stills.version, at: now }
     scene.refreshCollision()
@@ -522,6 +536,7 @@ export class LiveLayer {
     this.scene.isExtraMoving = () => false
     this.scene.movingThings = () => []
     this.letGo()
+    this.voices.dispose()
     this.people.dispose()
     for (const x of [...this.boxes, this.bullets, this.marks]) x.dispose()
   }

@@ -62,6 +62,7 @@ export class MapTools {
   private zones: ZoneLayer | null = null
   /** What is on the server right now, while it's shown. */
   live: LiveLayer | null = null
+  private liveSpeed = 1
   /** Fire, smoke and sparks. */
   private effects: EffectLayer | null = null
   private showsEffects = true
@@ -146,6 +147,13 @@ export class MapTools {
     this.live = feed && new LiveLayer(this.scene, feed, server, skins)
     this.bringLive()
     this.live?.setTidy(this.isTidy)
+    this.live?.setSpeed(this.liveSpeed)
+  }
+
+  /** How fast a demo plays. What comes from the server always goes by as it does there, which is 1. */
+  setLiveSpeed(speed: number) {
+    this.liveSpeed = speed
+    this.live?.setSpeed(speed)
   }
 
   /** The tools to spawn and move entities, for as long as somebody has them open. */
